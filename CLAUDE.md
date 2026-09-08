@@ -1,0 +1,68 @@
+# 부스벨 — 작업 진입점
+
+축제 부스를 위한 주문 키오스크. 손님이 태블릿에서 직접 주문하고 **부스 계좌로 바로 송금**한다.
+
+> **부스벨은 손님 돈을 받지도, 보관하지도, 대신 보내지도 않는다.**
+> 편의가 아니라 법적 제약이다 — 자금을 중개하면 미등록 전자금융업이 된다.
+> 이 원칙을 깨는 기능은 어떤 이유로도 넣지 않는다. → [`docs/02-money.md`](claude/docs/product/02-money.md)
+
+## 작업 흐름 (상세: [claude/README.md](claude/README.md))
+
+```
+① 계획(+브랜치 방식 확인) → ② 작업 → ③ 검증 → ④ 작업완료 보고서 → ⑤ 안전 검토 → ⑥ 커밋 → ⑦ 푸시
+```
+
+새 작업은 `claude/in-progress/{YYYY-MM-DD}_{작업명}/` 폴더를 만들고
+`claude/templates/`의 문서를 복사해서 **계획부터** 쓴다. 코드를 먼저 건드리지 않는다.
+
+```bash
+mkdir -p "claude/in-progress/$(date +%F)_작업명"
+cp claude/templates/0*.md "claude/in-progress/$(date +%F)_작업명/"
+```
+
+**"문서만" / "계획만" 요청이면 코드는 한 줄도 건드리지 않는다.**
+PR 생성·머지·배포는 사용자 몫이다.
+
+## 현재 작업
+
+- [ ] ⬜ *(없음)* — 뼈대까지 완료. 다음은 화면 구현
+      · 어디부터 할지 미정 (온보딩 A1→B1→K0 순서 / B1 주문 큐부터)
+
+## 프로젝트 상태
+
+| 항목 | 상태 |
+|---|---|
+| 설계 문서 · 목업 | 완료 — 화면 38개 |
+| 프로젝트 뼈대 | 완료 — 라우트 25개 골격, 빌드 통과 |
+| DB 스키마 | 작성 완료 (테이블 11개) · **DB 미적용** |
+| RLS 정책 33개 | 작성 완료 · **DB 미적용 · 실행 검증 안 됨** |
+| 화면 내용 | 없음 |
+| Supabase · Vercel | **미생성** |
+
+## 검증
+
+```bash
+npm run verify    # 타입 + 테스트 — 커밋 전에 반드시
+npm run build     # 빌드
+```
+
+## 조심할 것
+
+| 상황 | 왜 |
+|---|---|
+| `withBooth()` 밖에서 `db` 직접 사용 | **격리가 조용히 깨진다.** 에러 없이 남의 부스 데이터가 보인다 |
+| 새 테이블 추가 | `drizzle/0001_rls.sql`에 정책을 안 넣으면 그 테이블은 격리가 없다 |
+| 문자 발송 코드 실행 | **실제로 나가고 과금된다.** 사용자 승인 없이 실행하지 않는다 |
+| `DATABASE_URL`이 운영일 때 `db:push` | 운영 스키마가 바뀐다. **금지** |
+| 전화번호를 로그에 | 남기지 않는다. 발송 직후 삭제가 원칙 |
+
+## 문서
+
+- [`claude/README.md`](claude/README.md) — 작업 규칙 (단일 진실)
+- [`claude/docs/`](claude/docs/) — **설계 문서 전부** (product · design · mockup · archive)
+- [`claude/guides/`](claude/guides/) — AI 협업 방식
+- [`claude/templates/`](claude/templates/) — 문서 뼈대 5종
+- [`claude/in-progress/`](claude/in-progress/) — 진행 중
+- [`claude/pending/`](claude/pending/) — 중단
+- [`claude/done/`](claude/done/) — 완료 (**수정 금지**)
+- [`README.md`](README.md) — 코드 규칙 · 빠른 시작

@@ -1,0 +1,200 @@
+-- ═══════════════════════════════════════════════════════════════
+-- 부스 격리 정책 (RLS)
+-- 출처: docs/05-data-model.md §7 · docs/04-tenancy-security.md §3.2
+--
+-- 애플리케이션 코드에서 booth_id 조건을 한 번만 빠뜨려도 데이터가 샌다.
+-- 사람은 반드시 실수하므로, DB 가 거부하도록 만든다.
+--
+-- 세션 컨텍스트는 lib/db/tx.ts 가 SET LOCAL 로 넣는다.
+--   app.actor_type : account | kiosk | superadmin | system
+--   app.booth_id   : uuid
+--   app.kiosk_mode : order | display  (키오스크일 때만)
+-- ═══════════════════════════════════════════════════════════════
+
+-- 헬퍼 : 컨텍스트 읽기 ---------------------------------------------------
+CREATE OR REPLACE FUNCTION app_actor() RETURNS text
+  LANGUAGE sql STABLE AS $$ SELECT current_setting('app.actor_type', true) $$;
+
+CREATE OR REPLACE FUNCTION app_booth() RETURNS uuid
+  LANGUAGE sql STABLE AS $$
+    SELECT NULLIF(current_setting('app.booth_id', true), '')::uuid
+  $$;
+
+CREATE OR REPLACE FUNCTION app_kiosk_mode() RETURNS text
+  LANGUAGE sql STABLE AS $$ SELECT current_setting('app.kiosk_mode', true) $$;
+
+-- 내 부스인가 : 모든 정책의 공통 조건
+CREATE OR REPLACE FUNCTION is_my_booth(row_booth uuid) RETURNS boolean
+  LANGUAGE sql STABLE AS $$
+    SELECT app_booth() IS NOT NULL AND row_booth = app_booth()
+  $$;
+
+-- ── booth ───────────────────────────────────────────────────────────────
+ALTER TABLE "booth" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "booth" FORCE  ROW LEVEL SECURITY;
+
+CREATE POLICY booth_account ON "booth" FOR ALL
+  USING (app_actor() = 'account' AND id = app_booth())
+  WITH CHECK (app_actor() = 'account' AND id = app_booth());
+
+-- 키오스크는 자기 부스의 표시용 정보만 읽는다 (계좌번호는 컬럼 권한으로 따로 막는다)
+CREATE POLICY booth_kiosk_read ON "booth" FOR SELECT
+  USING (app_actor() = 'kiosk' AND id = app_booth());
+
+CREATE POLICY booth_superadmin_read ON "booth" FOR SELECT
+  USING (app_actor() = 'superadmin');
+
+CREATE POLICY booth_system ON "booth" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+
+-- ── account ─────────────────────────────────────────────────────────────
+ALTER TABLE "account" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "account" FORCE  ROW LEVEL SECURITY;
+
+CREATE POLICY account_self ON "account" FOR ALL
+  USING (app_actor() = 'account' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+
+-- 슈퍼어드민은 계정의 존재만 본다. 비밀번호 해시 변경 경로는 만들지 않는다.
+CREATE POLICY account_superadmin_read ON "account" FOR SELECT
+  USING (app_actor() = 'superadmin');
+
+CREATE POLICY account_system ON "account" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+
+-- ── subscription ────────────────────────────────────────────────────────
+ALTER TABLE "subscription" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "subscription" FORCE  ROW LEVEL SECURITY;
+
+CREATE POLICY sub_account_read ON "subscription" FOR SELECT
+  USING (app_actor() = 'account' AND is_my_booth(booth_id));
+CREATE POLICY sub_superadmin_read ON "subscription" FOR SELECT
+  USING (app_actor() = 'superadmin');
+-- 구독 변경은 웹훅(system)만 한다. 사람이 손으로 바꾸지 않는다.
+CREATE POLICY sub_system ON "subscription" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+
+-- ── kiosk ───────────────────────────────────────────────────────────────
+ALTER TABLE "kiosk" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "kiosk" FORCE  ROW LEVEL SECURITY;
+
+CREATE POLICY kiosk_account ON "kiosk" FOR ALL
+  USING (app_actor() = 'account' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+CREATE POLICY kiosk_self_read ON "kiosk" FOR SELECT
+  USING (app_actor() = 'kiosk' AND is_my_booth(booth_id));
+CREATE POLICY kiosk_superadmin_read ON "kiosk" FOR SELECT
+  USING (app_actor() = 'superadmin');
+CREATE POLICY kiosk_system ON "kiosk" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+
+-- ── menu_item ───────────────────────────────────────────────────────────
+ALTER TABLE "menu_item" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "menu_item" FORCE  ROW LEVEL SECURITY;
+
+CREATE POLICY menu_account ON "menu_item" FOR ALL
+  USING (app_actor() = 'account' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+-- 주문용 키오스크는 판매중 메뉴만 읽는다
+CREATE POLICY menu_kiosk_read ON "menu_item" FOR SELECT
+  USING (
+    app_actor() = 'kiosk' AND app_kiosk_mode() = 'order'
+    AND is_my_booth(booth_id) AND is_active = true
+  );
+CREATE POLICY menu_superadmin_read ON "menu_item" FOR SELECT
+  USING (app_actor() = 'superadmin');
+
+-- ── order ───────────────────────────────────────────────────────────────
+ALTER TABLE "order" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "order" FORCE  ROW LEVEL SECURITY;
+
+CREATE POLICY order_account ON "order" FOR ALL
+  USING (app_actor() = 'account' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+
+-- 주문용 키오스크: 생성만. 목록 조회는 불가 (남의 주문을 보면 안 된다)
+CREATE POLICY order_kiosk_insert ON "order" FOR INSERT
+  WITH CHECK (
+    app_actor() = 'kiosk' AND app_kiosk_mode() = 'order' AND is_my_booth(booth_id)
+  );
+-- 방금 만든 자기 주문의 대기번호만 되읽는다
+CREATE POLICY order_kiosk_read_own ON "order" FOR SELECT
+  USING (
+    app_actor() = 'kiosk' AND app_kiosk_mode() = 'order'
+    AND is_my_booth(booth_id)
+    AND kiosk_id::text = current_setting('app.kiosk_id', true)
+  );
+-- 호출 디스플레이: 호출 대상만 읽기
+CREATE POLICY order_kiosk_display ON "order" FOR SELECT
+  USING (
+    app_actor() = 'kiosk' AND app_kiosk_mode() = 'display'
+    AND is_my_booth(booth_id)
+    AND status IN ('PAID','PREPARING','COMPLETED')
+  );
+CREATE POLICY order_superadmin_read ON "order" FOR SELECT
+  USING (app_actor() = 'superadmin');
+CREATE POLICY order_system ON "order" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+
+-- ── order_item ──────────────────────────────────────────────────────────
+ALTER TABLE "order_item" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "order_item" FORCE  ROW LEVEL SECURITY;
+
+CREATE POLICY order_item_account ON "order_item" FOR ALL
+  USING (app_actor() = 'account' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+CREATE POLICY order_item_kiosk_insert ON "order_item" FOR INSERT
+  WITH CHECK (
+    app_actor() = 'kiosk' AND app_kiosk_mode() = 'order' AND is_my_booth(booth_id)
+  );
+CREATE POLICY order_item_superadmin_read ON "order_item" FOR SELECT
+  USING (app_actor() = 'superadmin');
+
+-- ── queue_counter / notify_counter ──────────────────────────────────────
+ALTER TABLE "queue_counter" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "queue_counter" FORCE  ROW LEVEL SECURITY;
+CREATE POLICY queue_counter_rw ON "queue_counter" FOR ALL
+  USING (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id));
+
+ALTER TABLE "notify_counter" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "notify_counter" FORCE  ROW LEVEL SECURITY;
+CREATE POLICY notify_counter_rw ON "notify_counter" FOR ALL
+  USING (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id));
+
+-- ── audit_log : append-only ─────────────────────────────────────────────
+ALTER TABLE "audit_log" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "audit_log" FORCE  ROW LEVEL SECURITY;
+
+CREATE POLICY audit_insert ON "audit_log" FOR INSERT
+  WITH CHECK (app_actor() IN ('account','kiosk','superadmin','system'));
+CREATE POLICY audit_account_read ON "audit_log" FOR SELECT
+  USING (app_actor() = 'account' AND is_my_booth(booth_id));
+CREATE POLICY audit_superadmin_read ON "audit_log" FOR SELECT
+  USING (app_actor() = 'superadmin');
+
+-- UPDATE / DELETE 정책을 만들지 않는다.
+-- RLS 가 켜진 테이블에 해당 정책이 없으면 그 동작은 전부 거부된다.
+-- 슈퍼어드민도 감사 로그를 지울 수 없다. 지울 수 있는 로그는 로그가 아니다.
+REVOKE UPDATE, DELETE ON "audit_log" FROM PUBLIC;
+
+-- 트리거로 한 번 더 막는다 (테이블 소유자 실수 방지)
+CREATE OR REPLACE FUNCTION audit_log_immutable() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+  BEGIN
+    RAISE EXCEPTION '감사 로그는 수정하거나 삭제할 수 없습니다.';
+  END $$;
+
+DROP TRIGGER IF EXISTS audit_log_no_change ON "audit_log";
+CREATE TRIGGER audit_log_no_change
+  BEFORE UPDATE OR DELETE ON "audit_log"
+  FOR EACH ROW EXECUTE FUNCTION audit_log_immutable();
+
+-- ── webhook_event : 부스에 속하지 않는다. system 만 ─────────────────────
+ALTER TABLE "webhook_event" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "webhook_event" FORCE  ROW LEVEL SECURITY;
+CREATE POLICY webhook_system ON "webhook_event" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+CREATE POLICY webhook_superadmin_read ON "webhook_event" FOR SELECT
+  USING (app_actor() = 'superadmin');
