@@ -196,6 +196,11 @@ brand-700   #1B4332   ★ 기본. CTA 버튼 배경, 링크, 강조
 
 ## 10. CSS 토큰
 
+> **shadcn 호환 토큰은 `globals.css` 맨 아래에 따로 있다.**
+> `--color-primary` 같은 이름을 여기 정의된 색에 **연결만** 한다. 새 색을 만들지 않는다.
+> 색을 바꿀 일이 생기면 **아래 표를 고치면 shadcn 컴포넌트까지 같이 따라온다.**
+> → [05-components.md §0.3](05-components.md) · [DECISIONS D-073](../product/DECISIONS.md)
+
 ```css
 :root {
   /* Brand — Deep Forest */

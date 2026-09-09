@@ -10,6 +10,8 @@
 
 위 목업 section 의 화면을 Next.js + Tailwind + shadcn/ui로 구현하세요.
 목업의 인라인 스타일을 복사하지 마세요. 값은 위 디자인 문서의 토큰으로 옮기세요.
+`components/ui/` 에 이미 있는 컴포넌트를 쓰세요 (목록은 base 프롬프트).
+없는 것만 `npx shadcn@latest add <이름>` 으로 가져오고, 색은 건드리지 마세요.
 
 ## 반드시 포함할 것
 

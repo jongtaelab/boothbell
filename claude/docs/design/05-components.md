@@ -3,6 +3,78 @@
 > **부스벨 (BoothBell)** · 베이스는 **shadcn/ui** (Next.js + Tailwind + Radix)
 > 처음부터 그리지 않고 shadcn을 색·간격만 바꿔 쓴다. 화면이 25개라 직접 그리면 시간이 안 맞는다.
 
+> **2026.09.09 — 실제로 설치했다.** 그전까지 이 문장은 방침일 뿐이었고 `components.json` 조차 없었다.
+> 지금은 `npx shadcn@latest add <이름>` 으로 가져올 수 있다. → §0 · [DECISIONS D-073](../product/DECISIONS.md)
+
+---
+
+## 0. 지금 있는 컴포넌트
+
+`components/ui/` 에 **20개**가 있다. 출처가 둘이고, 다루는 법이 다르다.
+
+### 0.1 자체 6개 — 우리 규칙이 박혀 있다. shadcn 으로 덮지 않는다
+
+| 파일 | 왜 자체인가 |
+|---|---|
+| `button.tsx` | 최소 터치 48px · B1 주요 액션 56px · **loading 시 폭 고정** |
+| `badge.tsx` | **완료는 초록이 아니라 회색** (D-034) · 상태→톤 매핑 (D-054) |
+| `card.tsx` · `banner.tsx` | 그림자 없이 테두리로 층위 |
+| `skeleton.tsx` | 주문 카드 모양 스켈레톤 |
+| `empty.tsx` | 빈 상태에 「무엇을 하라」를 쓴다 |
+
+### 0.2 shadcn 14개
+
+| 컴포넌트 | 쓰는 곳 |
+|---|---|
+| `input-otp` | **K0 페어링 6자리** |
+| `dialog` · `alert-dialog` · `drawer` | B1 취소 확인 · **B1 현금 받음** (폰은 drawer, 태블릿은 dialog) |
+| `switch` | B3 품절 · B4 간편 모드·문자 알림 |
+| `select` | B4 은행 |
+| `tabs` | 어드민 탭바 |
+| `sonner` | **입금 확인 후 5초 [실행 취소]** |
+| `chart` | B6 시간대 |
+| `table` | B6 전체 주문 |
+| `checkbox` | K3 동의 |
+| `collapsible` | B1 완료 섹션 접힘 |
+| `input` · `label` | 폼 전반 |
+
+### 0.3 색은 어떻게 우리 것이 되나
+
+shadcn 은 `bg-primary` `border-input` `ring-ring` 같은 **의미 이름**을 쓴다.
+`app/globals.css` 맨 아래 「shadcn/ui 호환 토큰」 블록이 그 이름을 **우리 색에 연결**한다.
+
+```css
+--color-primary:     var(--color-brand-700);   /* #1B4332 */
+--color-destructive: var(--color-danger);      /* #9B1C1C */
+--color-border:      var(--color-ink-200);     /* #E7E7E5 */
+--color-ring:        var(--color-brand-700);
+```
+
+**새 색값을 만들지 않는다.** 이름만 하나 더 붙일 뿐이다.
+→ 색 정의는 여전히 [02-color.md](02-color.md) 와 `globals.css` 위쪽이 유일한 출처다.
+
+> `@theme static` 인 이유 — Tailwind v4 는 쓰이지 않은 토큰을 지운다.
+> 차트는 유틸리티가 아니라 `var(--color-chart-1)` 로 직접 참조해서 강제로 내보내야 한다.
+
+### 0.4 shadcn 기본값을 **일부러 안 따른 세 곳**
+
+「가져다 쓴다」가 항상 옳지는 않다. 우리 현장 조건이 이긴다.
+
+| 대상 | shadcn 기본 | 부스벨 | 이유 |
+|---|---|---|---|
+| **스위치 크기** | `h-[1.15rem] w-8` (18×32) | **44×26** | 젖은 손·장갑. 터치 48px 규칙 |
+| **스위치 꺼짐색** | `bg-input` `#E7E7E5` | **`ink-300` `#D3D3D0`** | 야외 직사광에서 흰 카드 위 `#E7E7E5` 는 안 보인다 |
+| **탭바 활성** | 흐린 트랙 + 흰 알약 | **초록 채움 알약** | 저녁 야외에서 활성 탭이 즉시 보여야 한다 |
+
+### 0.5 설치본에서 고쳐 둔 것 (다시 받으면 또 고쳐야 한다)
+
+| 파일 | 무엇을 |
+|---|---|
+| 전체 | `import { cn } from "cn"` → **`@/lib/cn`**. npm `cn` 패키지는 지웠다 |
+| `sonner.tsx` | `next-themes` 제거 → **`theme="light"` 고정** (부스벨은 다크 모드가 없다) |
+| `sonner.tsx` | 정의되지 않은 `var(--popover)` `var(--border)` → 우리 토큰 |
+| `alert-dialog.tsx` | 우리 `Button` 은 `asChild` 를 받지 않는다 → Radix 쪽에 `asChild` 를 주고 그 자식으로 Button. 기본값 `primary`/`ghost` + `lg` |
+
 ---
 
 ## 1. 버튼

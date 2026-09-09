@@ -1353,3 +1353,65 @@ OpenNext 는 어댑터가 한 겹 더 있어서 Next.js 업그레이드마다 �
 | — | Vercel Pro 결제 · `icn1` 리전 설정 | — | 착수 시 |
 | — | Supabase 프로젝트 `ap-northeast-2` 생성 | — | 착수 시 |
 | — | **도메인·상표·SNS 계정명 확보** (이름은 D-053으로 확정) | — | 랜딩 착수 전 |
+
+---
+
+### D-073 · shadcn/ui 를 실제로 설치하고, 색은 우리 토큰에 연결한다
+
+**2026.09.09**
+
+**결정** — `components.json` 을 만들고 shadcn 컴포넌트 **14개**를 설치한다.
+자체 컴포넌트 6개(`button` `badge` `card` `banner` `skeleton` `empty`)는 **덮지 않는다.**
+
+**왜 지금인가** — `design/05-components.md` 는 처음부터 「베이스는 shadcn/ui」라고 적고 있었는데
+**실제로는 설치되어 있지 않았다.** `components.json` 도 Radix 의존성도 없었다.
+화면 구현을 시작하면 다이얼로그·스위치·셀렉트·탭·토스트·차트를 전부 손으로 만들어야 했고,
+그건 접근성(포커스 트랩·키보드·스크린리더)을 처음부터 다시 짜는 일이다.
+
+**색을 지킨 방법** — `globals.css` 의 기존 줄은 하나도 고치지 않고, 뒤에 호환 블록만 덧붙였다.
+shadcn 의 의미 이름(`primary` `destructive` `border` `ring` …)을 우리 토큰에 연결한다.
+
+```
+--color-primary: var(--color-brand-700)   /* 새 색값을 만들지 않는다 */
+```
+
+컴파일된 CSS 로 13개 토큰의 해석값을 대조했고 **기존 토큰 변형은 0건**이다.
+이 블록을 지워도 우리 화면은 영향이 없다 — shadcn 컴포넌트만 색을 잃는다.
+
+**일부러 따르지 않은 것** — 스위치 크기(18×32 → **44×26**), 스위치 꺼짐색(`#E7E7E5` → **`ink-300`**),
+탭바(흐린 트랙 → **초록 채움**). 셋 다 **야외·장갑·피크타임**이라는 우리 조건이 shadcn 기본값보다 우선한다.
+→ [05-components.md §0.4](../design/05-components.md)
+
+**설치본에 손댄 것** — `cn` 패키지 제거(우리 `lib/cn.ts` 와 중복) · `sonner` 의 `next-themes` 제거
+(부스벨은 다크 모드가 없는데 시스템 테마를 따라갔다) · `alert-dialog` 의 Button API 충돌 해소.
+**shadcn 을 다시 받으면 이 네 가지는 또 고쳐야 한다.** → [05-components.md §0.5](../design/05-components.md)
+
+**반영** — `components.json` · `components/ui/` · `app/globals.css` · [design/05-components.md §0](../design/05-components.md)
+
+---
+
+### D-074 · transitions.dev 와 rareui 는 채택하지 않는다
+
+**2026.09.09**
+
+**결정** — [transitions.dev](https://transitions.dev/) 는 **이름만 참고**하고 코드는 우리가 CSS 로 쓴다.
+[rareui.com](https://www.rareui.com/) 은 **쓰지 않는다.**
+
+**transitions.dev** — 무료 전환 40개 중 우리에 맞는 건 4개(탭 슬라이드·접힘·토스트·스켈레톤 크로스페이드)뿐이다.
+다수가 스프링·바운스라 체감 300~600ms 인데, 우리 규칙은 **200ms 를 넘지 않는다**(§11).
+9개는 AI 채팅 UI 전용이라 우리 제품에 해당 화면이 없다.
+컨페티·구이 메뉴·3D 틸트·시머는 [01-principles.md §3.1](../design/01-principles.md) 금지 목록과 정면으로 부딪힌다.
+**「skill」 설치도 하지 않는다** — 에이전트가 자기 색·시간 값을 심어서 `globals.css` 단일 정의처 원칙이 깨진다.
+무료분 라이선스도 페이지에 명시돼 있지 않다.
+
+**rareui** — `Motion(framer-motion)` 의존성이 새로 필요하고 라이선스가 불명확하다(개인 저장소).
+쓸 만한 건 OTP 하나였는데 **shadcn 공식 `input-otp`** 가 의존성이 적고 라이선스가 분명하다.
+Fluid Orb·Gravity Letters·Folder 는 「블러 오브」·「3D」·「화려한 애니메이션」 금지에 걸린다.
+
+**같이 정한 것** — **라벨·상태 표기는 바꾸지 않는다.**
+완료를 회색으로 쓰는 것(D-034), 배지+버튼 두 축(D-054), 앰버를 경고에만 쓰는 것은
+색맹 대응과 야외 가독성 때문이다. 외부 라이브러리 배지에는 그 조건이 없어서
+바꾸면 근거가 조용히 사라진다.
+
+**반영** — 검토 기록: `claude/in-progress/2026-09-09_외부_UI_에셋_검토/01_진단.md`
+

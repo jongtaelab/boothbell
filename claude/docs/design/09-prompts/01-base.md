@@ -20,7 +20,16 @@
 
 ## 기술 스택
 Next.js (App Router) + Tailwind CSS + shadcn/ui + Lucide 아이콘
-처음부터 그리지 말고 shadcn 컴포넌트를 색·간격만 바꿔 사용하세요.
+
+컴포넌트는 이미 `components/ui/` 에 있습니다. 새로 그리지 마세요.
+  자체 6개 — Button · Badge/StatusBadge · Card · Banner · Skeleton · EmptyState
+    이 여섯은 부스벨 규칙(터치 48px · 완료는 회색 · loading 폭 고정)이 들어 있습니다.
+    shadcn 것으로 바꾸지 마세요.
+  shadcn 14개 — Dialog · AlertDialog · Drawer · Switch · Select · Tabs ·
+    InputOTP · Checkbox · Collapsible · Input · Label · Table · Chart · Toaster(sonner)
+
+shadcn 컴포넌트의 색은 `globals.css` 의 호환 토큰을 통해 아래 팔레트로 나옵니다.
+클래스를 색 값으로 바꾸지 말고 그대로 두세요.
 
 ## 색 — 정확히 이 값을 사용하세요
 
