@@ -27,7 +27,7 @@ PR 생성·머지·배포는 사용자 몫이다.
 
 - [ ] 🔄 [2026-09-09_설계_보완_현금_마감](claude/in-progress/2026-09-09_설계_보완_현금_마감/) — 커밋·푸시 완료 · 배포 대기
 - [ ] ⬜ [2026-09-09_외부_UI_에셋_검토](claude/in-progress/2026-09-09_외부_UI_에셋_검토/) — shadcn/ui 도입 · 목업 정본 교체 · 설계 문서 반영 완료
-- [ ] 🔄 [2026-09-09_인프라_구성_Supabase_Vercel](claude/in-progress/2026-09-09_인프라_구성_Supabase_Vercel/) — 1단계(코드·문서 정합) 완료 · **Supabase 프로젝트 생성 대기**
+- [ ] ✅ [2026-09-09_인프라_구성_Supabase_Vercel](claude/in-progress/2026-09-09_인프라_구성_Supabase_Vercel/) — 완료 · 격리 8/8 · [인프라 가이드](claude/in-progress/2026-09-09_인프라_구성_Supabase_Vercel/05_인프라_가이드.md)
 
 ## 프로젝트 상태
 
