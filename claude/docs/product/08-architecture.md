@@ -166,7 +166,17 @@ Vercel Pro는 월 10M edge request가 포함인데, **100부스 축제 하루면
 > Vercel Hobby: **"Our Hobby plan is for personal, non-commercial use."**
 
 부스벨은 구독료를 받으므로 **Hobby 로 운영하면 약관 위반이다.**
-비용 절감의 선택지가 아니라 **Pro 가 최소 요건**이다. 개발 중에는 배포하지 않으면 되므로 결제도 미뤄도 된다.
+비용 절감의 선택지가 아니라 **Pro 가 최소 요건**이다.
+
+**단, "운영"이 시작되기 전까지는 Hobby 로 개발한다 (2026.09.09 확정).**
+매출이 없고 손님이 쓰지 않는 개발용 배포는 상업적 이용이 아니다.
+**Pro 로 올리는 시점은 「첫 구독료를 받기 전」이다.** 배포를 시작하는 시점이 아니다.
+
+| 시점 | 플랜 |
+|---|---|
+| 개발 · Preview 배포 | **Hobby** |
+| 랜딩·요금제를 공개하고 **구독료를 받기 시작** | **Pro 필수** |
+| 첫 축제 | Pro |
 
 ### 5.2 Supabase 무료 플랜을 축제 기간에 쓸 수 없는 이유
 
@@ -464,7 +474,8 @@ Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-06
 
 | 항목 | 시점 |
 |---|---|
-| Vercel Pro 결제 및 `icn1` 리전 설정 | 개발 착수 시 |
+| ~~`icn1` 리전 설정~~ | ✅ `vercel.json` 에 반영 (2026.09.09) |
+| Vercel Pro 결제 | **상업 운영(구독료 수취) 시작 시.** 개발 중에는 Hobby → §5.1 |
 | Supabase 프로젝트 `ap-northeast-2` 생성 | 개발 착수 시 |
 | Supavisor transaction mode 연결 문자열 확인 | 개발 착수 시 |
 | 오류 추적 도구 선정 (Sentry 등) | 개발 중 |
@@ -490,7 +501,7 @@ Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-06
 | 디자인 토큰 | **완료** — `app/globals.css` |
 | 공통 컴포넌트 | **완료** — 버튼·배지·카드·배너·스켈레톤·빈상태 |
 | DB 스키마 | **완료** — `lib/db/schema.ts` (테이블 12개 — `business_day` 포함, 2026.09.09 설계 반영 중) |
-| RLS 정책 | **작성 완료** — `drizzle/0001_rls.sql` (정책 33개) · **DB 미적용** |
+| RLS 정책 | **작성 완료** — `drizzle/0001_rls.sql` (**정책 37개** · 재실행 가능) · **DB 미적용** |
 | 화면 | 라우트 25개 골격만. 내용 없음 |
 | Supabase · Vercel | **미생성** |
 
@@ -508,6 +519,14 @@ Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-06
 
 > **Session pooler(5432 pooler)를 앱에 쓰면 안 된다.**
 > 커넥션이 요청 사이에 유지된다고 착각하게 되고, `SET LOCAL` 전제가 깨진다. → §4.1
+
+> **Direct 와 Session pooler 는 다른 것이다 (2026.09.09 정정).**
+> Direct 는 호스트가 `db.<프로젝트ref>.supabase.co:5432`,
+> Session pooler 는 `aws-0-<리전>.pooler.supabase.com:5432` 다. 포트가 같아서 헷갈리기 쉽다.
+> `DIRECT_URL` 에는 대시보드가 **"Direct connection"** 이라고 표시한 것을 넣는다.
+>
+> `drizzle.config.ts` 와 `scripts/db-setup.ts` 가 **둘 다 `DIRECT_URL ?? DATABASE_URL`** 을 쓴다.
+> 즉 `db:push` 도 `db:setup` 도 같은 경로로 나간다. 예전에는 `db:push` 만 6543 풀러로 나갔었다.
 
 ### 13.2 환경 변수
 
@@ -529,17 +548,27 @@ npm run db:setup    # RLS 정책 적용  ★ 이 단계를 빠뜨리면 부스 �
 npm run verify      # 타입 검사 + 격리 규칙 테스트
 ```
 
-적용 확인 —
+`db:setup` 은 **몇 번을 돌려도 된다.** 각 `CREATE POLICY` 앞에 `DROP POLICY IF EXISTS` 가 있다.
+정책 수·누락 테이블·RLS 꺼진 테이블을 스크립트가 스스로 확인하고, 어긋나면 실패로 끝난다.
+
+손으로 확인하려면 —
 
 ```sql
--- 정책이 33개인가
+-- 정책이 37개인가
 SELECT count(*) FROM pg_policies WHERE schemaname = 'public';
 
 -- RLS 가 켜지지 않은 테이블이 있는가 (0행이어야 한다)
 SELECT tablename FROM pg_tables
-WHERE schemaname = 'public'
-  AND tablename NOT IN (SELECT tablename FROM pg_tables WHERE rowsecurity);
+WHERE schemaname = 'public' AND NOT rowsecurity;
 ```
+
+> **두 번째 쿼리는 2026.09.09 에 고쳤다.**
+> 예전 형태(`tablename NOT IN (SELECT tablename FROM pg_tables WHERE rowsecurity)`)는
+> 서브쿼리에 `schemaname` 조건이 없어서, 다른 스키마에 같은 이름의 테이블이 RLS 켜진 채 있으면
+> **`public` 쪽이 꺼져 있어도 결과에서 빠졌다.** 못 잡고 지나가는 방향으로 틀린 쿼리였다.
+
+> **정책 수(37)를 바꿨다면 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다.**
+> 숫자가 안 맞은 채로 두면 이 검증은 아무것도 못 잡는다.
 
 ### 13.4 격리를 실제로 확인한다
 
@@ -559,9 +588,25 @@ ROLLBACK;
 ### 13.5 Vercel
 
 1. GitHub 저장소 연결 → Import
-2. **Region: `icn1` (Seoul)** — Project Settings → Functions
-3. 환경 변수는 `.env.local` 과 같은 키를 Preview·Production 각각에 넣는다
-4. Preview 배포는 **별도 Supabase 프로젝트**를 본다. 운영 DB 를 절대 가리키지 않는다 → §10
+2. **Region: `icn1` (Seoul)** — Project Settings → Functions.
+   `vercel.json` 에도 `"regions": ["icn1"]` 이 들어 있다. **양쪽을 다 확인한다**
+3. **Production Branch 를 `main` 으로** 지정한다. `develop` 을 비롯한 나머지 브랜치는 자동으로 Preview 다 → §13.5.1
+4. 환경 변수는 `.env.local` 과 같은 키를 Preview·Production 각각에 넣는다
+5. Preview 배포는 **별도 Supabase 프로젝트**를 본다. 운영 DB 를 절대 가리키지 않는다 → §10
+
+### 13.5.1 브랜치와 환경의 대응 (2026.09.09 확정)
+
+```
+develop  ──push──▶  Vercel Preview     ──▶  Preview Supabase
+   │
+   └──PR──▶ main ──▶  Vercel Production ──▶  운영 Supabase
+```
+
+- **`main` 은 배포 브랜치다.** 여기에 머지되면 실서비스가 바뀐다. 직접 작업하지 않는다
+- 일상 작업은 전부 `develop` 에서 한다 → [`claude/README.md`](../../README.md) §9
+- **PR 생성·머지·배포는 사람이 한다.** 자동 머지를 걸지 않는다
+- Supabase 무료 플랜은 **조직당 활성 프로젝트 2개**라, Preview 1 + 운영 1 이 정확히 한도에 맞는다
+  (일시정지한 프로젝트는 한도에 안 잡힌다 · Owner/Admin 전원 합산으로 센다)
 
 Pro 전환은 축제 직전에 한다. 평시에는 무료로 충분하다 → §5.
 

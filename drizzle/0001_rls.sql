@@ -33,17 +33,21 @@ CREATE OR REPLACE FUNCTION is_my_booth(row_booth uuid) RETURNS boolean
 ALTER TABLE "booth" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "booth" FORCE  ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS booth_account ON "booth";
 CREATE POLICY booth_account ON "booth" FOR ALL
   USING (app_actor() = 'account' AND id = app_booth())
   WITH CHECK (app_actor() = 'account' AND id = app_booth());
 
 -- 키오스크는 자기 부스의 표시용 정보만 읽는다 (계좌번호는 컬럼 권한으로 따로 막는다)
+DROP POLICY IF EXISTS booth_kiosk_read ON "booth";
 CREATE POLICY booth_kiosk_read ON "booth" FOR SELECT
   USING (app_actor() = 'kiosk' AND id = app_booth());
 
+DROP POLICY IF EXISTS booth_superadmin_read ON "booth";
 CREATE POLICY booth_superadmin_read ON "booth" FOR SELECT
   USING (app_actor() = 'superadmin');
 
+DROP POLICY IF EXISTS booth_system ON "booth";
 CREATE POLICY booth_system ON "booth" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 
@@ -51,14 +55,17 @@ CREATE POLICY booth_system ON "booth" FOR ALL
 ALTER TABLE "account" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "account" FORCE  ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS account_self ON "account";
 CREATE POLICY account_self ON "account" FOR ALL
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
 
 -- 슈퍼어드민은 계정의 존재만 본다. 비밀번호 해시 변경 경로는 만들지 않는다.
+DROP POLICY IF EXISTS account_superadmin_read ON "account";
 CREATE POLICY account_superadmin_read ON "account" FOR SELECT
   USING (app_actor() = 'superadmin');
 
+DROP POLICY IF EXISTS account_system ON "account";
 CREATE POLICY account_system ON "account" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 
@@ -66,11 +73,14 @@ CREATE POLICY account_system ON "account" FOR ALL
 ALTER TABLE "subscription" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "subscription" FORCE  ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS sub_account_read ON "subscription";
 CREATE POLICY sub_account_read ON "subscription" FOR SELECT
   USING (app_actor() = 'account' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS sub_superadmin_read ON "subscription";
 CREATE POLICY sub_superadmin_read ON "subscription" FOR SELECT
   USING (app_actor() = 'superadmin');
 -- 구독 변경은 웹훅(system)만 한다. 사람이 손으로 바꾸지 않는다.
+DROP POLICY IF EXISTS sub_system ON "subscription";
 CREATE POLICY sub_system ON "subscription" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 
@@ -78,13 +88,17 @@ CREATE POLICY sub_system ON "subscription" FOR ALL
 ALTER TABLE "kiosk" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "kiosk" FORCE  ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS kiosk_account ON "kiosk";
 CREATE POLICY kiosk_account ON "kiosk" FOR ALL
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS kiosk_self_read ON "kiosk";
 CREATE POLICY kiosk_self_read ON "kiosk" FOR SELECT
   USING (app_actor() = 'kiosk' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS kiosk_superadmin_read ON "kiosk";
 CREATE POLICY kiosk_superadmin_read ON "kiosk" FOR SELECT
   USING (app_actor() = 'superadmin');
+DROP POLICY IF EXISTS kiosk_system ON "kiosk";
 CREATE POLICY kiosk_system ON "kiosk" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 
@@ -92,15 +106,18 @@ CREATE POLICY kiosk_system ON "kiosk" FOR ALL
 ALTER TABLE "menu_item" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "menu_item" FORCE  ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS menu_account ON "menu_item";
 CREATE POLICY menu_account ON "menu_item" FOR ALL
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
 -- 주문용 키오스크는 판매중 메뉴만 읽는다
+DROP POLICY IF EXISTS menu_kiosk_read ON "menu_item";
 CREATE POLICY menu_kiosk_read ON "menu_item" FOR SELECT
   USING (
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'order'
     AND is_my_booth(booth_id) AND is_active = true
   );
+DROP POLICY IF EXISTS menu_superadmin_read ON "menu_item";
 CREATE POLICY menu_superadmin_read ON "menu_item" FOR SELECT
   USING (app_actor() = 'superadmin');
 
@@ -110,16 +127,19 @@ CREATE POLICY menu_superadmin_read ON "menu_item" FOR SELECT
 ALTER TABLE "order" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "order" FORCE  ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS order_account ON "order";
 CREATE POLICY order_account ON "order" FOR ALL
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
 
 -- 주문용 키오스크: 생성만. 목록 조회는 불가 (남의 주문을 보면 안 된다)
+DROP POLICY IF EXISTS order_kiosk_insert ON "order";
 CREATE POLICY order_kiosk_insert ON "order" FOR INSERT
   WITH CHECK (
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'order' AND is_my_booth(booth_id)
   );
 -- 방금 만든 자기 주문의 대기번호만 되읽는다
+DROP POLICY IF EXISTS order_kiosk_read_own ON "order";
 CREATE POLICY order_kiosk_read_own ON "order" FOR SELECT
   USING (
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'order'
@@ -127,14 +147,17 @@ CREATE POLICY order_kiosk_read_own ON "order" FOR SELECT
     AND kiosk_id::text = current_setting('app.kiosk_id', true)
   );
 -- 호출 디스플레이: 호출 대상만 읽기 (PENDING·CANCELLED 는 보이지 않는다)
+DROP POLICY IF EXISTS order_kiosk_display ON "order";
 CREATE POLICY order_kiosk_display ON "order" FOR SELECT
   USING (
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'display'
     AND is_my_booth(booth_id)
     AND status IN ('PAID','PREPARING','COMPLETED')
   );
+DROP POLICY IF EXISTS order_superadmin_read ON "order";
 CREATE POLICY order_superadmin_read ON "order" FOR SELECT
   USING (app_actor() = 'superadmin');
+DROP POLICY IF EXISTS order_system ON "order";
 CREATE POLICY order_system ON "order" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 
@@ -142,13 +165,16 @@ CREATE POLICY order_system ON "order" FOR ALL
 ALTER TABLE "order_item" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "order_item" FORCE  ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS order_item_account ON "order_item";
 CREATE POLICY order_item_account ON "order_item" FOR ALL
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS order_item_kiosk_insert ON "order_item";
 CREATE POLICY order_item_kiosk_insert ON "order_item" FOR INSERT
   WITH CHECK (
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'order' AND is_my_booth(booth_id)
   );
+DROP POLICY IF EXISTS order_item_superadmin_read ON "order_item";
 CREATE POLICY order_item_superadmin_read ON "order_item" FOR SELECT
   USING (app_actor() = 'superadmin');
 
@@ -157,27 +183,33 @@ ALTER TABLE "business_day" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "business_day" FORCE  ROW LEVEL SECURITY;
 
 -- staff·owner 모두 영업 시작·마감·시재 입력을 한다 (역할 구분은 API 에서)
+DROP POLICY IF EXISTS business_day_account ON "business_day";
 CREATE POLICY business_day_account ON "business_day" FOR ALL
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
 -- 키오스크는 열려 있는지만 확인한다 (주문·호출 모드 모두). 시재는 컬럼 권한으로 API 에서 거른다.
+DROP POLICY IF EXISTS business_day_kiosk_read ON "business_day";
 CREATE POLICY business_day_kiosk_read ON "business_day" FOR SELECT
   USING (app_actor() = 'kiosk' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS business_day_superadmin ON "business_day";
 CREATE POLICY business_day_superadmin ON "business_day" FOR ALL
   USING (app_actor() = 'superadmin') WITH CHECK (app_actor() = 'superadmin');
 -- 전화번호 파기 잡이 phone_purge_at 을 읽는다
+DROP POLICY IF EXISTS business_day_system ON "business_day";
 CREATE POLICY business_day_system ON "business_day" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 
 -- ── queue_counter / notify_counter ──────────────────────────────────────
 ALTER TABLE "queue_counter" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "queue_counter" FORCE  ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS queue_counter_rw ON "queue_counter";
 CREATE POLICY queue_counter_rw ON "queue_counter" FOR ALL
   USING (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id))
   WITH CHECK (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id));
 
 ALTER TABLE "notify_counter" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "notify_counter" FORCE  ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS notify_counter_rw ON "notify_counter";
 CREATE POLICY notify_counter_rw ON "notify_counter" FOR ALL
   USING (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id))
   WITH CHECK (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id));
@@ -186,10 +218,13 @@ CREATE POLICY notify_counter_rw ON "notify_counter" FOR ALL
 ALTER TABLE "audit_log" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "audit_log" FORCE  ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS audit_insert ON "audit_log";
 CREATE POLICY audit_insert ON "audit_log" FOR INSERT
   WITH CHECK (app_actor() IN ('account','kiosk','superadmin','system'));
+DROP POLICY IF EXISTS audit_account_read ON "audit_log";
 CREATE POLICY audit_account_read ON "audit_log" FOR SELECT
   USING (app_actor() = 'account' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS audit_superadmin_read ON "audit_log";
 CREATE POLICY audit_superadmin_read ON "audit_log" FOR SELECT
   USING (app_actor() = 'superadmin');
 
@@ -213,7 +248,9 @@ CREATE TRIGGER audit_log_no_change
 -- ── webhook_event : 부스에 속하지 않는다. system 만 ─────────────────────
 ALTER TABLE "webhook_event" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "webhook_event" FORCE  ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS webhook_system ON "webhook_event";
 CREATE POLICY webhook_system ON "webhook_event" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS webhook_superadmin_read ON "webhook_event";
 CREATE POLICY webhook_superadmin_read ON "webhook_event" FOR SELECT
   USING (app_actor() = 'superadmin');
