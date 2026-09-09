@@ -31,10 +31,7 @@ jobs:
       - run: npm run verify
 
       # 빌드까지 통과해야 배포가 의미 있다.
-      # DATABASE_URL 은 lib/db/client.ts 가 모듈 로드 시점에 요구하므로 더미를 넣는다.
-      # 실제 접속은 하지 않는다 — 빌드 중 DB 쿼리가 없기 때문이다.
+      # 환경변수를 넣지 않는다. 커넥션은 처음 쓸 때 만들어지므로
+      # 빌드는 DATABASE_URL 을 몰라도 통과해야 한다. → lib/db/client.ts
+      # 여기서 더미를 넣으면 "빌드가 시크릿에 묶인 것" 을 가려버린다.
       - run: npm run build
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-          ENCRYPTION_KEY: ci-dummy-key-not-a-secret-32chars-long
-          SESSION_SECRET: ci-dummy-secret-not-a-secret-32chars

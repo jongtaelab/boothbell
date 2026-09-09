@@ -17,7 +17,7 @@
  * SQL 을 직접 치면 "SQL 은 되는데 앱 코드는 안 되는" 경우를 놓친다.
  */
 import { afterAll, describe, expect, it } from "vitest";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
 
 loadEnvLocal();
@@ -45,8 +45,8 @@ async function cleanup(): Promise<void> {
 describe.skipIf(!HAS_DB)("부스 격리 — 실 DB", () => {
   afterAll(async () => {
     await cleanup();
-    const { sqlClient } = await import("@/lib/db/client");
-    await sqlClient.end({ timeout: 5 });
+    const { getSqlClient } = await import("@/lib/db/client");
+    await getSqlClient().end({ timeout: 5 });
   });
 
   /** 부스 2개를 만들고 id 를 돌려준다. */
@@ -111,9 +111,9 @@ describe.skipIf(!HAS_DB)("부스 격리 — 실 DB", () => {
 
   it("컨텍스트가 없으면 아무것도 보이지 않는다", async () => {
     await seed();
-    const { db } = await import("@/lib/db/client");
+    const { getDb } = await import("@/lib/db/client");
     // 일부러 withBooth 를 쓰지 않는다 — 컨텍스트 없는 접근을 재현한다.
-    const [row] = (await db.transaction((tx) =>
+    const [row] = (await getDb().transaction((tx: { execute: (q: SQL) => Promise<unknown> }) =>
       tx.execute(sql`SELECT count(*)::int AS c FROM booth`),
     )) as unknown as { c: number }[];
     expect(row?.c, "컨텍스트 없이 부스가 보입니다 — 기본이 차단이 아닙니다").toBe(0);
