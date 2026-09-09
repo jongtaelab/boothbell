@@ -1,0 +1,86 @@
+/**
+ * 앱 전용 DB 역할 생성 · 권한 부여.
+ *
+ *   npm run db:role
+ *
+ * 왜 필요한가 —
+ * Supabase 의 `postgres` 역할에는 BYPASSRLS 가 붙어 있어서 RLS 정책을 통째로
+ * 무시한다. 앱이 그 역할로 붙으면 **정책이 37개든 격리가 없다.**
+ * 그래서 BYPASSRLS 없는 별도 역할을 만들어 앱만 그걸로 붙게 한다.
+ *   → drizzle/0002_app_role.sql · docs/08-architecture.md §13.2.1
+ *
+ * 실행 순서 : db:push → db:setup → db:role
+ * 접속은 DIRECT_URL(소유자 postgres)로 한다. 역할 생성에 권한이 필요하다.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import postgres from "postgres";
+
+const url = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
+if (!url) {
+  console.error("DIRECT_URL 또는 DATABASE_URL 이 필요합니다. .env.local 을 확인하세요.");
+  process.exit(1);
+}
+
+const rawPassword = process.env.APP_DB_PASSWORD;
+if (!rawPassword || rawPassword.length < 24) {
+  console.error(
+    "APP_DB_PASSWORD 가 없거나 너무 짧습니다(24자 이상).\n" +
+    "  .env.local 에 넣으세요. 이 값은 DATABASE_URL 의 비밀번호와 같아야 합니다.",
+  );
+  process.exit(1);
+}
+const password: string = rawPassword;
+
+const ROLE = "boothbell_app";
+const sql = postgres(url, { max: 1, prepare: false });
+
+async function main() {
+  try {
+    console.log(`${ROLE} 역할을 만들고 권한을 부여합니다…`);
+    await sql.unsafe(readFileSync(join(process.cwd(), "drizzle", "0002_app_role.sql"), "utf8"));
+
+    // 비밀번호는 SQL 파일에 넣지 않는다. 커밋되면 안 되기 때문이다.
+    // 이 한 문장은 서버 로그에 남을 수 있다. Supabase 의 postgres 는 superuser 가
+    // 아니라 log_statement 를 끌 수 없다. 개발용 DB 라 감수하고, 운영에 적용할 때는
+    // 적용 후 비밀번호를 한 번 바꾸는 것을 권한다. → docs/08-architecture.md §13.2.1
+    await sql.unsafe(`ALTER ROLE ${ROLE} WITH PASSWORD '${password.replace(/'/g, "''")}'`);
+
+    const [r] = await sql<{ rolbypassrls: boolean; rolsuper: boolean; rolcanlogin: boolean }[]>`
+      SELECT rolbypassrls, rolsuper, rolcanlogin FROM pg_roles WHERE rolname = ${ROLE}
+    `;
+    if (!r) {
+      console.error(`${ROLE} 역할이 만들어지지 않았습니다.`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`  로그인 가능 : ${r.rolcanlogin}`);
+    console.log(`  BYPASSRLS   : ${r.rolbypassrls}  ${r.rolbypassrls ? "🔴 격리가 무력화됩니다" : "✅"}`);
+    console.log(`  SUPERUSER   : ${r.rolsuper}  ${r.rolsuper ? "🔴" : "✅"}`);
+    if (r.rolbypassrls || r.rolsuper || !r.rolcanlogin) {
+      process.exitCode = 1;
+      return;
+    }
+
+    const missing = await sql<{ tablename: string }[]>`
+      SELECT t.tablename FROM pg_tables t
+      WHERE t.schemaname = 'public'
+        AND NOT has_table_privilege(${ROLE}, format('%I.%I', t.schemaname, t.tablename), 'SELECT')
+    `;
+    if (missing.length > 0) {
+      console.error(`SELECT 권한이 없는 테이블: ${missing.map((m) => m.tablename).join(", ")}`);
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log(`\n완료. DATABASE_URL 의 사용자를 ${ROLE} 로 바꾸세요.`);
+    console.log("그다음 격리가 실제로 막히는지 반드시 확인하세요. → docs/08-architecture.md §13.4");
+  } catch (e) {
+    console.error("적용 실패:", e instanceof Error ? e.message : e);
+    process.exitCode = 1;
+  } finally {
+    await sql.end();
+  }
+}
+
+main();

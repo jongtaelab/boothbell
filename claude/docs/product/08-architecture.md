@@ -552,6 +552,39 @@ Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-06
 > `drizzle.config.ts` 와 `scripts/db-setup.ts` 가 **둘 다 `DIRECT_URL ?? DATABASE_URL`** 을 쓴다.
 > 즉 `db:push` 도 `db:setup` 도 같은 경로로 나간다. 예전에는 `db:push` 만 6543 풀러로 나갔었다.
 
+### 13.1.1 🔴 앱은 `postgres` 역할로 붙으면 안 된다 (2026.09.09 — 실제로 뚫려서 발견)
+
+**Supabase 의 `postgres` 역할에는 `BYPASSRLS` 가 붙어 있다.**
+이 속성은 RLS 정책을 **통째로 무시한다.** `FORCE ROW LEVEL SECURITY` 를 걸어도 소용없다.
+
+대시보드가 주는 연결 문자열이 바로 그 `postgres` 역할이다.
+**그대로 쓰면 정책이 37개든 격리가 0이다.**
+
+```
+정책 37개 적용 · RLS enabled · FORCE 걸림
+  → 그런데 부스 A 컨텍스트에서 부스 B 가 그대로 보였다
+  → 원인: rolbypassrls = true
+```
+
+**대응 — 앱 전용 역할을 따로 만든다.**
+
+| 연결 | 역할 | 왜 |
+|---|---|---|
+| `DATABASE_URL` (앱 · 6543) | **`boothbell_app`** | BYPASSRLS 없음. **격리를 실제로 적용받는다** |
+| `DIRECT_URL` (마이그레이션 · 5432) | `postgres` | DDL 에는 소유자 권한이 필요하다 |
+
+```bash
+npm run db:role     # drizzle/0002_app_role.sql + 비밀번호 주입
+```
+
+- 역할 비밀번호는 `.env.local` 의 `APP_DB_PASSWORD` 에 둔다. **`DATABASE_URL` 의 비밀번호와 같아야 한다**
+- `ALTER ROLE … NOBYPASSRLS` 는 **superuser 가 필요해서 쓸 수 없다.** `CREATE ROLE` 의 기본값이 이미 NOBYPASSRLS 이고, `db:role` 이 적용 후 실제 값을 확인해 다르면 실패로 끝낸다
+- 비밀번호를 넣는 `ALTER ROLE` 문장은 **서버 로그에 남을 수 있다** (`log_statement` 를 끌 권한이 없다).
+  운영 DB 에 적용할 때는 **적용 직후 비밀번호를 한 번 더 바꾸는 것**을 권한다
+
+> **이걸 놓쳤으면 축제 당일에 알게 됐을 사고다.**
+> §13.4 의 격리 검증을 "형식적 절차" 로 취급하지 않는 이유가 이것이다.
+
 ### 13.2 환경 변수
 
 ```bash
@@ -568,9 +601,17 @@ openssl rand -base64 32   # SESSION_SECRET 에 넣는다
 
 ```bash
 npm run db:push     # 테이블 생성
-npm run db:setup    # RLS 정책 적용  ★ 이 단계를 빠뜨리면 부스 격리가 없다
+npm run db:setup    # RLS 정책 적용   ★ 빠뜨리면 정책이 없다
+npm run db:role     # 앱 전용 역할     ★ 빠뜨리면 정책이 있어도 무시된다 (§13.1.1)
 npm run verify      # 타입 검사 + 격리 규칙 테스트
 ```
+
+> **세 단계가 모두 필요하다.** 하나라도 빠지면 격리가 없고, **셋 다 에러 없이 조용히 실패한다.**
+> `db:push` 만 하면 정책이 없어 전부 차단(고장)되고,
+> `db:setup` 까지만 하면 정책은 있지만 `postgres` 역할이 우회한다(유출).
+
+> **`db:push` 는 대화형 확인을 요구한다.** CI·비대화형 셸에서는 `npx drizzle-kit push --force` 를 쓴다.
+> 빈 DB 에 처음 적용할 때만 그렇게 하고, **데이터가 있는 DB 에는 쓰지 않는다.**
 
 `db:setup` 은 **몇 번을 돌려도 된다.** 각 `CREATE POLICY` 앞에 `DROP POLICY IF EXISTS` 가 있다.
 정책 수·누락 테이블·RLS 꺼진 테이블을 스크립트가 스스로 확인하고, 어긋나면 실패로 끝난다.

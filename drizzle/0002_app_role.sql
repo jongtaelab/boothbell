@@ -1,0 +1,54 @@
+-- ═══════════════════════════════════════════════════════════════
+-- 앱 전용 DB 역할
+--
+-- ★ 이 파일이 없으면 RLS 가 아무 일도 하지 않는다.
+--
+-- Supabase 가 대시보드에서 주는 연결 문자열은 `postgres` 역할인데,
+-- 이 역할에는 BYPASSRLS 가 붙어 있다. BYPASSRLS 는 정책을 통째로 무시한다.
+-- FORCE ROW LEVEL SECURITY 를 걸어도 소용없다.
+-- (2026.09.09 — 격리 검증에서 실제로 뚫려서 발견)
+--
+--   DATABASE_URL (앱 · 6543)        → boothbell_app  ← 이 역할
+--   DIRECT_URL   (마이그레이션 · 5432) → postgres      ← DDL 에는 소유자가 필요
+--
+-- 몇 번을 돌려도 같은 결과가 되도록 썼다.
+-- ═══════════════════════════════════════════════════════════════
+
+-- 역할 (비밀번호는 scripts/db-role.ts 가 따로 넣는다) --------------------
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'boothbell_app') THEN
+    CREATE ROLE boothbell_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+  END IF;
+END $$;
+
+-- NOBYPASSRLS · NOSUPERUSER 는 CREATE ROLE 의 기본값이라 따로 걸지 않는다.
+-- ALTER ROLE 로 이 속성을 바꾸려면 superuser 가 필요한데 Supabase 의 postgres 는
+-- superuser 가 아니다. 대신 scripts/db-role.ts 가 적용 후 실제 값을 확인하고,
+-- BYPASSRLS 가 켜져 있으면 실패로 끝낸다.
+
+-- 스키마 -----------------------------------------------------------------
+GRANT USAGE ON SCHEMA public TO boothbell_app;
+
+-- 테넌트 테이블 : 읽고 쓴다. 어느 행을 볼지는 RLS 가 정한다 --------------
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  "booth", "account", "subscription", "kiosk", "menu_item",
+  "order", "order_item", "business_day",
+  "queue_counter", "notify_counter", "webhook_event"
+TO boothbell_app;
+
+-- 감사 로그 : 쓰고 읽을 수만 있다. 고치거나 지울 수 없다 ------------------
+-- 책임 추적이 목적이라 사후 조작 경로를 아예 만들지 않는다. (04 §5)
+GRANT SELECT, INSERT ON "audit_log" TO boothbell_app;
+REVOKE UPDATE, DELETE ON "audit_log" FROM boothbell_app;
+
+-- 시퀀스 (있다면) --------------------------------------------------------
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO boothbell_app;
+
+-- 앞으로 postgres 가 만드는 테이블에도 자동 적용 --------------------------
+-- ★ 새 테이블에는 RLS 정책도 함께 넣어야 한다. 권한만 있고 정책이 없으면
+--   그 테이블은 전부 차단된다(고장). 정책만 있고 권한이 없어도 차단된다.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO boothbell_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO boothbell_app;

@@ -35,11 +35,12 @@ PR 생성·머지·배포는 사용자 몫이다.
 |---|---|
 | 설계 문서 · 목업 | 완료 — 화면 25개 · 목업 40개(아트보드 91) |
 | 프로젝트 뼈대 | 완료 — 라우트 25개 골격, 빌드 통과 |
-| DB 스키마 | 작성 완료 (테이블 12개 · `order_steps`·`list_mode` 추가) · **DB 미적용** |
-| RLS 정책 **37개** | 작성 완료 · 재실행 가능 · **DB 미적용 · 실행 검증 안 됨** |
+| DB 스키마 | **DB 적용 완료** — 테이블 12개 (`boothbell-dev` · 서울) |
+| RLS 정책 **37개** | **적용·검증 완료** — 부스 2개로 뚫어봄 (8/8 통과) |
 | UI 컴포넌트 | **20개** — 자체 6 + shadcn 14 (2026.09.09 도입) |
 | 화면 내용 | 없음 |
-| Supabase · Vercel | **미생성** |
+| Supabase | `jongtaelab/boothbell-dev` · `ap-northeast-2` |
+| Vercel | `jongtaelab/boothbell` · `icn1` · Pro 체험판 |
 | 브랜치 | `main` = **배포** · `develop` = 작업 (2026.09.09 전환) |
 
 ## 검증
@@ -54,6 +55,7 @@ npm run build     # 빌드
 | 상황 | 왜 |
 |---|---|
 | `withBooth()` 밖에서 `db` 직접 사용 | **격리가 조용히 깨진다.** 에러 없이 남의 부스 데이터가 보인다 |
+| `DATABASE_URL` 을 `postgres` 역할로 | **Supabase 의 postgres 는 BYPASSRLS.** 정책이 있어도 전부 우회한다 → `npm run db:role` |
 | 새 테이블 추가 | `drizzle/0001_rls.sql`에 정책을 안 넣으면 그 테이블은 격리가 없다 |
 | 문자 발송 코드 실행 | **실제로 나가고 과금된다.** 사용자 승인 없이 실행하지 않는다 |
 | `DATABASE_URL`이 운영일 때 `db:push` | 운영 스키마가 바뀐다. **금지** |
