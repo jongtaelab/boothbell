@@ -166,7 +166,41 @@ Vercel Pro는 월 10M edge request가 포함인데, **100부스 축제 하루면
 > Vercel Hobby: **"Our Hobby plan is for personal, non-commercial use."**
 
 부스벨은 구독료를 받으므로 **Hobby 로 운영하면 약관 위반이다.**
-비용 절감의 선택지가 아니라 **Pro 가 최소 요건**이다. 개발 중에는 배포하지 않으면 되므로 결제도 미뤄도 된다.
+비용 절감의 선택지가 아니라 **Pro 가 최소 요건**이다.
+
+### 5.1.1 Hobby 를 쓸 수 없는 이유는 두 개다 (2026.09.09 실행 확인)
+
+실제로 배포를 시도해 보고 알게 된 것. **약관만의 문제가 아니었다.**
+
+| # | 제약 | 성격 |
+|---|---|---|
+| 1 | Hobby 는 **비상업·개인 용도로만** 허용 | 약관 |
+| 2 | **조직(Organization) 소유의 비공개 저장소는 Hobby 로 배포 자체가 안 된다** | **기능 차단** |
+
+`boothbell` 은 GitHub 조직 `jongtaelab` 의 비공개 저장소다.
+그래서 **"개발 중에는 Hobby 로" 라는 우회가 애초에 성립하지 않는다.**
+공개 저장소로 바꾸면 1번만 남지만, 가격 전략·기획 문서가 전부 공개되므로 선택지가 아니다.
+
+### 5.1.2 Vercel 팀 구조 (2026.09.09 확정)
+
+요금제는 저장소나 경로가 아니라 **Vercel 팀 단위**로 붙는다. 그래서 팀을 나눴다.
+
+| Vercel 팀 | 플랜 | 담는 것 |
+|---|---|---|
+| `whdxo's projects` | Hobby (무료) | 개인 프로젝트 |
+| **`jongtaelab`** | **Pro** | **사업 — 부스벨** |
+
+GitHub 조직 `jongtaelab` = 사업용 저장소, Vercel 팀 `jongtaelab` = 사업용 배포로 짝이 맞는다.
+
+| 시점 | 상태 |
+|---|---|
+| **2026-09-09** | Pro 체험판 시작 (14일) · 카드 등록됨 |
+| **2026-09-23경** | **자동 유료 전환 $20/월** |
+| 첫 축제 | Pro 유지 + Supabase 도 Pro 로 (§5) |
+
+> **결제 수단이 체크카드다.** 잔액 부족으로 정기결제가 실패하면 팀이 Hobby 로 내려가고,
+> 그 순간 **조직 비공개 저장소라 배포가 멈춘다** (§5.1.1-2).
+> **축제 전 점검 항목에 「결제 수단 유효성」을 넣는다** → [10 §8](10-operations.md)
 
 ### 5.2 Supabase 무료 플랜을 축제 기간에 쓸 수 없는 이유
 
@@ -464,7 +498,8 @@ Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-06
 
 | 항목 | 시점 |
 |---|---|
-| Vercel Pro 결제 및 `icn1` 리전 설정 | 개발 착수 시 |
+| ~~`icn1` 리전 설정~~ | ✅ `vercel.json` 에 반영 (2026.09.09) |
+| Vercel Pro 결제 | **상업 운영(구독료 수취) 시작 시.** 개발 중에는 Hobby → §5.1 |
 | Supabase 프로젝트 `ap-northeast-2` 생성 | 개발 착수 시 |
 | Supavisor transaction mode 연결 문자열 확인 | 개발 착수 시 |
 | 오류 추적 도구 선정 (Sentry 등) | 개발 중 |
@@ -490,7 +525,7 @@ Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-06
 | 디자인 토큰 | **완료** — `app/globals.css` |
 | 공통 컴포넌트 | **완료** — 버튼·배지·카드·배너·스켈레톤·빈상태 |
 | DB 스키마 | **완료** — `lib/db/schema.ts` (테이블 12개 — `business_day` 포함, 2026.09.09 설계 반영 중) |
-| RLS 정책 | **작성 완료** — `drizzle/0001_rls.sql` (정책 33개) · **DB 미적용** |
+| RLS 정책 | **작성 완료** — `drizzle/0001_rls.sql` (**정책 37개** · 재실행 가능) · **DB 미적용** |
 | 화면 | 라우트 25개 골격만. 내용 없음 |
 | Supabase · Vercel | **미생성** |
 
@@ -509,6 +544,47 @@ Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-06
 > **Session pooler(5432 pooler)를 앱에 쓰면 안 된다.**
 > 커넥션이 요청 사이에 유지된다고 착각하게 되고, `SET LOCAL` 전제가 깨진다. → §4.1
 
+> **Direct 와 Session pooler 는 다른 것이다 (2026.09.09 정정).**
+> Direct 는 호스트가 `db.<프로젝트ref>.supabase.co:5432`,
+> Session pooler 는 `aws-0-<리전>.pooler.supabase.com:5432` 다. 포트가 같아서 헷갈리기 쉽다.
+> `DIRECT_URL` 에는 대시보드가 **"Direct connection"** 이라고 표시한 것을 넣는다.
+>
+> `drizzle.config.ts` 와 `scripts/db-setup.ts` 가 **둘 다 `DIRECT_URL ?? DATABASE_URL`** 을 쓴다.
+> 즉 `db:push` 도 `db:setup` 도 같은 경로로 나간다. 예전에는 `db:push` 만 6543 풀러로 나갔었다.
+
+### 13.1.1 🔴 앱은 `postgres` 역할로 붙으면 안 된다 (2026.09.09 — 실제로 뚫려서 발견)
+
+**Supabase 의 `postgres` 역할에는 `BYPASSRLS` 가 붙어 있다.**
+이 속성은 RLS 정책을 **통째로 무시한다.** `FORCE ROW LEVEL SECURITY` 를 걸어도 소용없다.
+
+대시보드가 주는 연결 문자열이 바로 그 `postgres` 역할이다.
+**그대로 쓰면 정책이 37개든 격리가 0이다.**
+
+```
+정책 37개 적용 · RLS enabled · FORCE 걸림
+  → 그런데 부스 A 컨텍스트에서 부스 B 가 그대로 보였다
+  → 원인: rolbypassrls = true
+```
+
+**대응 — 앱 전용 역할을 따로 만든다.**
+
+| 연결 | 역할 | 왜 |
+|---|---|---|
+| `DATABASE_URL` (앱 · 6543) | **`boothbell_app`** | BYPASSRLS 없음. **격리를 실제로 적용받는다** |
+| `DIRECT_URL` (마이그레이션 · 5432) | `postgres` | DDL 에는 소유자 권한이 필요하다 |
+
+```bash
+npm run db:role     # drizzle/0002_app_role.sql + 비밀번호 주입
+```
+
+- 역할 비밀번호는 `.env.local` 의 `APP_DB_PASSWORD` 에 둔다. **`DATABASE_URL` 의 비밀번호와 같아야 한다**
+- `ALTER ROLE … NOBYPASSRLS` 는 **superuser 가 필요해서 쓸 수 없다.** `CREATE ROLE` 의 기본값이 이미 NOBYPASSRLS 이고, `db:role` 이 적용 후 실제 값을 확인해 다르면 실패로 끝낸다
+- 비밀번호를 넣는 `ALTER ROLE` 문장은 **서버 로그에 남을 수 있다** (`log_statement` 를 끌 권한이 없다).
+  운영 DB 에 적용할 때는 **적용 직후 비밀번호를 한 번 더 바꾸는 것**을 권한다
+
+> **이걸 놓쳤으면 축제 당일에 알게 됐을 사고다.**
+> §13.4 의 격리 검증을 "형식적 절차" 로 취급하지 않는 이유가 이것이다.
+
 ### 13.2 환경 변수
 
 ```bash
@@ -525,21 +601,39 @@ openssl rand -base64 32   # SESSION_SECRET 에 넣는다
 
 ```bash
 npm run db:push     # 테이블 생성
-npm run db:setup    # RLS 정책 적용  ★ 이 단계를 빠뜨리면 부스 격리가 없다
+npm run db:setup    # RLS 정책 적용   ★ 빠뜨리면 정책이 없다
+npm run db:role     # 앱 전용 역할     ★ 빠뜨리면 정책이 있어도 무시된다 (§13.1.1)
 npm run verify      # 타입 검사 + 격리 규칙 테스트
 ```
 
-적용 확인 —
+> **세 단계가 모두 필요하다.** 하나라도 빠지면 격리가 없고, **셋 다 에러 없이 조용히 실패한다.**
+> `db:push` 만 하면 정책이 없어 전부 차단(고장)되고,
+> `db:setup` 까지만 하면 정책은 있지만 `postgres` 역할이 우회한다(유출).
+
+> **`db:push` 는 대화형 확인을 요구한다.** CI·비대화형 셸에서는 `npx drizzle-kit push --force` 를 쓴다.
+> 빈 DB 에 처음 적용할 때만 그렇게 하고, **데이터가 있는 DB 에는 쓰지 않는다.**
+
+`db:setup` 은 **몇 번을 돌려도 된다.** 각 `CREATE POLICY` 앞에 `DROP POLICY IF EXISTS` 가 있다.
+정책 수·누락 테이블·RLS 꺼진 테이블을 스크립트가 스스로 확인하고, 어긋나면 실패로 끝난다.
+
+손으로 확인하려면 —
 
 ```sql
--- 정책이 33개인가
+-- 정책이 37개인가
 SELECT count(*) FROM pg_policies WHERE schemaname = 'public';
 
 -- RLS 가 켜지지 않은 테이블이 있는가 (0행이어야 한다)
 SELECT tablename FROM pg_tables
-WHERE schemaname = 'public'
-  AND tablename NOT IN (SELECT tablename FROM pg_tables WHERE rowsecurity);
+WHERE schemaname = 'public' AND NOT rowsecurity;
 ```
+
+> **두 번째 쿼리는 2026.09.09 에 고쳤다.**
+> 예전 형태(`tablename NOT IN (SELECT tablename FROM pg_tables WHERE rowsecurity)`)는
+> 서브쿼리에 `schemaname` 조건이 없어서, 다른 스키마에 같은 이름의 테이블이 RLS 켜진 채 있으면
+> **`public` 쪽이 꺼져 있어도 결과에서 빠졌다.** 못 잡고 지나가는 방향으로 틀린 쿼리였다.
+
+> **정책 수(37)를 바꿨다면 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다.**
+> 숫자가 안 맞은 채로 두면 이 검증은 아무것도 못 잡는다.
 
 ### 13.4 격리를 실제로 확인한다
 
@@ -559,9 +653,36 @@ ROLLBACK;
 ### 13.5 Vercel
 
 1. GitHub 저장소 연결 → Import
-2. **Region: `icn1` (Seoul)** — Project Settings → Functions
-3. 환경 변수는 `.env.local` 과 같은 키를 Preview·Production 각각에 넣는다
-4. Preview 배포는 **별도 Supabase 프로젝트**를 본다. 운영 DB 를 절대 가리키지 않는다 → §10
+2. **Region: `icn1` (Seoul)** — Project Settings → Functions.
+   `vercel.json` 에도 `"regions": ["icn1"]` 이 들어 있다. **양쪽을 다 확인한다**
+3. **Production Branch 를 `main` 으로** 지정한다. `develop` 을 비롯한 나머지 브랜치는 자동으로 Preview 다 → §13.5.1
+4. 환경 변수는 `.env.local` 과 같은 키를 Preview·Production 각각에 넣는다
+5. Preview 배포는 **별도 Supabase 프로젝트**를 본다. 운영 DB 를 절대 가리키지 않는다 → §10
+
+> **팀은 한 번에 하나만 만든다 (2026.09.09 실수로 배움).**
+> 같은 이름으로 팀이 두 개 만들어졌고, 그중 하나가 **Pro Trial 이 아니라 Pro(유료)** 로 생성돼
+> 당일에 **$22 인보이스가 발행**됐다 (시트 $20 + 부가세). 프로젝트가 하나도 없는 빈 팀이었다.
+>
+> **팀을 만든 직후 `Settings → Invoices` 를 확인한다.**
+> `Upcoming` 은 예정액이고, **`Open` 은 이미 발행된 청구**다. 둘을 구분해야 한다.
+> Vercel 은 시트 요금을 **선불**, 사용량을 후불로 청구한다.
+>
+> **그리고 미결제 인보이스가 있으면 팀을 지울 수 없다.** 결제해야 삭제가 열린다.
+> "잘못 만들었으면 지우면 그만" 이 아니다 — 지우려면 먼저 내야 한다.
+
+### 13.5.1 브랜치와 환경의 대응 (2026.09.09 확정)
+
+```
+develop  ──push──▶  Vercel Preview     ──▶  Preview Supabase
+   │
+   └──PR──▶ main ──▶  Vercel Production ──▶  운영 Supabase
+```
+
+- **`main` 은 배포 브랜치다.** 여기에 머지되면 실서비스가 바뀐다. 직접 작업하지 않는다
+- 일상 작업은 전부 `develop` 에서 한다 → [`claude/README.md`](../../README.md) §9
+- **PR 생성·머지·배포는 사람이 한다.** 자동 머지를 걸지 않는다
+- Supabase 무료 플랜은 **조직당 활성 프로젝트 2개**라, Preview 1 + 운영 1 이 정확히 한도에 맞는다
+  (일시정지한 프로젝트는 한도에 안 잡힌다 · Owner/Admin 전원 합산으로 센다)
 
 Pro 전환은 축제 직전에 한다. 평시에는 무료로 충분하다 → §5.
 
@@ -570,8 +691,38 @@ Pro 전환은 축제 직전에 한다. 평시에는 무료로 충분하다 → �
 | 확인 | 방법 | 왜 |
 |---|---|---|
 | 그로블 웹훅에 리다이렉트가 없다 | `curl -i https://boothbell.kr/api/webhooks/groble` | 3xx 는 재시도 없이 최종 실패 → §11 |
-| 응답이 서울에서 나온다 | 응답 헤더 `x-vercel-id` 에 `icn1` | 리전 설정 누락 방지 |
+| **함수가 서울에서 돈다** | **동적 라우트**의 `x-vercel-id` 두 번째 칸이 `icn1` | §13.6.1 — **정적 페이지만 보면 속는다** |
 | RLS 가 운영 DB 에도 켜져 있다 | §13.3 의 두 번째 쿼리 | Preview 에만 적용하는 실수가 흔하다 |
+
+### 13.6.1 리전 확인 — 정적 페이지로 확인하면 속는다 (2026.09.09 실제로 당함)
+
+`x-vercel-id` 는 **`<엣지 리전>::<함수 리전>::<id>`** 형식이다.
+정적 페이지는 함수를 안 거치므로 **엣지 리전 하나만** 나온다. 그게 `icn1` 이어도 아무것도 보장하지 않는다.
+
+```bash
+# ❌ 정적 페이지 — 엣지 리전만 보인다. 늘 서울이라 항상 통과한다
+curl -sI https://<배포URL>/ | grep x-vercel-id
+#   x-vercel-id: icn1::...
+
+# ✅ 동적 라우트 — 두 번째 칸이 함수 리전이다
+curl -sI https://<배포URL>/admin/booth/test | grep x-vercel-id
+#   x-vercel-id: icn1::iad1::...   ← 함수가 미국 버지니아. 잘못된 상태
+#   x-vercel-id: icn1::icn1::...   ← 정상
+```
+
+| 나온 값 | 판정 |
+|---|---|
+| `icn1::icn1::` | ✅ 함수도 서울 |
+| `icn1::iad1::` | 🔴 **함수가 미국이다.** Settings → Functions → Region 을 `icn1` 로 |
+| `icn1::` (칸 하나) | ⚠️ 정적 페이지를 찔렀다. 동적 라우트로 다시 |
+
+> **첫 배포에서 실제로 `icn1::iad1::` 이 나왔다.**
+> `iad1`(버지니아)이 Vercel 기본값이고, `vercel.json` 의 `regions` 는
+> **그 커밋이 배포된 브랜치에 있어야** 적용된다. `develop` 에만 두면 `main` 배포에는 안 먹는다.
+>
+> 버지니아↔서울은 앱-DB 왕복 약 180ms 다. 쿼리 3회면 +540ms.
+> **도쿄(30ms)라서 탈락시킨 Fly.io 보다 6배 나쁘다** (§6). 이걸 놓치면 Vercel 을 고른 이유가 사라진다.
+> 그래서 대시보드 설정과 `vercel.json` **양쪽에** 넣는다.
 
 ### 13.7 개발 착수 전에 끝내야 하는 것 (기술 외)
 
