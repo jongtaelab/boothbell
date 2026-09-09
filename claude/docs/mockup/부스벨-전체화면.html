@@ -190,7 +190,7 @@ body.gallery #grid{display:grid}
       <svg viewBox="0 0 24 24" fill="none" stroke="#1B4332" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
       <b>부스벨</b>
     </div>
-    <div class="brandsub">화면 44개 · 아트보드 97개<br>아이패드 변형 74개 (▣ 표시)<br><span style="color:#1B4332;font-weight:600">위에서 폰·패드 세로·가로를 골라 보세요</span></div>
+    <div class="brandsub">화면 44개 · 아트보드 100개<br>아이패드 변형 74개 (▣ 표시)<br><span style="color:#1B4332;font-weight:600">위에서 폰·패드 세로·가로를 골라 보세요</span></div>
   </div>
   <div class="searchwrap"><input id="q" type="search" placeholder="화면 이름·코드 검색" autocomplete="off"></div>
   <div id="navlist"><div class="navgroup"><div class="navhead"><span class="navname">손님 흐름</span><span class="navcount n">11</span></div><div class="navsub">키오스크</div>
@@ -306,7 +306,88 @@ body.gallery #grid{display:grid}
   <div style="margin-top:20px;font-size:15px;color:#7A7A76">코드는 5분간 유효해요</div>
 
 </div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div></div><div class="spec"><table><tr><th>데이터</th><td>페어링 코드 6자리</td></tr><tr><th>액션</th><td>코드 입력 · 연결</td></tr><tr><th>결과</th><td>기기 토큰 발급 → 이후 로그인 없이 동작</td></tr><tr><th>제약</th><td>코드는 5분 만료 · 1회용</td></tr><tr><th>반응형</th><td class="resp">세로·가로 모두 가운데 정렬. 코드 입력칸 크기는 방향과 무관하게 같다</td></tr></table><div class="warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div>기기 토큰은 계정 자격이 아니다. 주문 생성(kiosk:order) 또는 대기번호 읽기(kiosk:display) 한 가지만 할 수 있다.</div></div><div class="nextwrap"><div class="nexthead">이어지는 화면</div><div class="nextrow"><button class="linkbtn" data-go="K1Menu">K1 <span>메뉴 선택</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button></div></div></div></section>
-<section class="screen" id="s-K1Menu" data-id="K1Menu" data-g="guest"><div class="shead"><div class="stitle"><span class="badge">K1</span><h2>메뉴 선택</h2></div><div class="smeta"><code>/k/menu</code><span class="dot">·</span><span>kiosk:order</span></div></div><p class="purpose">손님이 카드를 탭해 메뉴를 담는다. 상단에는 방금 준비된 번호가 배너로 흐른다 — 화면 한 대뿐인 부스를 위한 보조 호출 수단.</p><div class="devtabs"><button class="dev on" data-v="0">아이패드 세로 · 720 3열<em class="n">820×1180</em></button><button class="dev" data-v="1">아이패드 가로 · 900 4열<em class="n">1180×820</em></button></div><div class="views"><div class="stagewrap" data-v="0" data-w="820" data-h="1180" data-fix="1"><div class="stage"><div class="sbody" id="scr-K1Menu"><div style="width:820px;height:1180px;display:flex;flex-direction:column">
+<section class="screen" id="s-K1Menu" data-id="K1Menu" data-g="guest"><div class="shead"><div class="stitle"><span class="badge">K1</span><h2>메뉴 선택</h2></div><div class="smeta"><code>/k/menu</code><span class="dot">·</span><span>kiosk:order</span></div></div><p class="purpose">손님이 카드를 탭해 메뉴를 담는다. 상단에는 방금 준비된 번호가 배너로 흐른다 — 화면 한 대뿐인 부스를 위한 보조 호출 수단.</p><div class="devtabs"><button class="dev" data-v="0">폰<em class="n">393×852</em></button><button class="dev on" data-v="1">아이패드 세로 · 720 3열<em class="n">820×1180</em></button><button class="dev" data-v="2">아이패드 가로 · 900 4열<em class="n">1180×820</em></button></div><div class="views"><div class="stagewrap" data-v="0" data-w="393" data-h="852" data-fix="1" hidden><div class="stage"><div class="sbody" id="scr-K1MenuPhone"><div style="width:393px;height:852px;display:flex;flex-direction:column">
+
+  <div style="height:48px;flex-shrink:0;background:#0A1F17;display:flex;align-items:center;gap:12px;padding:0 16px">
+    <div style="display:flex;align-items:center;gap:6px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8DB5A2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      <span style="font-size:13px;font-weight:500;color:#8DB5A2">호출</span>
+    </div>
+    <div class="n" style="display:flex;gap:14px;font-size:19px;font-weight:700;color:#FFFFFF">
+      <span>45</span><span>46</span><span>47</span>
+    </div>
+  </div>
+
+  <div style="flex:1;overflow:hidden;padding:12px 20px 0">
+    <div style="font-size:20px;font-weight:600;color:#1A1A19;line-height:1.3;margin-bottom:8px">컴공과 주점</div>
+
+    <div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:12px;align-items:start">
+
+        <div style="background:#FFFFFF;border:2px solid #1B4332;border-radius:12px;overflow:hidden;cursor:pointer">
+          <div style="width:100%;aspect-ratio:4/3;background:linear-gradient(135deg,#EBDDD3 0%,#D9BFAF 55%,#C4A08E 100%)"></div>
+          <div style="padding:12px;display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="font-size:17px;font-weight:600;color:#1A1A19;line-height:1.3">떡볶이</span></div>
+            <div class="n" style="font-size:15px;font-weight:600;color:#575754;line-height:1.2">4,000원</div>
+            <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between">
+              <button style="width:48px;height:48px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2A2A29" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+              <span class="n" style="font-size:20px;font-weight:700;color:#1A1A19">2</span>
+              <button style="width:48px;height:48px;background:#1B4332;border:none;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div style="background:#FFFFFF;border:2px solid #1B4332;border-radius:12px;overflow:hidden;cursor:pointer">
+          <div style="width:100%;aspect-ratio:4/3;background:linear-gradient(135deg,#E6E1D9 0%,#CCC4B7 55%,#B3A99A 100%)"></div>
+          <div style="padding:12px;display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="font-size:17px;font-weight:600;color:#1A1A19;line-height:1.3">순대</span></div>
+            <div class="n" style="font-size:15px;font-weight:600;color:#575754;line-height:1.2">5,000원</div>
+            <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between">
+              <button style="width:48px;height:48px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2A2A29" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+              <span class="n" style="font-size:20px;font-weight:700;color:#1A1A19">1</span>
+              <button style="width:48px;height:48px;background:#1B4332;border:none;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div style="background:#FAFAF9;border:1px solid #E7E7E5;border-radius:12px;overflow:hidden;cursor:default;opacity:0.55">
+          <div style="width:100%;aspect-ratio:4/3;background:#F4F4F3;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#D3D3D0" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+          <div style="padding:12px;display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="font-size:17px;font-weight:600;color:#7A7A76;line-height:1.3">튀김</span><span style="flex-shrink:0;height:22px;padding:0 7px;background:#EDEDEB;border-radius:6px;display:flex;align-items:center;font-size:12px;font-weight:600;color:#575754">품절</span></div>
+            <div class="n" style="font-size:15px;font-weight:600;color:#A8A8A4;line-height:1.2">3,000원</div>
+          </div>
+        </div>
+        <div style="background:#FFFFFF;border:1px solid #E7E7E5;border-radius:12px;overflow:hidden;cursor:pointer">
+          <div style="width:100%;aspect-ratio:4/3;background:#F4F4F3;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#A8A8A4" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+          <div style="padding:12px;display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="font-size:17px;font-weight:600;color:#1A1A19;line-height:1.3">콜라</span></div>
+            <div class="n" style="font-size:15px;font-weight:600;color:#575754;line-height:1.2">2,000원</div>
+          </div>
+        </div>
+        <div style="background:#FFFFFF;border:1px solid #E7E7E5;border-radius:12px;overflow:hidden;cursor:pointer">
+          <div style="width:100%;aspect-ratio:4/3;background:linear-gradient(135deg,#E1E7DD 0%,#C3CFBC 55%,#A7B8A0 100%)"></div>
+          <div style="padding:12px;display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="font-size:17px;font-weight:600;color:#1A1A19;line-height:1.3">김밥</span></div>
+            <div class="n" style="font-size:15px;font-weight:600;color:#575754;line-height:1.2">4,500원</div>
+          </div>
+        </div>
+        <div style="background:#FFFFFF;border:1px solid #E7E7E5;border-radius:12px;overflow:hidden;cursor:pointer">
+          <div style="width:100%;aspect-ratio:4/3;background:#F4F4F3;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#A8A8A4" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+          <div style="padding:12px;display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="font-size:17px;font-weight:600;color:#1A1A19;line-height:1.3">사이다</span></div>
+            <div class="n" style="font-size:15px;font-weight:600;color:#575754;line-height:1.2">2,000원</div>
+          </div>
+        </div>
+
+    </div>
+  </div>
+
+  <div style="height:80px;flex-shrink:0;border-top:1px solid #E7E7E5;background:#FFFFFF;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 20px">
+    <div style="display:flex;align-items:baseline;gap:8px">
+      <span class="n" style="font-size:15px;color:#575754">3개</span>
+      <span class="n" style="font-size:22px;font-weight:700;color:#1A1A19">13,000원</span>
+    </div>
+    <button style="height:56px;padding:0 28px;background:#1B4332;border:none;border-radius:8px;font-family:inherit;font-size:17px;font-weight:600;color:#FFFFFF;cursor:pointer">주문하기</button>
+  </div>
+
+</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div><div class="stagewrap" data-v="1" data-w="820" data-h="1180" data-fix="1"><div class="stage"><div class="sbody" id="scr-K1Menu"><div style="width:820px;height:1180px;display:flex;flex-direction:column">
 
   <div style="height:56px;flex-shrink:0;background:#0A1F17;display:flex;align-items:center;gap:16px;padding:0 24px">
     <div style="display:flex;align-items:center;gap:8px">
@@ -405,7 +486,7 @@ body.gallery #grid{display:grid}
     </div>
   </div>
 
-</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div><div class="stagewrap" data-v="1" data-w="1180" data-h="820" data-fix="1" hidden><div class="stage"><div class="sbody" id="scr-K1MenuLand"><div style="width:1180px;height:820px;display:flex;flex-direction:column">
+</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div><div class="stagewrap" data-v="2" data-w="1180" data-h="820" data-fix="1" hidden><div class="stage"><div class="sbody" id="scr-K1MenuLand"><div style="width:1180px;height:820px;display:flex;flex-direction:column">
 
   <div style="height:56px;flex-shrink:0;background:#0A1F17;display:flex;align-items:center;gap:16px;padding:0 24px">
     <div style="display:flex;align-items:center;gap:8px">
@@ -504,8 +585,76 @@ body.gallery #grid{display:grid}
     </div>
   </div>
 
-</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div></div><div class="spec"><table><tr><th>데이터</th><td>메뉴 목록 (이름·가격·사진·품절)</td></tr><tr><th>액션</th><td>카드 탭 = 담기 (1개) · 담긴 카드의 − + 로 수량 · 주문하기</td></tr><tr><th>갱신</th><td>2초 폴링 (지터 ±20%)</td></tr><tr><th>카드</th><td>세로형. 사진은 카드 폭 전체 4:3 · 이름 22px · 가격 20px. 사진 없는 메뉴는 연한 배경 + 아이콘. 담긴 카드는 초록 2px 테두리 + 하단 <span class="n">− 2 +</span> 스텝퍼</td></tr><tr><th>터치</th><td>탭 영역 최소 48px. 스텝퍼 탭은 카드 탭으로 번지지 않는다</td></tr><tr><th>제약</th><td>품절은 흐림 + 「품절」 라벨 + 탭 불가. 색만으로 구분하지 않는다</td></tr><tr><th>반응형</th><td class="resp">태블릿 세로 720 · 3열 / 가로 900 · 4열 (한 화면 8개). 세로형 카드에 한해 「3열 금지」 규칙 해제</td></tr></table><div class="nextwrap"><div class="nexthead">이어지는 화면</div><div class="nextrow"><button class="linkbtn" data-go="K2Cart">K2 <span>장바구니 · 결제 방법</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button></div></div></div></section>
-<section class="screen" id="s-K2Cart" data-id="K2Cart" data-g="guest"><div class="shead"><div class="stitle"><span class="badge">K2</span><h2>장바구니 · 결제 방법</h2></div><div class="smeta"><code>/k/cart</code><span class="dot">·</span><span>kiosk:order</span></div></div><p class="purpose">담은 메뉴와 합계를 확인하고 결제 방법을 고른다. 송금·현금 안내는 다음 화면(K3)에서 한다.</p><div class="devtabs"><button class="dev on" data-v="0">아이패드 세로 · 계좌이체 선택<em class="n">820×1180</em></button><button class="dev" data-v="1">아이패드 가로 · 현금 선택<em class="n">1180×820</em></button></div><div class="views"><div class="stagewrap" data-v="0" data-w="820" data-h="1180" data-fix="1"><div class="stage"><div class="sbody" id="scr-K2Cart"><div style="width:820px;height:1180px;display:flex;flex-direction:column">
+</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div></div><div class="spec"><table><tr><th>데이터</th><td>메뉴 목록 (이름·가격·사진·품절)</td></tr><tr><th>액션</th><td>카드 탭 = 담기 (1개) · 담긴 카드의 − + 로 수량 · 주문하기</td></tr><tr><th>갱신</th><td>2초 폴링 (지터 ±20%)</td></tr><tr><th>카드</th><td>세로형. 사진은 카드 폭 전체 4:3 · 이름 22px · 가격 20px. 사진 없는 메뉴는 연한 배경 + 아이콘. 담긴 카드는 초록 2px 테두리 + 하단 <span class="n">− 2 +</span> 스텝퍼</td></tr><tr><th>터치</th><td>탭 영역 최소 48px. 스텝퍼 탭은 카드 탭으로 번지지 않는다</td></tr><tr><th>제약</th><td>품절은 흐림 + 「품절」 라벨 + 탭 불가. 색만으로 구분하지 않는다</td></tr><tr><th>반응형</th><td class="resp">폰 393 · <b>2열</b> — 카드 폭 ~170px, 이름 17px · 가격 15px 로 줄이되 <b>− + 스텝퍼는 48×48px 그대로</b> (터치 규칙은 축소하지 않는다). 호출 배너 48px · 하단바 80px. 태블릿 세로 720 · 3열 / 가로 900 · 4열 (한 화면 8개). 세로형 카드에 한해 「3열 금지」 규칙 해제</td></tr></table><div class="nextwrap"><div class="nexthead">이어지는 화면</div><div class="nextrow"><button class="linkbtn" data-go="K2Cart">K2 <span>장바구니 · 결제 방법</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button></div></div></div></section>
+<section class="screen" id="s-K2Cart" data-id="K2Cart" data-g="guest"><div class="shead"><div class="stitle"><span class="badge">K2</span><h2>장바구니 · 결제 방법</h2></div><div class="smeta"><code>/k/cart</code><span class="dot">·</span><span>kiosk:order</span></div></div><p class="purpose">담은 메뉴와 합계를 확인하고 결제 방법을 고른다. 송금·현금 안내는 다음 화면(K3)에서 한다.</p><div class="devtabs"><button class="dev" data-v="0">폰<em class="n">393×852</em></button><button class="dev on" data-v="1">아이패드 세로 · 계좌이체 선택<em class="n">820×1180</em></button><button class="dev" data-v="2">아이패드 가로 · 현금 선택<em class="n">1180×820</em></button></div><div class="views"><div class="stagewrap" data-v="0" data-w="393" data-h="852" data-fix="1" hidden><div class="stage"><div class="sbody" id="scr-K2CartPhone"><div style="width:393px;height:852px;display:flex;flex-direction:column">
+
+  <div style="height:56px;flex-shrink:0;border-bottom:1px solid #E7E7E5;display:flex;align-items:center;gap:6px;padding:0 16px 0 4px">
+    <button style="width:48px;height:48px;background:transparent;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2A2A29" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
+    <span style="font-size:19px;font-weight:600;color:#1A1A19">주문 확인</span>
+  </div>
+
+  <div style="flex:1;overflow:hidden;padding:20px 20px 0">
+    <div style="display:flex;flex-direction:column;gap:0">
+
+      <div style="display:flex;flex-direction:column;gap:10px;padding:16px 0;border-bottom:1px solid #E7E7E5">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px">
+          <span style="font-size:18px;font-weight:600;color:#1A1A19;line-height:1.3">떡볶이</span>
+          <span class="n" style="font-size:18px;font-weight:600;color:#1A1A19">8,000원</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <span class="n" style="font-size:15px;color:#7A7A76;line-height:1.2">4,000원 × 2</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <button style="width:48px;height:48px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2A2A29" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+            <span class="n" style="min-width:32px;text-align:center;font-size:20px;font-weight:700;color:#1A1A19">2</span>
+            <button style="width:48px;height:48px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2A2A29" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:10px;padding:16px 0;border-bottom:1px solid #E7E7E5">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px">
+          <span style="font-size:18px;font-weight:600;color:#1A1A19;line-height:1.3">순대</span>
+          <span class="n" style="font-size:18px;font-weight:600;color:#1A1A19">5,000원</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <span class="n" style="font-size:15px;color:#7A7A76;line-height:1.2">5,000원 × 1</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <button style="width:48px;height:48px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2A2A29" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+            <span class="n" style="min-width:32px;text-align:center;font-size:20px;font-weight:700;color:#1A1A19">1</span>
+            <button style="width:48px;height:48px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2A2A29" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;padding-top:20px;border-top:2px solid #1A1A19;display:flex;align-items:baseline;justify-content:space-between">
+        <span class="n" style="font-size:18px;font-weight:600;color:#1A1A19">총 3개</span>
+        <span class="n" style="font-size:28px;font-weight:700;color:#1A1A19;letter-spacing:-0.02em">13,000원</span>
+      </div>
+
+      <div style="margin-top:32px;display:flex;flex-direction:column;gap:10px">
+        <div style="font-size:16px;font-weight:500;color:#414140">결제 방법</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <button style="position:relative;width:100%;min-height:72px;padding:14px 18px;border:2px solid #1B4332;background:#EAF2ED;border-radius:12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;font-family:inherit;text-align:left;cursor:pointer">
+            <div style="position:absolute;top:12px;right:12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B4332" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="8 12 11 15 16 9"/></svg></div><span style="font-size:19px;font-weight:600;color:#1A1A19;line-height:1.3">계좌이체</span>
+            <span style="font-size:15px;color:#575754;line-height:1.2">스마트폰으로 송금해요</span>
+          </button>
+          <button style="position:relative;width:100%;min-height:72px;padding:14px 18px;border:1px solid #E7E7E5;background:#FFFFFF;border-radius:12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;font-family:inherit;text-align:left;cursor:pointer">
+            <span style="font-size:19px;font-weight:600;color:#1A1A19;line-height:1.3">현금</span>
+            <span style="font-size:15px;color:#575754;line-height:1.2">부스에 직접 내요</span>
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div style="height:88px;flex-shrink:0;border-top:1px solid #E7E7E5;display:flex;align-items:center;padding:0 20px">
+    <button style="width:100%;height:56px;background:#1B4332;border:none;border-radius:8px;font-family:inherit;font-size:17px;font-weight:600;color:#FFFFFF;cursor:pointer">주문하기</button>
+  </div>
+
+</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div><div class="stagewrap" data-v="1" data-w="820" data-h="1180" data-fix="1"><div class="stage"><div class="sbody" id="scr-K2Cart"><div style="width:820px;height:1180px;display:flex;flex-direction:column">
 
   <div style="height:72px;flex-shrink:0;border-bottom:1px solid #E7E7E5;display:flex;align-items:center;gap:16px;padding:0 50px">
     <button style="width:48px;height:48px;background:transparent;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer">
@@ -569,7 +718,7 @@ body.gallery #grid{display:grid}
     <button style="width:720px;height:64px;background:#1B4332;border:none;border-radius:8px;font-family:inherit;font-size:19px;font-weight:600;color:#FFFFFF;cursor:pointer">주문하기</button>
   </div>
 
-</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div><div class="stagewrap" data-v="1" data-w="1180" data-h="820" data-fix="1" hidden><div class="stage"><div class="sbody" id="scr-K2CartLand"><div style="width:1180px;height:820px;display:flex;flex-direction:column">
+</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div><div class="stagewrap" data-v="2" data-w="1180" data-h="820" data-fix="1" hidden><div class="stage"><div class="sbody" id="scr-K2CartLand"><div style="width:1180px;height:820px;display:flex;flex-direction:column">
 
   <div style="height:72px;flex-shrink:0;border-bottom:1px solid #E7E7E5;display:flex;align-items:center;gap:16px;padding:0 50px">
     <button style="width:48px;height:48px;background:transparent;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer">
@@ -633,8 +782,98 @@ body.gallery #grid{display:grid}
     <button style="width:720px;height:64px;background:#1B4332;border:none;border-radius:8px;font-family:inherit;font-size:19px;font-weight:600;color:#FFFFFF;cursor:pointer">주문하기</button>
   </div>
 
-</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div></div><div class="spec"><table><tr><th>데이터</th><td>담은 메뉴 (단가 × 수량) · 총 수량 · 합계 · 결제 방법</td></tr><tr><th>액션</th><td>수량 수정 · 결제 방법 선택 · 주문하기</td></tr><tr><th>결제 방법</th><td>「계좌이체」 / 「현금」 큰 버튼 둘, 최소 높이 88px. <b>기본 선택 없음</b> — 하나를 고르기 전엔 [주문하기] 비활성. 고른 쪽은 초록 테두리 + 연초록 배경 + 체크</td></tr><tr><th>다음</th><td>주문 생성 → 대기번호 발급 → 계좌이체면 K3 계좌이체, 현금이면 K3 현금</td></tr><tr><th>반응형</th><td class="resp">세로·가로 모두 목록만 스크롤하고 합계·결제 방법·버튼은 하단 고정. 결제 방법 버튼은 항상 나란히 둘</td></tr></table><div class="warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div>이 버튼이 눌리는 순간 대기번호가 발급된다. 멱등키로 중복 생성을 막는다.</div></div><div class="nextwrap"><div class="nexthead">이어지는 화면</div><div class="nextrow"><button class="linkbtn" data-go="Main">K3 <span>주문 완료 · 계좌이체</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button><button class="linkbtn" data-go="K3Cash">K3 <span>주문 완료 · 현금</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button></div></div></div></section>
-<section class="screen" id="s-Main" data-id="Main" data-g="guest"><div class="shead"><div class="stitle"><span class="badge">K3</span><h2>주문 완료 · 계좌이체</h2></div><div class="smeta"><code>/k/done</code><span class="dot">·</span><span>kiosk:order</span></div></div><p class="purpose">대기번호를 받고 부스 계좌로 직접 송금하는 화면. 손님이 이 화면을 들고 갈 수 없으므로 번호를 크게 두고, 입금자명을 번호로 적게 해 부스가 대조할 수 있게 한다.</p><div class="devtabs"><button class="dev on" data-v="0">아이패드 세로<em class="n">820×1400</em></button><button class="dev" data-v="1">아이패드 가로 · 2단<em class="n">1180×820</em></button></div><div class="views"><div class="stagewrap" data-v="0" data-w="820" data-h="1400" data-fix="0"><div class="stage"><div class="sbody" id="scr-Main"><div style="width:820px;min-height:1180px;padding:56px 50px;display:flex;flex-direction:column;align-items:center;gap:0">
+</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div></div><div class="spec"><table><tr><th>데이터</th><td>담은 메뉴 (단가 × 수량) · 총 수량 · 합계 · 결제 방법</td></tr><tr><th>액션</th><td>수량 수정 · 결제 방법 선택 · 주문하기</td></tr><tr><th>결제 방법</th><td>「계좌이체」 / 「현금」 큰 버튼 둘, 최소 높이 88px. <b>기본 선택 없음</b> — 하나를 고르기 전엔 [주문하기] 비활성. 고른 쪽은 초록 테두리 + 연초록 배경 + 체크</td></tr><tr><th>다음</th><td>주문 생성 → 대기번호 발급 → 계좌이체면 K3 계좌이체, 현금이면 K3 현금</td></tr><tr><th>반응형</th><td class="resp">폰 393 · 결제 방법 버튼을 <b>위아래로 쌓는다</b> (각각 폭 전체 · 최소 높이 72px). 나란히 두면 한 칸이 ~170px 로 좁아져 「스마트폰으로 송금해요」 부제가 줄바꿈된다. 품목 줄도 2줄로 접어 이름·금액 윗줄, 단가·스텝퍼 아랫줄. 헤더 56px · 하단 [주문하기] 56px 폭 전체. 태블릿 세로·가로는 목록만 스크롤하고 합계·결제 방법·버튼은 하단 고정, 결제 방법 버튼은 나란히 둘</td></tr></table><div class="warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div>이 버튼이 눌리는 순간 대기번호가 발급된다. 멱등키로 중복 생성을 막는다.</div></div><div class="nextwrap"><div class="nexthead">이어지는 화면</div><div class="nextrow"><button class="linkbtn" data-go="Main">K3 <span>주문 완료 · 계좌이체</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button><button class="linkbtn" data-go="K3Cash">K3 <span>주문 완료 · 현금</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button></div></div></div></section>
+<section class="screen" id="s-Main" data-id="Main" data-g="guest"><div class="shead"><div class="stitle"><span class="badge">K3</span><h2>주문 완료 · 계좌이체</h2></div><div class="smeta"><code>/k/done</code><span class="dot">·</span><span>kiosk:order</span></div></div><p class="purpose">대기번호를 받고 부스 계좌로 직접 송금하는 화면. 손님이 이 화면을 들고 갈 수 없으므로 번호를 크게 두고, 입금자명을 번호로 적게 해 부스가 대조할 수 있게 한다.</p><div class="devtabs"><button class="dev" data-v="0">폰<em class="n">393×852</em></button><button class="dev on" data-v="1">아이패드 세로<em class="n">820×1400</em></button><button class="dev" data-v="2">아이패드 가로 · 2단<em class="n">1180×820</em></button></div><div class="views"><div class="stagewrap" data-v="0" data-w="393" data-h="852" data-fix="0" hidden><div class="stage"><div class="sbody" id="scr-MainPhone"><div style="width:393px;min-height:852px;padding:32px 20px;display:flex;flex-direction:column;align-items:center;gap:0">
+
+  <div style="width:353px;display:flex;flex-direction:column;align-items:center;gap:6px">
+    <div style="font-size:17px;font-weight:500;color:#575754">대기번호</div>
+    <div class="n" style="font-size:96px;font-weight:700;line-height:1;letter-spacing:-0.03em;color:#1A1A19">54</div>
+    <div style="font-size:16px;color:#7A7A76">앞에 <span class="n">3</span>팀</div>
+  </div>
+
+  <div style="width:353px;height:1px;background:#E7E7E5;margin:28px 0 24px"></div>
+
+  <div style="width:353px;display:flex;align-items:flex-start;gap:12px;padding:16px 18px;background:#FEF6E7;border:1px solid #F0DCA8;border-radius:12px">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A16207" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    <div style="font-size:17px;font-weight:600;color:#A16207;line-height:1.45">입금자명을 <span class="n" style="font-weight:700">「54」</span> 로 입력해 주세요</div>
+  </div>
+
+  <div style="margin-top:24px;padding:16px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:16px">
+    <svg width="180" height="180" viewBox="0 0 29 29" shape-rendering="crispEdges" style="display:block">
+      <rect width="29" height="29" fill="#fff"/>
+      <g fill="#1A1A19">
+        <path d="M1 1h7v7h-7z" fill="none" stroke="#1A1A19" stroke-width="1"/><rect x="3" y="3" width="3" height="3"/>
+        <path d="M21 1h7v7h-7z" fill="none" stroke="#1A1A19" stroke-width="1"/><rect x="23" y="3" width="3" height="3"/>
+        <path d="M1 21h7v7h-7z" fill="none" stroke="#1A1A19" stroke-width="1"/><rect x="3" y="23" width="3" height="3"/>
+        <rect x="10" y="1" width="1" height="1"/><rect x="12" y="1" width="1" height="1"/><rect x="14" y="1" width="1" height="1"/><rect x="17" y="1" width="1" height="1"/>
+        <rect x="11" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="18" y="2" width="1" height="1"/>
+        <rect x="10" y="3" width="1" height="1"/><rect x="12" y="3" width="1" height="1"/><rect x="15" y="3" width="1" height="1"/><rect x="18" y="3" width="1" height="1"/>
+        <rect x="11" y="4" width="1" height="1"/><rect x="14" y="4" width="1" height="1"/><rect x="16" y="4" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/>
+        <rect x="10" y="5" width="1" height="1"/><rect x="13" y="5" width="1" height="1"/><rect x="15" y="5" width="1" height="1"/><rect x="18" y="5" width="1" height="1"/>
+        <rect x="12" y="6" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="17" y="6" width="1" height="1"/>
+        <rect x="10" y="7" width="1" height="1"/><rect x="13" y="7" width="1" height="1"/><rect x="16" y="7" width="1" height="1"/><rect x="18" y="7" width="1" height="1"/>
+        <rect x="1" y="10" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="9" y="10" width="1" height="1"/><rect x="11" y="10" width="1" height="1"/><rect x="14" y="10" width="1" height="1"/><rect x="16" y="10" width="1" height="1"/><rect x="19" y="10" width="1" height="1"/><rect x="21" y="10" width="1" height="1"/><rect x="24" y="10" width="1" height="1"/><rect x="27" y="10" width="1" height="1"/>
+        <rect x="2" y="11" width="1" height="1"/><rect x="5" y="11" width="1" height="1"/><rect x="7" y="11" width="1" height="1"/><rect x="10" y="11" width="1" height="1"/><rect x="13" y="11" width="1" height="1"/><rect x="15" y="11" width="1" height="1"/><rect x="18" y="11" width="1" height="1"/><rect x="20" y="11" width="1" height="1"/><rect x="23" y="11" width="1" height="1"/><rect x="26" y="11" width="1" height="1"/>
+        <rect x="1" y="12" width="1" height="1"/><rect x="4" y="12" width="1" height="1"/><rect x="6" y="12" width="1" height="1"/><rect x="9" y="12" width="1" height="1"/><rect x="12" y="12" width="1" height="1"/><rect x="17" y="12" width="1" height="1"/><rect x="19" y="12" width="1" height="1"/><rect x="22" y="12" width="1" height="1"/><rect x="25" y="12" width="1" height="1"/><rect x="27" y="12" width="1" height="1"/>
+        <rect x="3" y="13" width="1" height="1"/><rect x="5" y="13" width="1" height="1"/><rect x="8" y="13" width="1" height="1"/><rect x="11" y="13" width="1" height="1"/><rect x="14" y="13" width="1" height="1"/><rect x="16" y="13" width="1" height="1"/><rect x="21" y="13" width="1" height="1"/><rect x="24" y="13" width="1" height="1"/><rect x="26" y="13" width="1" height="1"/>
+        <rect x="1" y="14" width="1" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="7" y="14" width="1" height="1"/><rect x="10" y="14" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="18" y="14" width="1" height="1"/><rect x="20" y="14" width="1" height="1"/><rect x="23" y="14" width="1" height="1"/><rect x="27" y="14" width="1" height="1"/>
+        <rect x="2" y="15" width="1" height="1"/><rect x="6" y="15" width="1" height="1"/><rect x="9" y="15" width="1" height="1"/><rect x="12" y="15" width="1" height="1"/><rect x="15" y="15" width="1" height="1"/><rect x="17" y="15" width="1" height="1"/><rect x="22" y="15" width="1" height="1"/><rect x="25" y="15" width="1" height="1"/>
+        <rect x="1" y="16" width="1" height="1"/><rect x="5" y="16" width="1" height="1"/><rect x="8" y="16" width="1" height="1"/><rect x="11" y="16" width="1" height="1"/><rect x="16" y="16" width="1" height="1"/><rect x="19" y="16" width="1" height="1"/><rect x="21" y="16" width="1" height="1"/><rect x="24" y="16" width="1" height="1"/><rect x="26" y="16" width="1" height="1"/>
+        <rect x="3" y="17" width="1" height="1"/><rect x="7" y="17" width="1" height="1"/><rect x="10" y="17" width="1" height="1"/><rect x="14" y="17" width="1" height="1"/><rect x="18" y="17" width="1" height="1"/><rect x="23" y="17" width="1" height="1"/><rect x="27" y="17" width="1" height="1"/>
+        <rect x="2" y="18" width="1" height="1"/><rect x="4" y="18" width="1" height="1"/><rect x="9" y="18" width="1" height="1"/><rect x="13" y="18" width="1" height="1"/><rect x="15" y="18" width="1" height="1"/><rect x="20" y="18" width="1" height="1"/><rect x="22" y="18" width="1" height="1"/><rect x="25" y="18" width="1" height="1"/>
+        <rect x="21" y="20" width="1" height="1"/><rect x="23" y="20" width="1" height="1"/><rect x="26" y="20" width="1" height="1"/><rect x="10" y="20" width="1" height="1"/><rect x="12" y="20" width="1" height="1"/><rect x="15" y="20" width="1" height="1"/><rect x="18" y="20" width="1" height="1"/>
+        <rect x="22" y="21" width="1" height="1"/><rect x="25" y="21" width="1" height="1"/><rect x="27" y="21" width="1" height="1"/><rect x="11" y="21" width="1" height="1"/><rect x="14" y="21" width="1" height="1"/><rect x="17" y="21" width="1" height="1"/>
+        <rect x="21" y="22" width="1" height="1"/><rect x="24" y="22" width="1" height="1"/><rect x="26" y="22" width="1" height="1"/><rect x="10" y="22" width="1" height="1"/><rect x="13" y="22" width="1" height="1"/><rect x="16" y="22" width="1" height="1"/><rect x="18" y="22" width="1" height="1"/>
+        <rect x="22" y="23" width="1" height="1"/><rect x="27" y="23" width="1" height="1"/><rect x="12" y="23" width="1" height="1"/><rect x="15" y="23" width="1" height="1"/>
+        <rect x="21" y="24" width="1" height="1"/><rect x="23" y="24" width="1" height="1"/><rect x="25" y="24" width="1" height="1"/><rect x="11" y="24" width="1" height="1"/><rect x="14" y="24" width="1" height="1"/><rect x="17" y="24" width="1" height="1"/>
+        <rect x="24" y="25" width="1" height="1"/><rect x="26" y="25" width="1" height="1"/><rect x="10" y="25" width="1" height="1"/><rect x="13" y="25" width="1" height="1"/><rect x="16" y="25" width="1" height="1"/><rect x="18" y="25" width="1" height="1"/>
+        <rect x="21" y="26" width="1" height="1"/><rect x="25" y="26" width="1" height="1"/><rect x="27" y="26" width="1" height="1"/><rect x="12" y="26" width="1" height="1"/><rect x="15" y="26" width="1" height="1"/>
+        <rect x="22" y="27" width="1" height="1"/><rect x="24" y="27" width="1" height="1"/><rect x="26" y="27" width="1" height="1"/><rect x="11" y="27" width="1" height="1"/><rect x="14" y="27" width="1" height="1"/><rect x="17" y="27" width="1" height="1"/>
+      </g>
+    </svg>
+  </div>
+  <div style="margin-top:10px;font-size:14px;color:#7A7A76">토스·카카오페이로 스캔해 주세요</div>
+
+  <div style="width:353px;margin-top:20px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;background:#FAFAF9;border:1px solid #E7E7E5;border-radius:12px">
+    <div style="display:flex;align-items:baseline;gap:8px">
+      <span style="font-size:15px;font-weight:500;color:#575754">국민</span>
+      <span class="n" style="font-size:17px;font-weight:600;color:#2A2A29">123456-78-901234</span>
+    </div>
+    <button style="display:flex;align-items:center;gap:6px;height:44px;padding:0 14px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;font-family:inherit;font-size:15px;font-weight:600;color:#2A2A29;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>복사</button>
+  </div>
+
+  <div style="width:353px;margin-top:24px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;align-items:baseline;justify-content:space-between">
+      <span style="font-size:17px;font-weight:500;color:#575754">결제 금액</span>
+      <span class="n" style="font-size:26px;font-weight:700;color:#1A1A19;letter-spacing:-0.02em">13,000원</span>
+    </div>
+    <div style="display:flex;align-items:baseline;justify-content:space-between">
+      <span style="font-size:17px;font-weight:500;color:#575754">예금주</span>
+      <span style="font-size:17px;font-weight:600;color:#2A2A29">김OO</span>
+    </div>
+  </div>
+
+  <div style="width:353px;height:1px;background:#E7E7E5;margin:24px 0 24px"></div>
+
+  <div style="width:353px;padding:18px;background:#FAFAF9;border:1px solid #E7E7E5;border-radius:12px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:17px;font-weight:600;color:#2A2A29">준비되면 문자로 알려드려요</span><span style="font-size:14px;color:#7A7A76">선택</span></div>
+      <div style="font-size:14px;color:#7A7A76">못 찾으면 전화드릴 수도 있어요</div>
+    </div>
+    <div style="height:52px;padding:0 14px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;display:flex;align-items:center">
+      <span class="n" style="font-size:17px;color:#A8A8A4">010-</span>
+    </div>
+    <div style="display:flex;align-items:flex-start;gap:10px">
+      <div style="width:20px;height:20px;border:2px solid #D3D3D0;border-radius:5px;flex-shrink:0;margin-top:2px"></div>
+      <span style="font-size:15px;color:#575754;line-height:1.4">준비 완료 문자와 주문 관련 연락에 동의해요 · 7일 후 삭제돼요</span>
+    </div>
+  </div>
+
+  <div style="width:353px;margin-top:18px;text-align:center;font-size:14px;color:#7A7A76">환불·문의는 부스에 말씀해 주세요</div>
+
+  <button style="width:353px;margin-top:18px;height:56px;background:#1B4332;border:none;border-radius:8px;font-family:inherit;font-size:17px;font-weight:600;color:#FFFFFF;cursor:pointer">확인 · 다음 손님</button>
+
+</div></div></div></div><div class="stagewrap" data-v="1" data-w="820" data-h="1400" data-fix="0"><div class="stage"><div class="sbody" id="scr-Main"><div style="width:820px;min-height:1180px;padding:56px 50px;display:flex;flex-direction:column;align-items:center;gap:0">
 
   <div style="width:720px;display:flex;flex-direction:column;align-items:center;gap:8px">
     <div style="font-size:19px;font-weight:500;color:#575754">대기번호</div>
@@ -724,7 +963,7 @@ body.gallery #grid{display:grid}
 
   <button style="width:720px;margin-top:20px;height:64px;background:#1B4332;border:none;border-radius:8px;font-family:inherit;font-size:19px;font-weight:600;color:#FFFFFF;cursor:pointer">확인 · 다음 손님</button>
 
-</div></div></div></div><div class="stagewrap" data-v="1" data-w="1180" data-h="820" data-fix="1" hidden><div class="stage"><div class="sbody" id="scr-K3Landscape"><div style="width:1180px;height:820px;padding:44px 60px;display:flex;gap:56px;align-items:flex-start">
+</div></div></div></div><div class="stagewrap" data-v="2" data-w="1180" data-h="820" data-fix="1" hidden><div class="stage"><div class="sbody" id="scr-K3Landscape"><div style="width:1180px;height:820px;padding:44px 60px;display:flex;gap:56px;align-items:flex-start">
 
   <div style="width:470px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:0">
     <div style="font-size:18px;font-weight:500;color:#575754">대기번호</div>
@@ -811,7 +1050,7 @@ body.gallery #grid{display:grid}
 
   </div>
 
-</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div></div><div class="spec"><table><tr><th>데이터</th><td>대기번호 · 앞 팀 수 · 송금 QR · 은행·계좌 (전체 표시) · 금액 · 예금주</td></tr><tr><th>입금자명</th><td>「54」로 입력해 달라고 명시 — 부스가 통장에서 대조하는 유일한 단서. QR 위에 둔다</td></tr><tr><th>QR</th><td>토스·카카오페이 계좌 송금 QR. 주문 QR이 아니다</td></tr><tr><th>전화번호</th><td>선택 입력 + 동의. 준비 완료 문자와 주문 관련 연락(수령 안 옴·환불)에 쓴다. 마감 후 7일 뒤 삭제</td></tr><tr><th>액션</th><td>계좌 복사 · 확인 · 다음 손님</td></tr><tr><th>없는 것</th><td>타이머·예상 시간·메모란. 계좌번호 마스킹도 없음</td></tr><tr><th>반응형</th><td class="resp">가로 방향 + 834px 이상에서 2단 필수 — 번호와 QR을 스크롤 없이 함께 봐야 한다</td></tr></table><div class="warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div>부스벨은 이 돈을 받지도, 보관하지도, 대신 보내지도 않는다. 결제대행이 되는 순간 미등록 PG 영업이다.</div></div><div class="nextwrap"><div class="nexthead">이어지는 화면</div><div class="nextrow"><button class="linkbtn" data-go="K1Menu">K1 <span>메뉴 선택</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button></div></div></div></section>
+</div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div></div><div class="spec"><table><tr><th>데이터</th><td>대기번호 · 앞 팀 수 · 송금 QR · 은행·계좌 (전체 표시) · 금액 · 예금주</td></tr><tr><th>입금자명</th><td>「54」로 입력해 달라고 명시 — 부스가 통장에서 대조하는 유일한 단서. QR 위에 둔다</td></tr><tr><th>QR</th><td>토스·카카오페이 계좌 송금 QR. 주문 QR이 아니다</td></tr><tr><th>전화번호</th><td>선택 입력 + 동의. 준비 완료 문자와 주문 관련 연락(수령 안 옴·환불)에 쓴다. 마감 후 7일 뒤 삭제</td></tr><tr><th>액션</th><td>계좌 복사 · 확인 · 다음 손님</td></tr><tr><th>없는 것</th><td>타이머·예상 시간·메모란. 계좌번호 마스킹도 없음</td></tr><tr><th>반응형</th><td class="resp">폰 393 · <b>1단</b> — 대기번호 96px · QR 180px · [확인 · 다음 손님] 56px 폭 전체. 내용이 ~1150px 라 852px 화면을 넘지만 <b>대기번호 · 입금자명 안내 · QR 까지는 스크롤 없이</b> 보이고, 계좌·금액·전화번호가 아래로 밀린다. 가로 방향 + 834px 이상에서 2단 필수 — 번호와 QR을 스크롤 없이 함께 봐야 한다</td></tr></table><div class="warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div>부스벨은 이 돈을 받지도, 보관하지도, 대신 보내지도 않는다. 결제대행이 되는 순간 미등록 PG 영업이다.</div></div><div class="nextwrap"><div class="nexthead">이어지는 화면</div><div class="nextrow"><button class="linkbtn" data-go="K1Menu">K1 <span>메뉴 선택</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button></div></div></div></section>
 <section class="screen" id="s-K3Cash" data-id="K3Cash" data-g="guest"><div class="shead"><div class="stitle"><span class="badge">K3</span><h2>주문 완료 · 현금</h2></div><div class="smeta"><code>/k/done</code><span class="dot">·</span><span>kiosk:order</span></div></div><p class="purpose">K2에서 「현금」을 고른 손님의 완료 화면. 송금 안내 대신 낼 금액과 대기번호만 크게 둔다. 돈은 부스가 직접 받는다.</p><div class="devtabs"><button class="dev on" data-v="0">아이패드 세로<em class="n">820×1400</em></button><button class="dev" data-v="1">아이패드 가로 · 2단<em class="n">1180×820</em></button></div><div class="views"><div class="stagewrap" data-v="0" data-w="820" data-h="1400" data-fix="0"><div class="stage"><div class="sbody" id="scr-K3Cash"><div style="width:820px;min-height:1180px;padding:56px 50px;display:flex;flex-direction:column;align-items:center;gap:0">
 
   <div style="width:720px;display:flex;flex-direction:column;align-items:center;gap:8px">
@@ -7172,7 +7411,7 @@ body.gallery #grid{display:grid}
 </div></div></div><div class="scrollhint">화면 안에서 스크롤</div></div></div><div class="spec"><table><tr><th>데이터</th><td>시각 · 행위자 · 행위 · 대상 · 사유 · IP</td></tr><tr><th>강조</th><td>슈퍼어드민 본인의 행위는 앰버 배경</td></tr><tr><th>액션</th><td>없음. 조회 전용</td></tr><tr><th>보존</th><td>append-only · 슈퍼어드민도 삭제 불가</td></tr><tr><th>반응형</th><td class="resp">노트북 기준. 표는 가로 스크롤을 허용한다</td></tr></table><div class="warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div>지울 수 있는 로그는 로그가 아니다.</div></div></div></section></div></main>
 
 <script>
-const META = [{"id": "K0Pair", "code": "K0", "name": "기기 페어링", "group": "guest", "route": "/k/pair", "dev": ["padP", "padL"]}, {"id": "K1Menu", "code": "K1", "name": "메뉴 선택", "group": "guest", "route": "/k/menu", "dev": ["padP", "padL"]}, {"id": "K2Cart", "code": "K2", "name": "장바구니 · 결제 방법", "group": "guest", "route": "/k/cart", "dev": ["padP", "padL"]}, {"id": "Main", "code": "K3", "name": "주문 완료 · 계좌이체", "group": "guest", "route": "/k/done", "dev": ["padP", "padL"]}, {"id": "K3Cash", "code": "K3", "name": "주문 완료 · 현금", "group": "guest", "route": "/k/done", "dev": ["padP", "padL"]}, {"id": "K3Limit", "code": "K3", "name": "문자 한도 소진", "group": "guest", "route": "/k/done", "dev": ["padP", "padL"]}, {"id": "K1Offline", "code": "K1", "name": "연결 끊김", "group": "guest", "route": "/k/menu", "dev": ["padP", "padL"]}, {"id": "K4Display", "code": "K4", "name": "호출 화면", "group": "guest", "route": "/k/display", "dev": ["padL", "padP"]}, {"id": "K4Empty", "code": "K4", "name": "첫 주문 전", "group": "guest", "route": "/k/display", "dev": ["padL", "padP"]}, {"id": "K5Closed", "code": "K5", "name": "영업 마감", "group": "guest", "route": "/k/menu", "dev": ["padP", "padL"]}, {"id": "K2SoldOut", "code": "K2", "name": "품절 충돌", "group": "guest", "route": "/k/cart", "dev": ["padP", "padL"]}, {"id": "B1Setup", "code": "B1", "name": "세팅 미완 (온보딩)", "group": "admin", "route": "/app", "dev": ["phone", "padP", "padL"]}, {"id": "B5Pairing", "code": "B5", "name": "페어링 코드", "group": "admin", "route": "/app/devices", "dev": ["phone", "padP", "padL"]}, {"id": "B1Open", "code": "B1", "name": "영업 시작", "group": "admin", "route": "/app/orders", "dev": ["phone", "padP", "padL"]}, {"id": "B1Queue", "code": "B1", "name": "주문", "group": "admin", "route": "/app/orders", "dev": ["phone", "padP", "padL"]}, {"id": "B1Pages", "code": "B1", "name": "페이지로 나누기", "group": "admin", "route": "/app/orders", "dev": ["padL"]}, {"id": "B1Refund", "code": "B1", "name": "환불 필요 · 취소", "group": "admin", "route": "/app/orders", "dev": ["padL", "padL"]}, {"id": "B1Cancel", "code": "B1", "name": "주문 취소 확인", "group": "admin", "route": "/app/orders", "dev": ["phone", "padP", "padL"]}, {"id": "B1Cash", "code": "B1", "name": "현금 받음", "group": "admin", "route": "/app/orders", "dev": ["phone", "padL"]}, {"id": "B1PayMethod", "code": "B1", "name": "결제 방법 바꾸기", "group": "admin", "route": "/app/orders", "dev": ["phone", "padL"]}, {"id": "B1Offline", "code": "B1", "name": "연결 끊김", "group": "admin", "route": "/app/orders", "dev": ["phone", "padP", "padL"]}, {"id": "B2Cooking", "code": "B2", "name": "조리", "group": "admin", "route": "/app/cooking", "dev": ["phone", "padP", "padL"]}, {"id": "B2Done", "code": "B2", "name": "완료", "group": "admin", "route": "/app/cooking", "dev": ["padL"]}, {"id": "B3Menu", "code": "B3", "name": "메뉴 관리", "group": "admin", "route": "/app/menu", "dev": ["phone", "padP", "padL"]}, {"id": "B4Settings", "code": "B4", "name": "부스 설정", "group": "admin", "route": "/app/settings", "dev": ["phone", "padP", "padL"]}, {"id": "B5Devices", "code": "B5", "name": "기기 · 문자", "group": "admin", "route": "/app/devices", "dev": ["phone", "padP", "padL"]}, {"id": "B6Report", "code": "B6", "name": "판매 리포트", "group": "admin", "route": "/app/report", "dev": ["phone", "padP", "padL"]}, {"id": "B7Team", "code": "B7", "name": "팀원 · 권한", "group": "admin", "route": "/app/team", "dev": ["phone", "padP", "padL"]}, {"id": "B9Close", "code": "B9", "name": "마감", "group": "admin", "route": "/app/close", "dev": ["phone", "padP", "padL"]}, {"id": "B1Loading", "code": "B1", "name": "최초 로딩", "group": "admin", "route": "/app/orders", "dev": ["phone", "padL"]}, {"id": "B1Conflict", "code": "B1", "name": "동시 처리 충돌", "group": "admin", "route": "/app/orders", "dev": ["phone"]}, {"id": "B1Denied", "code": "B1", "name": "권한 없음", "group": "admin", "route": "/app/report", "dev": ["phone", "padL"]}, {"id": "B1Expired", "code": "B1", "name": "이용 기간 만료", "group": "admin", "route": "/app", "dev": ["phone", "padL"]}, {"id": "P1Landing", "code": "P1", "name": "랜딩 (모바일)", "group": "public", "route": "/", "dev": ["phone", "padP"]}, {"id": "P2Pricing", "code": "P2", "name": "요금제", "group": "public", "route": "/pricing", "dev": ["desk", "padP"]}, {"id": "P3Demo", "code": "P3", "name": "체험 화면", "group": "public", "route": "/demo", "dev": ["desk", "padP"]}, {"id": "A1Signup", "code": "A1", "name": "가입", "group": "public", "route": "/signup", "dev": ["phone", "padP", "padL"]}, {"id": "A4Verify", "code": "A4", "name": "이메일 인증", "group": "public", "route": "/verify", "dev": ["phone", "padP", "padL"]}, {"id": "A2Login", "code": "A2", "name": "로그인", "group": "public", "route": "/login", "dev": ["phone", "padP", "padL"]}, {"id": "A3Reset", "code": "A3", "name": "비밀번호 재설정", "group": "public", "route": "/reset", "dev": ["desk"]}, {"id": "S0Login", "code": "S0", "name": "로그인 (2FA)", "group": "super", "route": "/admin/login", "dev": ["desk"]}, {"id": "S1Booths", "code": "S1", "name": "부스 목록", "group": "super", "route": "/admin", "dev": ["desk", "padL"]}, {"id": "S2Detail", "code": "S2", "name": "부스 상세", "group": "super", "route": "/admin/booth/:id", "dev": ["desk"]}, {"id": "S3Audit", "code": "S3", "name": "감사 로그", "group": "super", "route": "/admin/audit", "dev": ["desk"]}];
+const META = [{"id": "K0Pair", "code": "K0", "name": "기기 페어링", "group": "guest", "route": "/k/pair", "dev": ["padP", "padL"]}, {"id": "K1Menu", "code": "K1", "name": "메뉴 선택", "group": "guest", "route": "/k/menu", "dev": ["phone", "padP", "padL"]}, {"id": "K2Cart", "code": "K2", "name": "장바구니 · 결제 방법", "group": "guest", "route": "/k/cart", "dev": ["phone", "padP", "padL"]}, {"id": "Main", "code": "K3", "name": "주문 완료 · 계좌이체", "group": "guest", "route": "/k/done", "dev": ["phone", "padP", "padL"]}, {"id": "K3Cash", "code": "K3", "name": "주문 완료 · 현금", "group": "guest", "route": "/k/done", "dev": ["padP", "padL"]}, {"id": "K3Limit", "code": "K3", "name": "문자 한도 소진", "group": "guest", "route": "/k/done", "dev": ["padP", "padL"]}, {"id": "K1Offline", "code": "K1", "name": "연결 끊김", "group": "guest", "route": "/k/menu", "dev": ["padP", "padL"]}, {"id": "K4Display", "code": "K4", "name": "호출 화면", "group": "guest", "route": "/k/display", "dev": ["padL", "padP"]}, {"id": "K4Empty", "code": "K4", "name": "첫 주문 전", "group": "guest", "route": "/k/display", "dev": ["padL", "padP"]}, {"id": "K5Closed", "code": "K5", "name": "영업 마감", "group": "guest", "route": "/k/menu", "dev": ["padP", "padL"]}, {"id": "K2SoldOut", "code": "K2", "name": "품절 충돌", "group": "guest", "route": "/k/cart", "dev": ["padP", "padL"]}, {"id": "B1Setup", "code": "B1", "name": "세팅 미완 (온보딩)", "group": "admin", "route": "/app", "dev": ["phone", "padP", "padL"]}, {"id": "B5Pairing", "code": "B5", "name": "페어링 코드", "group": "admin", "route": "/app/devices", "dev": ["phone", "padP", "padL"]}, {"id": "B1Open", "code": "B1", "name": "영업 시작", "group": "admin", "route": "/app/orders", "dev": ["phone", "padP", "padL"]}, {"id": "B1Queue", "code": "B1", "name": "주문", "group": "admin", "route": "/app/orders", "dev": ["phone", "padP", "padL"]}, {"id": "B1Pages", "code": "B1", "name": "페이지로 나누기", "group": "admin", "route": "/app/orders", "dev": ["padL"]}, {"id": "B1Refund", "code": "B1", "name": "환불 필요 · 취소", "group": "admin", "route": "/app/orders", "dev": ["padL", "padL"]}, {"id": "B1Cancel", "code": "B1", "name": "주문 취소 확인", "group": "admin", "route": "/app/orders", "dev": ["phone", "padP", "padL"]}, {"id": "B1Cash", "code": "B1", "name": "현금 받음", "group": "admin", "route": "/app/orders", "dev": ["phone", "padL"]}, {"id": "B1PayMethod", "code": "B1", "name": "결제 방법 바꾸기", "group": "admin", "route": "/app/orders", "dev": ["phone", "padL"]}, {"id": "B1Offline", "code": "B1", "name": "연결 끊김", "group": "admin", "route": "/app/orders", "dev": ["phone", "padP", "padL"]}, {"id": "B2Cooking", "code": "B2", "name": "조리", "group": "admin", "route": "/app/cooking", "dev": ["phone", "padP", "padL"]}, {"id": "B2Done", "code": "B2", "name": "완료", "group": "admin", "route": "/app/cooking", "dev": ["padL"]}, {"id": "B3Menu", "code": "B3", "name": "메뉴 관리", "group": "admin", "route": "/app/menu", "dev": ["phone", "padP", "padL"]}, {"id": "B4Settings", "code": "B4", "name": "부스 설정", "group": "admin", "route": "/app/settings", "dev": ["phone", "padP", "padL"]}, {"id": "B5Devices", "code": "B5", "name": "기기 · 문자", "group": "admin", "route": "/app/devices", "dev": ["phone", "padP", "padL"]}, {"id": "B6Report", "code": "B6", "name": "판매 리포트", "group": "admin", "route": "/app/report", "dev": ["phone", "padP", "padL"]}, {"id": "B7Team", "code": "B7", "name": "팀원 · 권한", "group": "admin", "route": "/app/team", "dev": ["phone", "padP", "padL"]}, {"id": "B9Close", "code": "B9", "name": "마감", "group": "admin", "route": "/app/close", "dev": ["phone", "padP", "padL"]}, {"id": "B1Loading", "code": "B1", "name": "최초 로딩", "group": "admin", "route": "/app/orders", "dev": ["phone", "padL"]}, {"id": "B1Conflict", "code": "B1", "name": "동시 처리 충돌", "group": "admin", "route": "/app/orders", "dev": ["phone"]}, {"id": "B1Denied", "code": "B1", "name": "권한 없음", "group": "admin", "route": "/app/report", "dev": ["phone", "padL"]}, {"id": "B1Expired", "code": "B1", "name": "이용 기간 만료", "group": "admin", "route": "/app", "dev": ["phone", "padL"]}, {"id": "P1Landing", "code": "P1", "name": "랜딩 (모바일)", "group": "public", "route": "/", "dev": ["phone", "padP"]}, {"id": "P2Pricing", "code": "P2", "name": "요금제", "group": "public", "route": "/pricing", "dev": ["desk", "padP"]}, {"id": "P3Demo", "code": "P3", "name": "체험 화면", "group": "public", "route": "/demo", "dev": ["desk", "padP"]}, {"id": "A1Signup", "code": "A1", "name": "가입", "group": "public", "route": "/signup", "dev": ["phone", "padP", "padL"]}, {"id": "A4Verify", "code": "A4", "name": "이메일 인증", "group": "public", "route": "/verify", "dev": ["phone", "padP", "padL"]}, {"id": "A2Login", "code": "A2", "name": "로그인", "group": "public", "route": "/login", "dev": ["phone", "padP", "padL"]}, {"id": "A3Reset", "code": "A3", "name": "비밀번호 재설정", "group": "public", "route": "/reset", "dev": ["desk"]}, {"id": "S0Login", "code": "S0", "name": "로그인 (2FA)", "group": "super", "route": "/admin/login", "dev": ["desk"]}, {"id": "S1Booths", "code": "S1", "name": "부스 목록", "group": "super", "route": "/admin", "dev": ["desk", "padL"]}, {"id": "S2Detail", "code": "S2", "name": "부스 상세", "group": "super", "route": "/admin/booth/:id", "dev": ["desk"]}, {"id": "S3Audit", "code": "S3", "name": "감사 로그", "group": "super", "route": "/admin/audit", "dev": ["desk"]}];
 const BYID = Object.fromEntries(META.map(m => [m.id, m]));
 const GN = {"guest": "손님 흐름", "admin": "운영자 흐름", "public": "공개 · 가입", "super": "슈퍼어드민"};
 const screens = [...document.querySelectorAll('.screen')];
@@ -8310,38 +8549,6 @@ setTimeout(() => { layout(); fromHash(); markCurrent(); }, 500);
 #scr-B9ClosePadLand .qk{flex:1;height:40px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;display:flex;align-items:center;justify-content:center;
       font-family:inherit;font-size:14px;font-weight:600;color:#2A2A29;cursor:pointer}
 #scr-B9ClosePadLand .qk-on{background:#EAF2ED;border-color:#1B4332;color:#1B4332}
-/* K1 메뉴 선택 — 아이패드 세로 · 720 3열 */
-#scr-K1Menu *{box-sizing:border-box}
-#scr-K1Menu{margin:0;width:820px;height:1180px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#scr-K1Menu a{color:#1B4332}
-#scr-K1Menu a:hover{color:#2A5A44}
-#scr-K1Menu .n{font-variant-numeric:tabular-nums}
-/* K1 메뉴 선택 — 아이패드 가로 · 900 4열 */
-#scr-K1MenuLand *{box-sizing:border-box}
-#scr-K1MenuLand{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#scr-K1MenuLand a{color:#1B4332}
-#scr-K1MenuLand a:hover{color:#2A5A44}
-#scr-K1MenuLand .n{font-variant-numeric:tabular-nums}
-/* K2 장바구니 · 결제 방법 — 아이패드 세로 */
-#scr-K2Cart *{box-sizing:border-box}
-#scr-K2Cart{margin:0;width:820px;height:1180px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#scr-K2Cart a{color:#1B4332}
-#scr-K2Cart a:hover{color:#2A5A44}
-#scr-K2Cart .n{font-variant-numeric:tabular-nums}
-/* K2 장바구니 · 결제 방법 — 아이패드 가로 */
-#scr-K2CartLand *{box-sizing:border-box}
-#scr-K2CartLand{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#scr-K2CartLand a{color:#1B4332}
-#scr-K2CartLand a:hover{color:#2A5A44}
-#scr-K2CartLand .n{font-variant-numeric:tabular-nums}
 /* K2 품절 충돌 — 아이패드 세로 */
 #scr-K2SoldOut *{box-sizing:border-box}
 #scr-K2SoldOut{margin:0;width:820px;height:1180px;background:#FAFAF9;color:#2A2A29;
@@ -8406,23 +8613,6 @@ setTimeout(() => { layout(); fromHash(); markCurrent(); }, 500);
 #scr-K5ClosedLand a{color:#1B4332}
 #scr-K5ClosedLand a:hover{color:#2A5A44}
 #scr-K5ClosedLand .n{font-variant-numeric:tabular-nums}
-/* K3 주문 완료 · 계좌이체 — 아이패드 세로 */
-#scr-Main *{box-sizing:border-box}
-#scr-Main{margin:0;width:820px;min-height:1180px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#scr-Main a{color:#1B4332}
-#scr-Main a:hover{color:#2A5A44}
-#scr-Main .n{font-variant-numeric:tabular-nums}
-/* K3 주문 완료 · 계좌이체 — 아이패드 가로 · 2단 */
-#scr-K3Landscape *{box-sizing:border-box}
-#scr-K3Landscape{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#scr-K3Landscape a{color:#1B4332}
-#scr-K3Landscape a:hover{color:#2A5A44}
-#scr-K3Landscape .n{font-variant-numeric:tabular-nums}
-
 /* ===== 2026-09-09 재설계 화면 ===== */
 #scr-B1Pages *{box-sizing:border-box}
 #scr-B1Pages{margin:0;width:1180px;height:820px;background:#F4F4F3;color:#2A2A29;
@@ -9112,6 +9302,80 @@ setTimeout(() => { layout(); fromHash(); markCurrent(); }, 500);
 #scr-S2Detail .dv{flex:1;min-width:0;font-size:14px;font-weight:600;color:#2A2A29;line-height:1.5}
 #scr-S2Detail .dm{font-size:13px;font-weight:500;color:#7A7A76}
 #scr-S2Detail .mask{padding:3px 9px;background:#FAFAF9;border:1px solid #E7E7E5;border-radius:7px;font-size:13px;font-weight:600;color:#575754;letter-spacing:0.02em}
+
+/* ===== 2026-09-09 재설계 화면 ===== */
+/* K1 메뉴 선택 — 폰 · 393 2열 */
+#scr-K1MenuPhone *{box-sizing:border-box}
+#scr-K1MenuPhone{margin:0;width:393px;height:852px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#scr-K1MenuPhone a{color:#1B4332}
+#scr-K1MenuPhone a:hover{color:#2A5A44}
+#scr-K1MenuPhone .n{font-variant-numeric:tabular-nums}
+/* K1 메뉴 선택 — 아이패드 세로 · 720 3열 */
+#scr-K1Menu *{box-sizing:border-box}
+#scr-K1Menu{margin:0;width:820px;height:1180px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#scr-K1Menu a{color:#1B4332}
+#scr-K1Menu a:hover{color:#2A5A44}
+#scr-K1Menu .n{font-variant-numeric:tabular-nums}
+/* K1 메뉴 선택 — 아이패드 가로 · 900 4열 */
+#scr-K1MenuLand *{box-sizing:border-box}
+#scr-K1MenuLand{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#scr-K1MenuLand a{color:#1B4332}
+#scr-K1MenuLand a:hover{color:#2A5A44}
+#scr-K1MenuLand .n{font-variant-numeric:tabular-nums}
+/* K2 장바구니 · 결제 방법 — 폰 · 393 결제 방법 세로 스택 */
+#scr-K2CartPhone *{box-sizing:border-box}
+#scr-K2CartPhone{margin:0;width:393px;height:852px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#scr-K2CartPhone a{color:#1B4332}
+#scr-K2CartPhone a:hover{color:#2A5A44}
+#scr-K2CartPhone .n{font-variant-numeric:tabular-nums}
+/* K2 장바구니 · 결제 방법 — 아이패드 세로 */
+#scr-K2Cart *{box-sizing:border-box}
+#scr-K2Cart{margin:0;width:820px;height:1180px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#scr-K2Cart a{color:#1B4332}
+#scr-K2Cart a:hover{color:#2A5A44}
+#scr-K2Cart .n{font-variant-numeric:tabular-nums}
+/* K2 장바구니 · 결제 방법 — 아이패드 가로 */
+#scr-K2CartLand *{box-sizing:border-box}
+#scr-K2CartLand{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#scr-K2CartLand a{color:#1B4332}
+#scr-K2CartLand a:hover{color:#2A5A44}
+#scr-K2CartLand .n{font-variant-numeric:tabular-nums}
+/* K3 주문 완료 · 계좌이체 — 폰 · 393 1단 */
+#scr-MainPhone *{box-sizing:border-box}
+#scr-MainPhone{margin:0;width:393px;min-height:852px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#scr-MainPhone a{color:#1B4332}
+#scr-MainPhone a:hover{color:#2A5A44}
+#scr-MainPhone .n{font-variant-numeric:tabular-nums}
+/* K3 주문 완료 · 계좌이체 — 아이패드 세로 */
+#scr-Main *{box-sizing:border-box}
+#scr-Main{margin:0;width:820px;min-height:1180px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#scr-Main a{color:#1B4332}
+#scr-Main a:hover{color:#2A5A44}
+#scr-Main .n{font-variant-numeric:tabular-nums}
+/* K3 주문 완료 · 계좌이체 — 아이패드 가로 · 2단 */
+#scr-K3Landscape *{box-sizing:border-box}
+#scr-K3Landscape{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#scr-K3Landscape a{color:#1B4332}
+#scr-K3Landscape a:hover{color:#2A5A44}
+#scr-K3Landscape .n{font-variant-numeric:tabular-nums}
 
 /* ===== 전체 보기 썸네일 ===== */
 /* K0 기기 페어링 — 아이패드 세로 */
@@ -10054,38 +10318,6 @@ setTimeout(() => { layout(); fromHash(); markCurrent(); }, 500);
 #gscr-B9ClosePadLand .qk{flex:1;height:40px;background:#FFFFFF;border:1px solid #E7E7E5;border-radius:8px;display:flex;align-items:center;justify-content:center;
       font-family:inherit;font-size:14px;font-weight:600;color:#2A2A29;cursor:pointer}
 #gscr-B9ClosePadLand .qk-on{background:#EAF2ED;border-color:#1B4332;color:#1B4332}
-/* K1 메뉴 선택 — 아이패드 세로 · 720 3열 */
-#gscr-K1Menu *{box-sizing:border-box}
-#gscr-K1Menu{margin:0;width:820px;height:1180px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#gscr-K1Menu a{color:#1B4332}
-#gscr-K1Menu a:hover{color:#2A5A44}
-#gscr-K1Menu .n{font-variant-numeric:tabular-nums}
-/* K1 메뉴 선택 — 아이패드 가로 · 900 4열 */
-#gscr-K1MenuLand *{box-sizing:border-box}
-#gscr-K1MenuLand{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#gscr-K1MenuLand a{color:#1B4332}
-#gscr-K1MenuLand a:hover{color:#2A5A44}
-#gscr-K1MenuLand .n{font-variant-numeric:tabular-nums}
-/* K2 장바구니 · 결제 방법 — 아이패드 세로 */
-#gscr-K2Cart *{box-sizing:border-box}
-#gscr-K2Cart{margin:0;width:820px;height:1180px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#gscr-K2Cart a{color:#1B4332}
-#gscr-K2Cart a:hover{color:#2A5A44}
-#gscr-K2Cart .n{font-variant-numeric:tabular-nums}
-/* K2 장바구니 · 결제 방법 — 아이패드 가로 */
-#gscr-K2CartLand *{box-sizing:border-box}
-#gscr-K2CartLand{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#gscr-K2CartLand a{color:#1B4332}
-#gscr-K2CartLand a:hover{color:#2A5A44}
-#gscr-K2CartLand .n{font-variant-numeric:tabular-nums}
 /* K2 품절 충돌 — 아이패드 세로 */
 #gscr-K2SoldOut *{box-sizing:border-box}
 #gscr-K2SoldOut{margin:0;width:820px;height:1180px;background:#FAFAF9;color:#2A2A29;
@@ -10150,23 +10382,6 @@ setTimeout(() => { layout(); fromHash(); markCurrent(); }, 500);
 #gscr-K5ClosedLand a{color:#1B4332}
 #gscr-K5ClosedLand a:hover{color:#2A5A44}
 #gscr-K5ClosedLand .n{font-variant-numeric:tabular-nums}
-/* K3 주문 완료 · 계좌이체 — 아이패드 세로 */
-#gscr-Main *{box-sizing:border-box}
-#gscr-Main{margin:0;width:820px;min-height:1180px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#gscr-Main a{color:#1B4332}
-#gscr-Main a:hover{color:#2A5A44}
-#gscr-Main .n{font-variant-numeric:tabular-nums}
-/* K3 주문 완료 · 계좌이체 — 아이패드 가로 · 2단 */
-#gscr-K3Landscape *{box-sizing:border-box}
-#gscr-K3Landscape{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
-      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
-      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
-#gscr-K3Landscape a{color:#1B4332}
-#gscr-K3Landscape a:hover{color:#2A5A44}
-#gscr-K3Landscape .n{font-variant-numeric:tabular-nums}
-
 /* ===== 2026-09-09 재설계 화면 ===== */
 #gscr-B1Pages *{box-sizing:border-box}
 #gscr-B1Pages{margin:0;width:1180px;height:820px;background:#F4F4F3;color:#2A2A29;
@@ -10856,6 +11071,80 @@ setTimeout(() => { layout(); fromHash(); markCurrent(); }, 500);
 #gscr-S2Detail .dv{flex:1;min-width:0;font-size:14px;font-weight:600;color:#2A2A29;line-height:1.5}
 #gscr-S2Detail .dm{font-size:13px;font-weight:500;color:#7A7A76}
 #gscr-S2Detail .mask{padding:3px 9px;background:#FAFAF9;border:1px solid #E7E7E5;border-radius:7px;font-size:13px;font-weight:600;color:#575754;letter-spacing:0.02em}
+
+/* ===== 2026-09-09 재설계 화면 ===== */
+/* K1 메뉴 선택 — 폰 · 393 2열 */
+#gscr-K1MenuPhone *{box-sizing:border-box}
+#gscr-K1MenuPhone{margin:0;width:393px;height:852px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#gscr-K1MenuPhone a{color:#1B4332}
+#gscr-K1MenuPhone a:hover{color:#2A5A44}
+#gscr-K1MenuPhone .n{font-variant-numeric:tabular-nums}
+/* K1 메뉴 선택 — 아이패드 세로 · 720 3열 */
+#gscr-K1Menu *{box-sizing:border-box}
+#gscr-K1Menu{margin:0;width:820px;height:1180px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#gscr-K1Menu a{color:#1B4332}
+#gscr-K1Menu a:hover{color:#2A5A44}
+#gscr-K1Menu .n{font-variant-numeric:tabular-nums}
+/* K1 메뉴 선택 — 아이패드 가로 · 900 4열 */
+#gscr-K1MenuLand *{box-sizing:border-box}
+#gscr-K1MenuLand{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#gscr-K1MenuLand a{color:#1B4332}
+#gscr-K1MenuLand a:hover{color:#2A5A44}
+#gscr-K1MenuLand .n{font-variant-numeric:tabular-nums}
+/* K2 장바구니 · 결제 방법 — 폰 · 393 결제 방법 세로 스택 */
+#gscr-K2CartPhone *{box-sizing:border-box}
+#gscr-K2CartPhone{margin:0;width:393px;height:852px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#gscr-K2CartPhone a{color:#1B4332}
+#gscr-K2CartPhone a:hover{color:#2A5A44}
+#gscr-K2CartPhone .n{font-variant-numeric:tabular-nums}
+/* K2 장바구니 · 결제 방법 — 아이패드 세로 */
+#gscr-K2Cart *{box-sizing:border-box}
+#gscr-K2Cart{margin:0;width:820px;height:1180px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#gscr-K2Cart a{color:#1B4332}
+#gscr-K2Cart a:hover{color:#2A5A44}
+#gscr-K2Cart .n{font-variant-numeric:tabular-nums}
+/* K2 장바구니 · 결제 방법 — 아이패드 가로 */
+#gscr-K2CartLand *{box-sizing:border-box}
+#gscr-K2CartLand{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#gscr-K2CartLand a{color:#1B4332}
+#gscr-K2CartLand a:hover{color:#2A5A44}
+#gscr-K2CartLand .n{font-variant-numeric:tabular-nums}
+/* K3 주문 완료 · 계좌이체 — 폰 · 393 1단 */
+#gscr-MainPhone *{box-sizing:border-box}
+#gscr-MainPhone{margin:0;width:393px;min-height:852px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#gscr-MainPhone a{color:#1B4332}
+#gscr-MainPhone a:hover{color:#2A5A44}
+#gscr-MainPhone .n{font-variant-numeric:tabular-nums}
+/* K3 주문 완료 · 계좌이체 — 아이패드 세로 */
+#gscr-Main *{box-sizing:border-box}
+#gscr-Main{margin:0;width:820px;min-height:1180px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#gscr-Main a{color:#1B4332}
+#gscr-Main a:hover{color:#2A5A44}
+#gscr-Main .n{font-variant-numeric:tabular-nums}
+/* K3 주문 완료 · 계좌이체 — 아이패드 가로 · 2단 */
+#gscr-K3Landscape *{box-sizing:border-box}
+#gscr-K3Landscape{margin:0;width:1180px;height:820px;background:#FFFFFF;color:#2A2A29;
+      font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+      word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+#gscr-K3Landscape a{color:#1B4332}
+#gscr-K3Landscape a:hover{color:#2A5A44}
+#gscr-K3Landscape .n{font-variant-numeric:tabular-nums}
 </style>
 </body>
 </html>
