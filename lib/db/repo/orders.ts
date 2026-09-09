@@ -9,7 +9,10 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { order, orderItem, menuItem } from "../schema";
 import type { Tx } from "../tx";
 import { ConflictError } from "../context";
-import { assertTransition, type OrderStatus, DISPLAY_STATUSES } from "@/lib/order-status";
+import {
+  assertTransition, computeChange, needsRefund,
+  type OrderStatus, type PaymentMethod, DISPLAY_STATUSES,
+} from "@/lib/order-status";
 import { nextQueueNumber } from "@/lib/queue";
 
 export type NewOrderLine = { menuItemId: string; quantity: number };
@@ -37,14 +40,17 @@ export async function listForDisplay(tx: Tx, serviceDate: string) {
  * 주문 생성.
  * 멱등키로 중복 생성을 막고, 가격은 스냅샷으로 굳힌다.
  * 품절 메뉴가 섞여 있으면 만들지 않고 알려준다 — 손님이 송금하기 전에 잡아야 한다.
+ *
+ * serviceDate 는 열린 business_day 의 값이다. 호출자가 getOpenBusinessDay() 로
+ * 먼저 확인한다 — 영업일이 안 열려 있으면 주문을 받지 않는다 (409).
  */
 export async function createOrder(
   tx: Tx,
   args: {
     boothId: string; kioskId: string; serviceDate: string;
     lines: NewOrderLine[]; idempotencyKey: string;
-    memo?: string; phoneEnc?: string; notifyConsent?: boolean;
-    orderExpireSec: number;
+    paymentMethod: PaymentMethod;
+    phoneEnc?: string; notifyConsent?: boolean;
   },
 ) {
   if (args.lines.length === 0) throw new Error("주문할 메뉴가 없습니다.");
@@ -83,12 +89,12 @@ export async function createOrder(
   const [created] = await tx.insert(order).values({
     boothId: args.boothId, kioskId: args.kioskId,
     serviceDate: args.serviceDate, queueNumber, totalAmount: total,
-    status: "PENDING", memo: args.memo,
+    status: "PENDING",
+    paymentMethod: args.paymentMethod,
     idempotencyKey: args.idempotencyKey,
     phoneEnc: args.phoneEnc,
     notifyConsent: args.notifyConsent ?? false,
     notifyStatus: args.phoneEnc ? "pending" : "none",
-    expiresAt: sql`now() + make_interval(secs => ${args.orderExpireSec})`,
   }).returning();
   if (!created) throw new Error("주문 생성에 실패했습니다.");
 
@@ -101,19 +107,40 @@ export async function createOrder(
 /**
  * 상태 변경.
  * 조건부 UPDATE 라 동시에 두 명이 눌러도 한 명만 성공한다 → 409.
+ *
+ * 현금 주문의 [현금 받음] 은 cashReceived 를 함께 넘긴다 — 거스름돈은 여기서 계산한다.
+ * 결제 후 취소는 refund_amount 를 기록한다 (환불은 부스가 직접).
  */
 export async function changeStatus(
   tx: Tx,
-  args: { orderId: string; from: OrderStatus; to: OrderStatus; simpleMode: boolean; reason?: string },
+  args: {
+    orderId: string; from: OrderStatus; to: OrderStatus; simpleMode: boolean;
+    reason?: string; cashReceived?: number;
+  },
 ) {
   assertTransition(args.from, args.to, args.simpleMode);
 
   const patch: Record<string, unknown> = { status: args.to };
-  if (args.to === "PAID")      patch.paidAt = sql`now()`;
+  const isPayment = args.from === "PENDING" && (args.to === "PAID" || args.to === "COMPLETED");
+
+  if (isPayment) {
+    const [current] = await tx.select({
+        totalAmount: order.totalAmount, paymentMethod: order.paymentMethod,
+      }).from(order).where(eq(order.id, args.orderId)).limit(1);
+    if (!current) throw new ConflictError("주문을 찾을 수 없습니다.");
+    patch.paidAt = sql`now()`;
+    if (current.paymentMethod === "cash") {
+      if (args.cashReceived == null) throw new Error("받은 금액을 입력해 주세요.");
+      patch.cashReceived = args.cashReceived;
+      patch.changeAmount = computeChange(current.totalAmount, args.cashReceived);
+    }
+  }
   if (args.to === "COMPLETED") { patch.completedAt = sql`now()`; patch.calledAt = sql`now()`; }
   if (args.to === "CANCELLED") {
     if (!args.reason?.trim()) throw new Error("취소에는 사유가 필요합니다.");
     patch.cancelReason = args.reason;
+    patch.cancelledAt = sql`now()`;
+    if (needsRefund(args.from)) patch.refundAmount = sql`${order.totalAmount}`;
   }
 
   const updated = await tx.update(order).set(patch)
@@ -126,17 +153,72 @@ export async function changeStatus(
   return updated[0]!;
 }
 
-/** 만료 처리 — PENDING 중 시간이 지난 것 */
-export async function expireStale(tx: Tx, serviceDate: string) {
-  return tx.update(order).set({ status: "EXPIRED" })
-    .where(and(eq(order.serviceDate, serviceDate), eq(order.status, "PENDING"),
-               sql`${order.expiresAt} < now()`))
+/** 결제 방법 변경 — PENDING 에서만. PAID 이후엔 못 바꾼다. */
+export async function changePaymentMethod(tx: Tx, orderId: string, paymentMethod: PaymentMethod) {
+  const updated = await tx.update(order).set({ paymentMethod })
+    .where(and(eq(order.id, orderId), eq(order.status, "PENDING")))
+    .returning();
+  if (updated.length === 0) throw new ConflictError("결제 대기 상태에서만 바꿀 수 있습니다.");
+  return updated[0]!;
+}
+
+/** [환불 완료] 체크 — 취소되어 환불이 필요한 주문만 */
+export async function markRefundDone(tx: Tx, orderId: string) {
+  const updated = await tx.update(order).set({ refundDone: true })
+    .where(and(eq(order.id, orderId), eq(order.status, "CANCELLED"),
+               sql`${order.refundAmount} IS NOT NULL`))
+    .returning();
+  if (updated.length === 0) throw new ConflictError("환불할 주문이 아닙니다.");
+  return updated[0]!;
+}
+
+/** 마감 일괄 취소 — 그 영업일의 결제 대기 주문 전부. 환불 없음. */
+export async function cancelPendingForClose(tx: Tx, serviceDate: string) {
+  return tx.update(order)
+    .set({ status: "CANCELLED", cancelReason: "마감 미결제", cancelledAt: sql`now()` })
+    .where(and(eq(order.serviceDate, serviceDate), eq(order.status, "PENDING")))
     .returning({ id: order.id, queueNumber: order.queueNumber });
 }
 
-/** 문자 발송 직후 전화번호를 지운다. 번호는 DB 에 남지 않는다. */
-export async function clearPhone(tx: Tx, orderId: string, result: "sent" | "failed" | "skipped", err?: string) {
+/** 마감 차단 조건 — 조리 중 주문이 남아 있는가 */
+export async function countPreparing(tx: Tx, serviceDate: string): Promise<number> {
+  const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(order)
+    .where(and(eq(order.serviceDate, serviceDate), eq(order.status, "PREPARING")));
+  return row?.n ?? 0;
+}
+
+/**
+ * 시재 집계 (docs/06 §6).
+ *   cashSales   = Σ (현금 주문의 cash_received − change_amount)   ← PAID·PREPARING·COMPLETED
+ *   cashRefunds = Σ (현금 주문 중 취소되어 refund_done 인 것의 refund_amount)
+ */
+export async function sumCashForClose(tx: Tx, serviceDate: string) {
+  const [sales] = await tx.select({
+      n: sql<number>`coalesce(sum(${order.cashReceived} - ${order.changeAmount}), 0)::int`,
+    }).from(order)
+    .where(and(eq(order.serviceDate, serviceDate), eq(order.paymentMethod, "cash"),
+               inArray(order.status, ["PAID", "PREPARING", "COMPLETED"])));
+  const [refunds] = await tx.select({
+      n: sql<number>`coalesce(sum(${order.refundAmount}), 0)::int`,
+    }).from(order)
+    .where(and(eq(order.serviceDate, serviceDate), eq(order.paymentMethod, "cash"),
+               eq(order.status, "CANCELLED"), eq(order.refundDone, true)));
+  return { cashSales: sales?.n ?? 0, cashRefunds: refunds?.n ?? 0 };
+}
+
+/**
+ * 문자 발송 결과 기록. 전화번호는 여기서 지우지 않는다 —
+ * 마감 후 7일(business_day.phone_purge_at)에 purgePhones() 가 지운다.
+ */
+export async function recordNotify(tx: Tx, orderId: string, result: "sent" | "failed" | "skipped", err?: string) {
   await tx.update(order)
-    .set({ phoneEnc: null, notifyStatus: result, notifiedAt: sql`now()`, notifyError: err ?? null })
+    .set({ notifyStatus: result, notifiedAt: sql`now()`, notifyError: err ?? null })
     .where(eq(order.id, orderId));
+}
+
+/** 전화번호 파기 — 그 영업일 주문 전부. 번호는 DB 에 남지 않는다. */
+export async function purgePhones(tx: Tx, serviceDate: string) {
+  return tx.update(order).set({ phoneEnc: null })
+    .where(and(eq(order.serviceDate, serviceDate), sql`${order.phoneEnc} IS NOT NULL`))
+    .returning({ id: order.id });
 }

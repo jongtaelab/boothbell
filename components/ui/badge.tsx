@@ -19,7 +19,7 @@ const TONE: Record<Tone, string> = {
 
 const BY_STATUS: Record<OrderStatus, Tone> = {
   PENDING: "warn", PAID: "waiting", PREPARING: "cooking",
-  COMPLETED: "done", CANCELLED: "danger", EXPIRED: "neutral",
+  COMPLETED: "done", CANCELLED: "danger",
 };
 
 export function Badge({ tone = "neutral", className, children }: {

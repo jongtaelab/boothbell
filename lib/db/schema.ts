@@ -9,21 +9,22 @@
  */
 import {
   pgTable, pgEnum, uuid, text, integer, boolean, timestamp, date,
-  jsonb, uniqueIndex, index, time,
+  jsonb, uniqueIndex, index,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 /* ── enum ──────────────────────────────────────────────────── */
 export const boothStatus = pgEnum("booth_status", ["setup", "active", "closed", "suspended"]);
 export const accountRole = pgEnum("account_role", ["owner", "staff"]);
 export const kioskMode   = pgEnum("kiosk_mode", ["order", "display"]);
 export const orderStatus = pgEnum("order_status", [
-  "PENDING",    // 입금 확인 대기
-  "PAID",       // 입금 확인됨 · 조리 대기
+  "PENDING",    // 결제 대기 (계좌이체: 입금 확인 대기 / 현금: 현금 수령 대기)
+  "PAID",       // 결제 확인됨 · 조리 대기
   "PREPARING",  // 조리 중
   "COMPLETED",  // 수령 완료
-  "CANCELLED",  // 운영자 취소 (환불은 부스가 직접)
-  "EXPIRED",    // 입금 시간 초과
+  "CANCELLED",  // 운영자 취소 · 마감 일괄 취소 (환불은 부스가 직접)
 ]);
+export const paymentMethod = pgEnum("payment_method", ["transfer", "cash"]);
 export const notifyStatus = pgEnum("notify_status", ["none", "pending", "sent", "failed", "skipped"]);
 export const subStatus    = pgEnum("subscription_status", ["active", "grace", "expired", "cancelled"]);
 export const actorType    = pgEnum("actor_type", ["account", "kiosk", "superadmin", "system"]);
@@ -44,10 +45,8 @@ export const booth = pgTable("booth", {
   qrImageUrl:        text("qr_image_url"),
   paymentMemo:       text("payment_memo"),
 
-  // 운영 설정
-  orderExpireSec:   integer("order_expire_sec").notNull().default(300),
-  simpleMode:       boolean("simple_mode").notNull().default(false),
-  businessDayStart: time("business_day_start").notNull().default("05:00:00"),
+  // 운영 설정 — 영업일은 시각이 아니라 「영업 시작」·「마감」 버튼으로 연다 (business_day)
+  simpleMode:       boolean("simple_mode").notNull().default(false),   // PENDING → COMPLETED 직행
   notifyEnabled:    boolean("notify_enabled").notNull().default(true),
   notifyDailyLimit: integer("notify_daily_limit").notNull().default(100),
 
@@ -131,17 +130,25 @@ export const order = pgTable("order", {
   boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
   kioskId: uuid("kiosk_id").references(() => kiosk.id, { onDelete: "set null" }),
 
-  serviceDate: date("service_date").notNull(),      // business_day_start 기준 영업일
+  serviceDate: date("service_date").notNull(),      // 열린 business_day 의 값을 복사한다 (시각 계산 아님)
   queueNumber: integer("queue_number").notNull(),
   totalAmount: integer("total_amount").notNull(),
   status:      orderStatus("status").notNull().default("PENDING"),
-  memo:        text("memo"),
   idempotencyKey: text("idempotency_key").notNull(),
   payerMemo:      text("payer_memo"),
+
+  // 결제 — 손님이 K2 에서 고른다. PENDING 에서만 바꿀 수 있다.
+  paymentMethod: paymentMethod("payment_method").notNull().default("transfer"),
+  cashReceived:  integer("cash_received"),   // 현금으로 받은 금액
+  changeAmount:  integer("change_amount"),   // 거스름돈 = cash_received − total_amount
+  refundAmount:  integer("refund_amount"),   // 결제 후 취소 시 환불해야 할 금액 (= total_amount). 현금·이체 공통
+  refundDone:    boolean("refund_done").notNull().default(false),  // 운영자가 [환불 완료] 체크
+
   cancelReason:   text("cancel_reason"),
+  cancelledAt:    timestamp("cancelled_at", { withTimezone: true }),
   calledAt:       timestamp("called_at", { withTimezone: true }),
 
-  // 문자 알림 — 전화번호는 발송 직후 지운다. 로그에도 남기지 않는다.
+  // 문자 알림 · 손님 연락 — 마감 후 7일 보관 · business_day.phone_purge_at 에 지운다. 로그에는 남기지 않는다.
   phoneEnc:      text("phone_enc"),
   notifyConsent: boolean("notify_consent").notNull().default(false),
   notifyStatus:  notifyStatus("notify_status").notNull().default("none"),
@@ -149,7 +156,6 @@ export const order = pgTable("order", {
   notifyError:   text("notify_error"),
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   paidAt:    timestamp("paid_at", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
 }, (t) => [
@@ -172,6 +178,27 @@ export const orderItem = pgTable("order_item", {
   quantity:      integer("quantity").notNull(),
   subtotal:      integer("subtotal").notNull(),
 }, (t) => [index("order_item_order_idx").on(t.boothId, t.orderId)]);
+
+/* ── BusinessDay : 영업 시작 · 마감 · 시재 (docs/05 §4.11) ───── */
+export const businessDay = pgTable("business_day", {
+  id:      uuid("id").primaryKey().defaultRandom(),
+  boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  serviceDate: date("service_date").notNull(),        // 「영업 시작」을 누른 날짜 (Asia/Seoul). 자정을 넘겨도 마감 전까지 같은 영업일
+  openedAt:    timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+  openedBy:    uuid("opened_by").references(() => account.id, { onDelete: "set null" }),
+  openingCash: integer("opening_cash").notNull().default(0),   // 시작 현금
+  closedAt:    timestamp("closed_at", { withTimezone: true }), // NULL = 영업 중
+  closedBy:    uuid("closed_by").references(() => account.id, { onDelete: "set null" }),
+  countedCash:  integer("counted_cash"),    // 마감 때 센 실제 현금
+  expectedCash: integer("expected_cash"),   // 마감 때 계산해 저장 (docs/06 §6 시재 계산)
+  cashNote:     text("cash_note"),          // 차액 메모
+  phonePurgeAt: timestamp("phone_purge_at", { withTimezone: true }),  // = closed_at + 7일. 이 영업일 주문의 전화번호를 지우는 시각
+}, (t) => [
+  uniqueIndex("business_day_date_uq").on(t.boothId, t.serviceDate),
+  // 부스당 열린 영업일은 최대 1개
+  uniqueIndex("business_day_open_uq").on(t.boothId).where(sql`closed_at is null`),
+  index("business_day_purge_idx").on(t.phonePurgeAt).where(sql`phone_purge_at is not null`),
+]);
 
 /* ── QueueCounter : 대기번호 원자적 발급 (docs/05 §5.2) ──────── */
 export const queueCounter = pgTable("queue_counter", {
@@ -225,5 +252,5 @@ export const webhookEvent = pgTable("webhook_event", {
 
 export const schema = {
   booth, account, subscription, kiosk, menuItem, order, orderItem,
-  queueCounter, notifyCounter, auditLog, webhookEvent,
+  businessDay, queueCounter, notifyCounter, auditLog, webhookEvent,
 };

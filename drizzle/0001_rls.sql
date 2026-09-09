@@ -105,6 +105,8 @@ CREATE POLICY menu_superadmin_read ON "menu_item" FOR SELECT
   USING (app_actor() = 'superadmin');
 
 -- ── order ───────────────────────────────────────────────────────────────
+-- 전화번호(phone_enc)는 account 만 본다. kiosk·superadmin 은 불가.
+-- RLS 는 행 단위라 컬럼은 API 에서 거른다. 마감 후 7일(business_day.phone_purge_at)에 지운다.
 ALTER TABLE "order" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "order" FORCE  ROW LEVEL SECURITY;
 
@@ -124,7 +126,7 @@ CREATE POLICY order_kiosk_read_own ON "order" FOR SELECT
     AND is_my_booth(booth_id)
     AND kiosk_id::text = current_setting('app.kiosk_id', true)
   );
--- 호출 디스플레이: 호출 대상만 읽기
+-- 호출 디스플레이: 호출 대상만 읽기 (PENDING·CANCELLED 는 보이지 않는다)
 CREATE POLICY order_kiosk_display ON "order" FOR SELECT
   USING (
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'display'
@@ -149,6 +151,23 @@ CREATE POLICY order_item_kiosk_insert ON "order_item" FOR INSERT
   );
 CREATE POLICY order_item_superadmin_read ON "order_item" FOR SELECT
   USING (app_actor() = 'superadmin');
+
+-- ── business_day : 영업 시작 · 마감 · 시재 ───────────────────────────────
+ALTER TABLE "business_day" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "business_day" FORCE  ROW LEVEL SECURITY;
+
+-- staff·owner 모두 영업 시작·마감·시재 입력을 한다 (역할 구분은 API 에서)
+CREATE POLICY business_day_account ON "business_day" FOR ALL
+  USING (app_actor() = 'account' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+-- 키오스크는 열려 있는지만 확인한다 (주문·호출 모드 모두). 시재는 컬럼 권한으로 API 에서 거른다.
+CREATE POLICY business_day_kiosk_read ON "business_day" FOR SELECT
+  USING (app_actor() = 'kiosk' AND is_my_booth(booth_id));
+CREATE POLICY business_day_superadmin ON "business_day" FOR ALL
+  USING (app_actor() = 'superadmin') WITH CHECK (app_actor() = 'superadmin');
+-- 전화번호 파기 잡이 phone_purge_at 을 읽는다
+CREATE POLICY business_day_system ON "business_day" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 
 -- ── queue_counter / notify_counter ──────────────────────────────────────
 ALTER TABLE "queue_counter" ENABLE ROW LEVEL SECURITY;

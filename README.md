@@ -26,15 +26,15 @@ DB 없이 화면만 볼 거면 `npm run dev` 만으로도 됩니다.
 app/                  화면 (App Router)
   page.tsx            P1 랜딩
   (auth)/             A1~A4 가입·로그인·재설정·인증
-  app/                B1~B8 부스 어드민
+  app/                B1~B7 · B9 부스 어드민 (B8 활동 로그는 없다 — D-070)
   k/                  K0~K4 키오스크·호출 화면
   admin/              S0~S3 슈퍼어드민
 components/ui/        공통 부품 (버튼·배지·카드·배너·스켈레톤·빈상태)
 lib/
   db/schema.ts        테이블 정의
   db/tx.ts            ★ 트랜잭션 + 부스 컨텍스트 — 격리의 중심
-  db/repo/            저장소. 화면은 여기만 부른다
-  queue.ts            대기번호 원자적 발급 · 영업일 계산
+  db/repo/            저장소. 화면은 여기만 부른다 (orders · menu · business-day)
+  queue.ts            대기번호 원자적 발급 (영업일은 business_day 에서 온다)
   order-status.ts     주문 상태 머신
   crypto.ts           계좌·전화번호 암호화
 drizzle/0001_rls.sql  RLS 정책
@@ -63,17 +63,24 @@ Supabase 커넥션 풀러(transaction mode)에서는 커넥션이 요청마다 �
 키오스크 2대가 동시에 주문하면 같은 번호가 나옵니다 (팬텀 리드).
 `nextQueueNumber()` 의 원자적 UPSERT 만 씁니다.
 
-### 3. 전화번호는 발송 직후 지운다
+### 3. 전화번호는 마감 후 7일에 지운다
 
-로그·오류 메시지에도 남기지 않습니다. `clearPhone()` 을 쓰고,
-`console.log` 에 번호를 넣지 마세요 — 테스트가 막습니다.
+운영자(staff·owner)만 주문 카드에서 봅니다. 키오스크·슈퍼어드민은 못 봅니다.
+`business_day.phone_purge_at` 이 지나면 `purgePhones()` 가 지웁니다.
+로그·오류 메시지에는 남기지 않습니다 — `console.log` 에 번호를 넣지 마세요. 테스트가 막습니다.
 
-### 4. 감사 로그는 수정·삭제할 수 없다
+### 4. 주문은 열린 영업일이 있어야 받는다
+
+`business_day` 에 `closed_at IS NULL` 인 행이 없으면 주문 생성은 409 입니다.
+주문의 `service_date` 는 시각으로 계산하지 않고 열린 영업일의 값을 복사합니다.
+미결제(PENDING) 주문은 마감 때 `'마감 미결제'` 로 일괄 취소됩니다. `EXPIRED` 상태는 없습니다.
+
+### 5. 감사 로그는 수정·삭제할 수 없다
 
 RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 슈퍼어드민도 지울 수 없습니다.
 
-### 5. 색·간격을 직접 쓰지 않는다
+### 6. 색·간격을 직접 쓰지 않는다
 
 `app/globals.css` 의 토큰만 씁니다. `bg-brand-700`, `text-ink-600` 처럼.
 완료 상태는 초록이 아니라 **회색**입니다 — 브랜드색과 충돌합니다.
@@ -96,7 +103,7 @@ RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 | [`04-tenancy-security.md`](claude/docs/product/04-tenancy-security.md) | 권한 매트릭스 · 격리 |
 | [`05-data-model.md`](claude/docs/product/05-data-model.md) | 스키마 · 동시성 · RLS |
 | [`06-flows.md`](claude/docs/product/06-flows.md) | 상태 머신 · 사용자 흐름 |
-| [`07-screens.md`](claude/docs/product/07-screens.md) | 화면 24개 명세 |
+| [`07-screens.md`](claude/docs/product/07-screens.md) | 화면 25개 명세 |
 | [`08-architecture.md`](claude/docs/product/08-architecture.md) | 인프라 · 규모 산정 · 구축 절차 |
 | [`design/`](claude/docs/design/) | 색 · 타이포 · 레이아웃 · 상태 |
-| [`목업 38개`](claude/docs/mockup/부스벨-전체화면.html) | 화면 목업 38개 |
+| [`목업 40개`](claude/docs/mockup/부스벨-전체화면.html) | 화면 목업 40개 |

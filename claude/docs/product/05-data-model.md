@@ -16,7 +16,8 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
  ├─ AuditLog        감사 로그
  ├─ Kiosk           등록된 기기 (주문용 / 호출 디스플레이용)
  ├─ MenuItem        메뉴
- ├─ QueueCounter    대기번호 발급기 (일자별)
+ ├─ BusinessDay     영업일 (영업 시작 ~ 마감 · 시재) · §4.11
+ ├─ QueueCounter    대기번호 발급기 (영업일별)
  └─ Order
      └─ OrderItem
 ```
@@ -62,11 +63,9 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 │ qr_image_url           │  업로드한 송금 QR
 │ payment_memo           │  추가 안내 문구
 │ ─── 운영 설정 ───────  │
-│ order_expire_sec       │  기본 300
-│ simple_mode            │  PAID → COMPLETED 직행
-│ business_day_start     │  영업일 기준 시각 (기본 05:00)
+│ simple_mode            │  PENDING → COMPLETED 직행 · D-069
 │ notify_enabled         │  문자 알림 사용 여부
-│ notify_daily_limit     │  하루 알림 한도 (기본 100) · §4.10
+│ notify_daily_limit     │  하루 발송 상한 (기본 100) · §4.10
 │ ─── 결제 연결 ───────  │
 │ seller_reference   UQ  │  그로블 ?ref= 토큰 · §4.3
 │ created_at             │
@@ -105,21 +104,43 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 │ queue_number           │        │ name_snapshot    │
 │ total_amount       int │        │ price_snapshot   │
 │ status                 │        │ quantity         │
-│ memo                   │        │ subtotal         │
-│ idempotency_key    UQ  │        └──────────────────┘
-│ payer_memo             │
+│ idempotency_key    UQ  │        │ subtotal         │
+│ ─── 결제 ───────────  │        └──────────────────┘
+│ payment_method         │  transfer / cash · §4.8
+│ cash_received      int │  현금으로 받은 금액 (nullable)
+│ change_amount      int │  거스름돈 = cash_received − total_amount
+│ refund_amount      int │  입금 후 취소 시 환불할 금액 (nullable)
+│ refund_done       bool │  운영자가 [환불 완료] 체크
+│ payer_memo             │  입금자명이 달랐을 때 운영자 메모
 │ cancel_reason          │
 │ called_at              │  호출 시각 · §4.5
-│ phone_enc              │  암호화. 발송 직후 삭제 · §4.10
+│ ─── 문자 ───────────  │
+│ phone_enc              │  암호화. 마감 후 7일 파기 · §4.10
 │ notify_consent         │  수집·이용 동의 여부
 │ notify_status          │  none/pending/sent/failed/skipped
 │ notified_at            │
 │ notify_error           │
+│ ─── 시각 ───────────  │
 │ created_at             │
-│ expires_at             │
 │ paid_at                │
 │ completed_at           │
 │ cancelled_at           │
+└────────────────────────┘
+
+┌────────────────────────┐
+│      BusinessDay       │  영업일 = [영업 시작] ~ [마감] · §4.11
+├────────────────────────┤
+│ booth_id          PK ┐ │
+│ service_date      PK ┘ │  복합 PK. [영업 시작] 누른 날짜
+│ opened_at              │
+│ opened_by              │  account
+│ opening_cash       int │  시작 현금 (기본 0)
+│ closed_at              │  NULL = 영업 중
+│ closed_by              │  account
+│ counted_cash       int │  마감 때 센 현금 (nullable)
+│ expected_cash      int │  마감 때 계산한 예상 시재 (nullable)
+│ cash_note              │  차액 메모
+│ phone_purge_at         │  = closed_at + 7일 · §4.10
 └────────────────────────┘
 
 ┌────────────────────────┐
@@ -182,7 +203,10 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 | `WebhookEvent` | 없음 | **신설** | 그로블 웹훅 원본 보관 · §4.4 |
 | `seller_reference` | 없음 | **신설** | 결제 ↔ 부스 연결 · §4.3 |
 | `called_at` | 없음 | **신설** | 호출 디스플레이 · §4.5 |
-| `business_day_start` | 없음 | **신설** | 자정 넘는 축제의 영업일 기준 |
+| `BusinessDay` | 없음 (영업일 시작 시각 설정으로 계산) | **신설** | [영업 시작]·[마감] 버튼으로 영업일을 연다. 시재 관리 · §4.11 |
+| 입금 제한 시간 · 만료 상태 (컬럼 2개 + 상태 1개) | 있음 | **삭제** | 입금 제한 시간 없음. 미결제는 마감 일괄 취소 ([DECISIONS D-060](DECISIONS.md)) |
+| 주문 자유 입력 메모 컬럼 | 있음 | **삭제** | 손님 자유 입력 없음 (D-059) |
+| `payment_method` 외 현금 컬럼 4개 | 없음 | **신설** | 현금 결제 · 거스름돈 · 환불 기록 (D-067) |
 
 ---
 
@@ -199,8 +223,10 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 | `closed` | 운영 종료 (팀이 직접) |
 | `suspended` | 약관 위반 등으로 슈퍼어드민이 정지 |
 
-`business_day_start` — 기본 05:00. 자정을 넘겨 운영하는 축제에서
-**02시 주문이 전날 영업일에 속하도록** 하기 위한 기준이다. 대기번호가 자정에 리셋되면 혼란스럽다.
+`simple_mode` — `PENDING → COMPLETED` 직행. [입금 확인] 또는 [현금 받음] 한 번에 완료 ([06 §3.2.1](06-flows.md)).
+
+영업일 기준 시각 설정은 없다. 영업일은 `business_day` 를 [영업 시작] 으로 여는 것이다 (§4.11).
+자정을 넘겨도 마감 전까지 같은 영업일이므로 02시 주문이 전날에 속하는 문제는 그대로 풀린다.
 
 ### 4.2 계좌번호 — 조건부 저장
 
@@ -209,7 +235,7 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 | 규칙 | 내용 |
 |---|---|
 | 암호화 저장 | 애플리케이션 레벨. DB 유출 시에도 평문 노출 없음 |
-| 조회 제한 | 키오스크 결제 화면과 자기 부스 어드민만. **슈퍼어드민은 마스킹만** |
+| 조회 제한 | 키오스크 결제 화면과 자기 부스 어드민만 — **둘 다 전체 표시.** 슈퍼어드민은 마스킹만 ([DECISIONS D-061](DECISIONS.md)) |
 | 로그 금지 | 어떤 로그·감사 기록에도 남기지 않는다 |
 | 수정 권한 | `owner`만. **슈퍼어드민도 수정 불가** ([04 §2.1](04-tenancy-security.md)) |
 | 파기 | 구독 만료 +90일 |
@@ -220,11 +246,11 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
    카카오페이만 쓰는 손님은 스캔해도 원하는 앱으로 넘어가지 않을 수 있다
 2. QR 스캔 자체가 실패하는 경우가 생긴다 (화면 반사, 카메라 초점)
 
-계좌번호를 마스킹 표시하고 [복사] 버튼을 주면 **어느 앱에서든** 송금할 수 있다.
+계좌번호를 전체 표시하고 [복사] 버튼을 주면 **어느 앱에서든** 송금할 수 있다.
 저장하지 않는 이득보다 송금이 깨지는 손실이 크다. → [02 §7.2.2](02-money.md)
 
 **`qr_image_url` 주의** — 부스가 올리는 QR은 **금액이 비어 있어야 한다.**
-금액이 박힌 QR을 올리면 모든 손님이 같은 금액을 송금한다. 업로드 시 경고를 표시한다.
+금액이 박힌 QR을 올리면 모든 손님이 같은 금액을 송금한다. 온보딩 가이드에서 안내한다 (D-071).
 
 ### 4.3 `seller_reference` — 결제와 부스를 잇는 토큰
 
@@ -270,25 +296,26 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 **페어링 방식은 동일하다.** 어드민에서 코드를 발급할 때 모드를 고르고, 나중에 바꿀 수도 있다.
 여유 기기 1대를 호출 화면으로 돌리는 것이 기본 사용법이다.
 
-### 4.10 문자 알림 — 전화번호는 최대한 짧게 보관한다
+### 4.10 문자 알림 — 전화번호는 마감 후 7일까지만 보관한다
 
 **손님 개인정보를 수집하는 유일한 지점이다.** 최소한으로 다룬다. → [11 §2.2](11-legal-privacy.md)
 
 | 컬럼 | 규칙 |
 |---|---|
-| `phone_enc` | **애플리케이션 레벨 암호화.** 평문 저장 금지 |
+| `phone_enc` | **애플리케이션 레벨 암호화.** 평문 저장 금지. **조회는 account(staff·owner)만** — API 응답에서 kiosk·superadmin 에는 내려주지 않는다 (D-064) |
 | `notify_consent` | 동의 없이는 입력 자체가 안 된다 |
 | `notify_status` | `none`(미입력) / `pending` / `sent` / `failed` / `skipped`(한도 소진) |
 | `notified_at` | 발송 시각 |
 | `notify_error` | 실패 사유. **전화번호는 절대 안 남긴다** |
 
-**파기 규칙**
+**파기 규칙** — 발송 여부와 무관하다. 운영자가 손님에게 연락할 수 있어야 하므로 발송 후에도 남긴다.
 
 ```
-발송 성공  →  즉시 phone_enc = NULL
-발송 실패  →  재시도 1회 → 실패 확정 시 즉시 NULL
-미발송     →  당일 자정 일괄 NULL
+마감한 영업일     →  business_day.phone_purge_at (= closed_at + 7일) 에 그 영업일 주문의 phone_enc = NULL
+마감 안 한 영업일 →  주문일(service_date) + 7일 에 강제 NULL
 ```
+
+파기 잡이 실패하면 재시도한다. **7일이 지난 번호는 잡이 돌기 전이라도 조회 API 에서 반환하지 않는다.**
 
 **전화번호는 어떤 로그·감사 기록에도 남기지 않는다.**
 
@@ -311,6 +338,9 @@ RETURNING sent_count;
 
 > **한도를 넘어도 주문은 정상 진행된다.** 알림만 건너뛴다. ([DECISIONS D-029](DECISIONS.md))
 
+**요금** — 문자는 유료 크레딧이다 ([DECISIONS D-065](DECISIONS.md)). 크레딧 잔량 컬럼(`notify_credit`)은 Phase 2 에 추가한다.
+Phase 1 에는 `notify_daily_limit`(하루 발송 상한, 기본 100) 만 있다.
+
 ### 4.7 MenuItem
 
 > **부스 하나에 메뉴 항목은 여러 개다.** `Booth : MenuItem = 1 : N`.
@@ -320,19 +350,71 @@ RETURNING sent_count;
 - `price` — **원 단위 정수.** 소수점을 쓰지 않는다
 - `is_active` — 소프트 삭제. 과거 주문이 참조하므로 하드 삭제하지 않는다
 - `sort_order` — 드래그로 순서 변경. 표시 순서를 팀이 정한다
+- `image_url` — 메뉴 사진. **MVP 에 포함** (PNG/JPG 5MB, 업로드 파이프라인은 QR 과 동일 — [04 §8.1](04-tenancy-security.md)). 없으면 이름만 표시 (D-063)
 - 메뉴 옵션(맵기·사이즈)은 **Phase 2**
 
 ### 4.8 Order
 
-- `service_date` — `business_day_start` 기준으로 계산한 영업일
+- `service_date` — **열린 `business_day` 의 값을 복사**한다. 시각 계산이 아니다. 열린 영업일이 없으면 주문 생성을 거부한다 (409)
 - `idempotency_key` — 키오스크가 주문마다 만드는 UUID. `(booth_id, idempotency_key)` 유니크
+- `payment_method` — enum `payment_method('transfer', 'cash')` NOT NULL. 손님이 K2 에서 고른다. 기본값은 `'transfer'` 지만 화면에서는 기본 선택이 없다
+- `cash_received` · `change_amount` — [현금 받음] 때 기록. `change_amount = cash_received − total_amount`. **정수 연산만.** 받은 금액 < 주문 금액은 서버에서도 거부
+- `refund_amount` — `PAID`/`PREPARING` 에서 취소될 때 `= total_amount`. 현금·이체 공통. `refund_done` 은 운영자가 [환불 완료] 를 눌렀을 때 true
 - `payer_memo` — 입금자명이 대기번호와 달랐을 때 운영자가 남기는 메모
-- `expires_at` — `created_at + booth.order_expire_sec`
+- `cancelled_at` — `CANCELLED` 전이 시각. 마감 일괄 취소도 같은 컬럼
+- 제한 시간 컬럼은 없다. 손님 자유 입력 메모 컬럼도 없다 ([DECISIONS D-059 · D-060](DECISIONS.md))
 
 ### 4.9 OrderItem
 
 > **스냅샷 저장이 핵심이다.** 메뉴 가격이 축제 중 바뀌어도 과거 주문 금액이 변하면 안 된다.
 > 정산 분쟁을 막는 장치다. `menu_item_id`는 참조용이며 nullable이다.
+
+### 4.11 BusinessDay — 영업일은 버튼으로 연다
+
+**2026.09.09 신설** ([DECISIONS D-068](DECISIONS.md)). 운영자가 [영업 시작] 을 누르면 한 행이 생기고, [마감] 이 닫는다.
+
+```
+business_day
+  booth_id        FK  ┐ 복합 PK
+  service_date    date┘
+  opened_at       timestamptz NOT NULL
+  opened_by       uuid (account)
+  opening_cash    int NOT NULL default 0     시작 현금
+  closed_at       timestamptz nullable       NULL = 영업 중
+  closed_by       uuid (account)
+  counted_cash    int nullable               마감 때 센 실제 현금
+  expected_cash   int nullable               마감 때 계산해 저장
+  cash_note       text nullable              차액 메모
+  phone_purge_at  timestamptz nullable       = closed_at + 7일
+```
+
+| 규칙 | 내용 |
+|---|---|
+| `service_date` | **[영업 시작] 을 누른 날짜** (Asia/Seoul). 자정을 넘겨도 마감 전까지 같은 영업일 |
+| 열린 영업일 | 부스당 **최대 1개.** 부분 유니크 인덱스 `(booth_id) WHERE closed_at IS NULL` (§6) |
+| 대기번호 | `queue_counter` 는 그대로 `(booth_id, service_date)`. 영업 시작 = 새 `service_date` = **1부터** |
+| 주문 | `order.service_date` 는 열린 영업일의 값을 복사. 안 열려 있으면 **주문 생성 거부 (409)** |
+| 같은 날 재개 | 마감 후 같은 날 다시 열면 PK 충돌 → 같은 행을 **다시 연다** (`closed_at = NULL`). 대기번호 이어서 |
+| 마감 조건 | `PREPARING` 주문이 있으면 **409.** `PENDING` 은 마감이 일괄 취소한다 |
+| 권한 | staff · owner 모두 열고 닫을 수 있다 ([04 §2](04-tenancy-security.md)) |
+
+**예상 시재** (마감 때 계산해 `expected_cash` 에 저장)
+
+```sql
+SELECT bd.opening_cash
+     + COALESCE(SUM(o.cash_received - o.change_amount)
+         FILTER (WHERE o.payment_method = 'cash'
+                   AND o.status IN ('PAID','PREPARING','COMPLETED')), 0)
+     - COALESCE(SUM(o.refund_amount)
+         FILTER (WHERE o.payment_method = 'cash'
+                   AND o.status = 'CANCELLED' AND o.refund_done), 0)
+FROM business_day bd
+LEFT JOIN "order" o ON o.booth_id = bd.booth_id AND o.service_date = bd.service_date
+WHERE bd.booth_id = $1 AND bd.service_date = $2
+GROUP BY bd.opening_cash;
+```
+
+계좌이체 매출은 시재와 무관하다. 차액(`counted_cash − expected_cash`)은 막지 않고 메모만 받는다. → [06 §3.4](06-flows.md)
 
 ---
 
@@ -359,8 +441,8 @@ RETURNING last_number;
 
 ### 5.3 규칙
 
-- 영업일별로 1부터 증가
-- **만료·취소된 번호는 재사용하지 않는다** (혼동 방지)
+- **영업 시작마다 1부터** 증가 (`service_date` 가 곧 영업일. §4.11)
+- **취소된 번호는 재사용하지 않는다** (혼동 방지)
 - 999 도달 시 1로 순환하고 운영자에게 경고 (세 자리를 넘으면 입금자명으로 쓰기 불편하다)
 
 ### 5.4 반드시 테스트한다
@@ -379,7 +461,7 @@ CREATE INDEX idx_order_booth         ON "order"(booth_id);
 -- 주문 큐 조회 (가장 빈번)
 CREATE INDEX idx_order_booth_status  ON "order"(booth_id, status, created_at DESC);
 
--- 조리 현황 집계 (B9) — PAID·PREPARING만
+-- 조리 현황 집계 (B2) — PAID·PREPARING만
 CREATE INDEX idx_order_cooking       ON "order"(booth_id, status)
   WHERE status IN ('PAID','PREPARING');
 
@@ -387,18 +469,18 @@ CREATE INDEX idx_order_cooking       ON "order"(booth_id, status)
 CREATE INDEX idx_order_called        ON "order"(booth_id, called_at DESC)
   WHERE called_at IS NOT NULL;
 
--- 미발송 알림 정리 (당일 자정 일괄 파기)
-CREATE INDEX idx_order_notify_purge  ON "order"(service_date)
-  WHERE phone_enc IS NOT NULL;
+-- 전화번호 파기 (마감 후 7일) — 영업일 단위
+CREATE INDEX idx_bday_phone_purge    ON business_day(phone_purge_at)
+  WHERE phone_purge_at IS NOT NULL;
+
+-- 열린 영업일은 부스당 1개
+CREATE UNIQUE INDEX idx_bday_open    ON business_day(booth_id) WHERE closed_at IS NULL;
 
 -- 대기번호
 CREATE UNIQUE INDEX idx_order_queue  ON "order"(booth_id, service_date, queue_number);
 
 -- 멱등키
 CREATE UNIQUE INDEX idx_order_idem   ON "order"(booth_id, idempotency_key);
-
--- 만료 판정 (부분 인덱스)
-CREATE INDEX idx_order_expires       ON "order"(expires_at) WHERE status = 'PENDING';
 
 -- 메뉴 표시
 CREATE INDEX idx_menuitem_sort       ON menu_item(booth_id, sort_order) WHERE is_active;
@@ -414,7 +496,8 @@ CREATE INDEX idx_webhook_pending     ON webhook_event(received_at) WHERE process
 ```
 
 `idx_order_booth_status`가 가장 중요하다. 주문 큐가 2초마다 조회한다.
-`idx_order_cooking`은 조리 현황 화면(B9)이 반복 조회하는 부분 인덱스다.
+`idx_order_cooking`은 조리 현황 화면(B2)이 반복 조회하는 부분 인덱스다.
+만료 판정 인덱스는 없다 — 만료 상태 자체가 없으므로 (D-060).
 
 ---
 
@@ -476,8 +559,39 @@ CREATE POLICY order_superadmin ON "order"
 
 동일 패턴을 `menu_item`, `order_item`, `kiosk`, `audit_log`, `subscription`에 적용한다.
 
+**`business_day` 는 키오스크가 읽을 수 있어야 한다** — 영업일이 열려 있는지 확인해 K5 화면을 띄우기 위해서다.
+
+```sql
+ALTER TABLE business_day ENABLE ROW LEVEL SECURITY;
+ALTER TABLE business_day FORCE ROW LEVEL SECURITY;
+
+-- 팀 계정: 자기 부스 전체 (열기·닫기·시재)
+CREATE POLICY bday_account ON business_day
+  FOR ALL
+  USING (
+    current_setting('app.actor_type', true) = 'account'
+    AND booth_id = current_setting('app.booth_id', true)::uuid
+  );
+
+-- 키오스크 (order · display 모두): 자기 부스 영업일 SELECT 만
+CREATE POLICY bday_kiosk_select ON business_day
+  FOR SELECT
+  USING (
+    current_setting('app.actor_type', true) = 'kiosk'
+    AND booth_id = current_setting('app.booth_id', true)::uuid
+  );
+
+-- 슈퍼어드민: 전역
+CREATE POLICY bday_superadmin ON business_day
+  FOR ALL
+  USING (current_setting('app.actor_type', true) = 'superadmin');
+```
+
 > **호출 디스플레이 정책 주의.** 대기번호와 상태만 보여주면 되므로
-> 애플리케이션에서 **금액·메뉴명·메모를 반환하지 않는다.** 공개 화면에 걸리는 기기이기 때문이다.
+> 애플리케이션에서 **금액·메뉴명·결제 방법·전화번호를 반환하지 않는다.** 공개 화면에 걸리는 기기이기 때문이다.
+
+> **전화번호는 컬럼 단위 제한이다.** RLS 는 행 단위이므로 `phone_enc` 는 API 에서 거른다 —
+> account(staff·owner) 응답에만 복호화해 내려주고, kiosk·superadmin 응답에는 넣지 않는다 (§4.10).
 
 ### 7.4 RLS는 테스트로 증명한다
 
@@ -488,27 +602,28 @@ CREATE POLICY order_superadmin ON "order"
 - 호출 디스플레이 세션으로 주문 생성 → 거부
 - 키오스크 세션으로 다른 부스에 주문 생성 → 거부
 - 세션 변수 미설정 상태로 조회 → 0행 (기본 거부)
+- 키오스크 세션으로 `business_day` INSERT/UPDATE → 거부. SELECT 는 자기 부스만
+- 부스 A 세션으로 부스 B 의 `business_day` 조회 → 0행
 
 ---
 
-## 8. 조리 현황 집계 쿼리 (B9)
+## 8. 조리 현황 집계 쿼리 (B2)
 
-새 화면이 쓰는 핵심 쿼리다. → [07 §4](07-screens.md)
+조리 현황 화면이 쓰는 핵심 쿼리다. → [07 §4](07-screens.md)
 
 ```sql
--- 지금 만들어야 할 메뉴를 품목별로 합산
+-- 지금 만들어야 할 메뉴를 품목별로 합산. 숫자 두 개만 — 대기 시간은 계산하지 않는다 (D-062)
 SELECT
   oi.name_snapshot,
-  SUM(oi.quantity) FILTER (WHERE o.status = 'PAID')      AS 대기,
-  SUM(oi.quantity) FILTER (WHERE o.status = 'PREPARING') AS 조리중,
-  MIN(o.paid_at)                                          AS 가장_오래_기다린_주문
+  SUM(oi.quantity) FILTER (WHERE o.status = 'PAID')      AS 조리_대기,
+  SUM(oi.quantity) FILTER (WHERE o.status = 'PREPARING') AS 조리중
 FROM "order" o
 JOIN order_item oi ON oi.order_id = o.id
 WHERE o.booth_id = $1
   AND o.service_date = $2
   AND o.status IN ('PAID', 'PREPARING')
 GROUP BY oi.name_snapshot
-ORDER BY 대기 DESC NULLS LAST;
+ORDER BY 조리_대기 DESC NULLS LAST;
 ```
 
 `idx_order_cooking` 부분 인덱스가 이 쿼리를 받는다.
@@ -524,7 +639,8 @@ ORDER BY 대기 DESC NULLS LAST;
 | 계좌번호(암호화) | 구독 만료 후 90일 | 삭제 |
 | QR 이미지 | 구독 만료 후 90일 | 삭제 |
 | 팀원 계정 | 탈퇴 시 즉시 | 삭제 |
-| **손님 전화번호** | **발송 직후까지** | **즉시 삭제. 미발송분은 당일 자정** |
+| **손님 전화번호** | **마감 후 7일** | **`phone_purge_at` 에 NULL. 마감 안 한 영업일은 주문일 +7일** |
+| 영업일(시재) | 구독 만료 후 90일 | 삭제. 집계값만 보존 |
 | 감사 로그 | 1년 | 개인정보 필드 우선 마스킹 |
 | **웹훅 원본** | **90일** | 삭제 (결제 식별자만 5년 보존) |
 | 매출 집계값 | 무기한 | 개인정보 아님 |
@@ -543,12 +659,13 @@ ORDER BY 대기 DESC NULLS LAST;
 4. Kiosk           (Booth FK)
 5. MenuItem        (Booth FK)
 6. QueueCounter    (Booth FK)
-7. Order           (Booth, Kiosk FK)
-8. OrderItem       (Booth, Order, MenuItem FK)
-9. AuditLog        (Booth FK)
-10. WebhookEvent   (독립)
-11. SuperAdmin     (독립)
-12. 인덱스
-13. RLS 정책
-14. RLS 테스트
+7. BusinessDay     (Booth, Account FK)
+8. Order           (Booth, Kiosk FK)
+9. OrderItem       (Booth, Order, MenuItem FK)
+10. AuditLog       (Booth FK)
+11. WebhookEvent   (독립)
+12. SuperAdmin     (독립)
+13. 인덱스
+14. RLS 정책
+15. RLS 테스트
 ```

@@ -2,7 +2,7 @@
  * 애플리케이션 레벨 암호화.
  * 계좌번호와 전화번호는 평문으로 저장하지 않는다.
  *
- * 전화번호는 문자 발송 직후 지운다. 로그·오류 메시지에 절대 남기지 않는다.
+ * 전화번호는 마감 후 7일에 지운다 (business_day.phone_purge_at). 로그·오류 메시지에 절대 남기지 않는다.
  * → docs/05-data-model.md §4.10 · docs/11-legal-privacy.md
  */
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
