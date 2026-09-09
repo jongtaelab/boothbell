@@ -244,7 +244,8 @@ in-progress/{날짜}_{작업명}/  →  done/{YYYY-MM}/{주차}/{완료일}_{작
 | 둘 다 | `npm run verify` | 위 두 개 |
 | 빌드 | `npm run build` | 성공 |
 
-> 린트는 아직 설정하지 않았다. 넣으면 이 표에 추가한다.
+> **린트는 아직 설정하지 않았다.** `next lint` 는 Next 16 에서 없어졌으므로
+> eslint + eslint-config-next 를 직접 넣어야 한다. 넣으면 이 표에 추가한다.
 
 ### 격리되지 않는 것 — 실행하면 진짜 나간다
 
