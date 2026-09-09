@@ -3,10 +3,14 @@
  * 출처: docs/06-flows.md §1
  *
  * 입금 제한 시간·EXPIRED 는 없다 (D-060). 미결제 주문은 마감 때 일괄 취소된다.
- * 간편 모드(simple_mode)는 PENDING 에서 COMPLETED 로 직행한다 (D-069).
+ *
+ * 주문 처리 단계를 부스가 고른다 (D-075). PENDING 에서 어디로 나가는지가 달라진다.
+ *   3단계  PENDING → PAID → PREPARING → COMPLETED   결제 확인 → 조리 시작 → 완료
+ *   2단계  PENDING → PREPARING → COMPLETED          결제 확인 → 완료
+ *   1단계  PENDING → COMPLETED                      결제 확인하면 바로 완료
  *
  * PAID 와 PREPARING 은 화면에서 배지와 버튼으로 구분한다. (D-054)
- *   PAID      = 회색 「조리 대기」 + [조리 시작] (외곽선)
+ *   PAID      = 회색 「조리 대기」 + [조리 시작] (외곽선) — 3단계에만 있다
  *   PREPARING = 초록 「조리 중」   + [완료]      (채움)
  */
 export const ORDER_STATUS = [
@@ -14,24 +18,69 @@ export const ORDER_STATUS = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUS)[number];
 
-/** 허용된 전이만 정의한다. 여기 없으면 거부된다. */
+/* ── 주문 처리 단계 (D-075) ────────────────────────────────── */
+export const ORDER_STEPS = [3, 2, 1] as const;
+export type OrderSteps = (typeof ORDER_STEPS)[number];
+export const DEFAULT_ORDER_STEPS: OrderSteps = 3;
+
+export const ORDER_STEPS_LABEL: Record<OrderSteps, string> = {
+  3: "3단계 · 결제 확인 → 조리 시작 → 완료",
+  2: "2단계 · 결제 확인 → 완료",
+  1: "1단계 · 결제 확인하면 바로 완료",
+};
+
+/** 단계별로 PENDING 이 나가는 곳 */
+const PENDING_EXIT: Record<OrderSteps, OrderStatus> = {
+  3: "PAID",
+  2: "PREPARING",
+  1: "COMPLETED",
+};
+
+/**
+ * 허용된 전이만 정의한다. 여기 없으면 거부된다.
+ * PENDING 에서 나가는 결제 목적지는 단계가 정하므로 여기서는 후보만 둔다.
+ */
 const TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  PENDING:   ["PAID", "COMPLETED", "CANCELLED"], // COMPLETED 는 간편 모드만
-  PAID:      ["PREPARING", "CANCELLED"],
+  PENDING:   ["PAID", "PREPARING", "COMPLETED", "CANCELLED"],
+  PAID:      ["PREPARING", "COMPLETED", "CANCELLED"], // COMPLETED 는 구제 경로
   PREPARING: ["COMPLETED", "CANCELLED"],
   COMPLETED: [],
   CANCELLED: [],
 };
 
-export function canTransition(from: OrderStatus, to: OrderStatus, simpleMode = false): boolean {
-  if (from === "PENDING" && to === "COMPLETED" && !simpleMode) return false;
-  return TRANSITIONS[from].includes(to);
+/**
+ * `orderSteps` 는 **PENDING 에서 어디로 나가는지**만 정한다.
+ * 이미 진행 중인 주문은 현재 상태에서 갈 수 있는 곳으로 계속 간다 (D-075 §구제 경로).
+ * 그래서 영업 중에 단계를 낮춰도 PAID 로 남은 주문이 막히지 않는다.
+ */
+export function canTransition(
+  from: OrderStatus,
+  to: OrderStatus,
+  orderSteps: OrderSteps = DEFAULT_ORDER_STEPS,
+): boolean {
+  if (!TRANSITIONS[from].includes(to)) return false;
+  if (from === "PENDING" && to !== "CANCELLED") return to === PENDING_EXIT[orderSteps];
+  return true;
 }
 
-export function assertTransition(from: OrderStatus, to: OrderStatus, simpleMode = false): void {
-  if (!canTransition(from, to, simpleMode)) {
-    throw new Error(`허용되지 않는 상태 전이입니다: ${from} → ${to}`);
+export function assertTransition(
+  from: OrderStatus,
+  to: OrderStatus,
+  orderSteps: OrderSteps = DEFAULT_ORDER_STEPS,
+): void {
+  if (!canTransition(from, to, orderSteps)) {
+    throw new Error(`허용되지 않는 상태 전이입니다: ${from} → ${to} (${orderSteps}단계)`);
   }
+}
+
+/** 결제 확인 버튼을 눌렀을 때 갈 상태 */
+export function paidTarget(orderSteps: OrderSteps = DEFAULT_ORDER_STEPS): OrderStatus {
+  return PENDING_EXIT[orderSteps];
+}
+
+/** 조리 탭을 띄우나 — 1단계라도 진행 중 주문이 남아 있으면 띄운다 (D-075 §구제 경로) */
+export function showsCookingTab(orderSteps: OrderSteps, activeCookingCount = 0): boolean {
+  return orderSteps > 1 || activeCookingCount > 0;
 }
 
 /** 취소·환불이 필요한 상태인가 — 부스가 손님에게 직접 환불해야 한다 */
@@ -59,6 +108,29 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   transfer: "이체",
   cash:     "현금",
 };
+
+/**
+ * 결제 방법을 바꿀 수 있는 상태인가 (D-076).
+ * 결제 확인을 누른 뒤에 알게 되는 경우가 현장에서 가장 흔하다 — 그때 못 바꾸면
+ * 장부는 이체인데 현금함에는 돈이 있는 채로 마감된다.
+ * 완료는 매출 집계 기준점이라 막는다. 취소 후 새 주문으로 안내한다.
+ */
+export function canChangePaymentMethod(status: OrderStatus): boolean {
+  return status === "PENDING" || status === "PAID" || status === "PREPARING";
+}
+
+/**
+ * 결제 방법을 바꿀 때 현금 기록을 어떻게 하나 (D-076).
+ *   이체 → 현금 : 받은 금액을 새로 입력받는다 ("collect")
+ *   현금 → 이체 : cash_received·change_amount 를 비운다 → 시재에서 빠진다 ("clear")
+ */
+export function cashEffectOfPaymentChange(
+  from: PaymentMethod,
+  to: PaymentMethod,
+): "collect" | "clear" | "none" {
+  if (from === to) return "none";
+  return to === "cash" ? "collect" : "clear";
+}
 
 /**
  * 거스름돈. 받은 금액이 주문 금액보다 적으면 확인할 수 없다 (docs/06 §6).

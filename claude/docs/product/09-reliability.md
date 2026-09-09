@@ -177,8 +177,10 @@ T-7  [입금확인]과 [취소] 동시 요청
 T-8  COMPLETED 주문에 상태 변경 시도
      → 항상 거부
 
-T-9  허용되지 않는 전이 전체 (예: PENDING → PREPARING, CANCELLED → PAID)
-     → 전부 거부. 간편 모드가 아닌 부스에서 PENDING → COMPLETED 도 거부
+T-9  허용되지 않는 전이 전체 (예: CANCELLED → PAID, COMPLETED → PREPARING)
+     → 전부 거부. PENDING 이 나가는 곳은 처리 단계가 정한다 —
+       3단계에서 PENDING → PREPARING·COMPLETED 거부, 1단계에서 PENDING → PAID 거부.
+       단 PAID → COMPLETED 는 단계와 무관하게 허용 (구제 경로 · D-075)
 ```
 
 ---
@@ -229,8 +231,9 @@ T-20  호출 디스플레이 응답에 금액·메뉴명·전화번호가 포함
 T-21  주문 키오스크(order 모드) 토큰으로 /k/display 접근
       → 거부
 
-T-22  조리 현황(B2)에서 상태 변경 시도
-      → 거부 (조회 전용)
+T-22  조리 탭에서 [조리 시작]·[완료]
+      → 허용 (D-077). 단 상단 메뉴별 집계는 여전히 조회 전용이라 버튼이 없다.
+        결제 조작(입금 확인·현금 받음)은 조리 탭에 없다
 
 T-23  트랜잭션 밖에서 DB 접근 시도
       → 실패해야 함 (transaction mode에서 SET LOCAL이 무효가 되므로)
@@ -326,8 +329,26 @@ T-50  예상 시재가 [06 §3.4] 공식과 일치
       → 시작 현금 + Σ(현금 주문 cash_received − change_amount) − Σ(현금 취소 refund_done 의 refund_amount).
         계좌이체 주문은 시재에 영향 없음
 
-T-51  간편 모드 부스에서 [입금 확인] / [현금 받음]
+T-51  1단계 부스에서 [결제 확인 · 완료]
       → PENDING → COMPLETED 직행. paid_at = completed_at = called_at
+
+T-53  2단계 부스에서 [결제 확인]
+      → PENDING → PREPARING 직행. 「조리 시작」 버튼이 없다
+
+T-54  영업 중에 3단계 → 1단계로 낮춤. 이미 PAID 인 주문이 남아 있다
+      → 그 주문은 [완료]로 처리된다. 조리 탭이 사라지지 않는다 (구제 경로)
+
+T-55  PAID 인 이체 주문을 현금으로 변경 → 받은 금액 20,000 입력
+      → cash_received·change_amount 기록. 마감 예상 시재가 그만큼 늘어난다
+
+T-56  PAID 인 현금 주문을 이체로 변경
+      → cash_received·change_amount 가 NULL 이 된다. 시재에서 빠진다
+
+T-57  COMPLETED 주문의 결제 방법 변경 시도
+      → 409 거부
+
+T-58  페이지 방식에서 2페이지를 보는 중 새 주문 도착
+      → 보던 페이지 유지 + 「새 주문 N건」 배지
 
 T-52  PAID 이후 결제 방법 변경 시도
       → 거부. PENDING 에서만 허용

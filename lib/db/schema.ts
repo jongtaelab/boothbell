@@ -9,7 +9,7 @@
  */
 import {
   pgTable, pgEnum, uuid, text, integer, boolean, timestamp, date,
-  jsonb, uniqueIndex, index,
+  jsonb, uniqueIndex, index, smallint,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -25,6 +25,7 @@ export const orderStatus = pgEnum("order_status", [
   "CANCELLED",  // 운영자 취소 · 마감 일괄 취소 (환불은 부스가 직접)
 ]);
 export const paymentMethod = pgEnum("payment_method", ["transfer", "cash"]);
+export const listMode      = pgEnum("list_mode", ["scroll", "pages"]);
 export const notifyStatus = pgEnum("notify_status", ["none", "pending", "sent", "failed", "skipped"]);
 export const subStatus    = pgEnum("subscription_status", ["active", "grace", "expired", "cancelled"]);
 export const actorType    = pgEnum("actor_type", ["account", "kiosk", "superadmin", "system"]);
@@ -46,7 +47,12 @@ export const booth = pgTable("booth", {
   paymentMemo:       text("payment_memo"),
 
   // 운영 설정 — 영업일은 시각이 아니라 「영업 시작」·「마감」 버튼으로 연다 (business_day)
-  simpleMode:       boolean("simple_mode").notNull().default(false),   // PENDING → COMPLETED 직행
+  // 주문 처리 단계 (D-075). PENDING 이 어디로 나가는지를 정한다.
+  //   3 = PAID → PREPARING → COMPLETED · 2 = PREPARING → COMPLETED · 1 = COMPLETED 직행
+  orderSteps:       smallint("order_steps").notNull().default(3),
+  // 주문 목록 보기 (D-078)
+  listMode:         listMode("list_mode").notNull().default("scroll"),
+  pageSize:         integer("page_size").notNull().default(20),
   notifyEnabled:    boolean("notify_enabled").notNull().default(true),
   notifyDailyLimit: integer("notify_daily_limit").notNull().default(100),
 

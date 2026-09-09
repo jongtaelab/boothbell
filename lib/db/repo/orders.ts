@@ -11,7 +11,8 @@ import type { Tx } from "../tx";
 import { ConflictError } from "../context";
 import {
   assertTransition, computeChange, needsRefund,
-  type OrderStatus, type PaymentMethod, DISPLAY_STATUSES,
+  canChangePaymentMethod, cashEffectOfPaymentChange,
+  type OrderStatus, type PaymentMethod, type OrderSteps, DISPLAY_STATUSES,
 } from "@/lib/order-status";
 import { nextQueueNumber } from "@/lib/queue";
 
@@ -114,14 +115,14 @@ export async function createOrder(
 export async function changeStatus(
   tx: Tx,
   args: {
-    orderId: string; from: OrderStatus; to: OrderStatus; simpleMode: boolean;
+    orderId: string; from: OrderStatus; to: OrderStatus; orderSteps: OrderSteps;
     reason?: string; cashReceived?: number;
   },
 ) {
-  assertTransition(args.from, args.to, args.simpleMode);
+  assertTransition(args.from, args.to, args.orderSteps);
 
   const patch: Record<string, unknown> = { status: args.to };
-  const isPayment = args.from === "PENDING" && (args.to === "PAID" || args.to === "COMPLETED");
+  const isPayment = args.from === "PENDING" && args.to !== "CANCELLED";
 
   if (isPayment) {
     const [current] = await tx.select({
@@ -153,12 +154,44 @@ export async function changeStatus(
   return updated[0]!;
 }
 
-/** 결제 방법 변경 — PENDING 에서만. PAID 이후엔 못 바꾼다. */
-export async function changePaymentMethod(tx: Tx, orderId: string, paymentMethod: PaymentMethod) {
-  const updated = await tx.update(order).set({ paymentMethod })
-    .where(and(eq(order.id, orderId), eq(order.status, "PENDING")))
+/**
+ * 결제 방법 변경 (D-076) — PENDING · PAID · PREPARING 에서 바꿀 수 있다.
+ * 완료는 매출 집계 기준점이라 막는다.
+ *
+ * 시재를 함께 보정한다.
+ *   이체 → 현금 : 받은 금액을 입력받아 기록한다 → 시재에 더해진다
+ *   현금 → 이체 : cash_received·change_amount 를 비운다 → 시재에서 빠진다
+ */
+export async function changePaymentMethod(
+  tx: Tx,
+  args: { orderId: string; to: PaymentMethod; cashReceived?: number },
+) {
+  const [current] = await tx.select({
+      status: order.status, paymentMethod: order.paymentMethod, totalAmount: order.totalAmount,
+    }).from(order).where(eq(order.id, args.orderId)).limit(1);
+  if (!current) throw new ConflictError("주문을 찾을 수 없습니다.");
+  if (!canChangePaymentMethod(current.status)) {
+    throw new ConflictError("완료된 주문은 결제 방법을 바꿀 수 없습니다. 취소 후 다시 받아 주세요.");
+  }
+
+  const patch: Record<string, unknown> = { paymentMethod: args.to };
+  const effect = cashEffectOfPaymentChange(current.paymentMethod, args.to);
+
+  if (effect === "collect" && current.status !== "PENDING") {
+    // 이미 결제 확인된 주문을 현금으로 돌리면 받은 금액이 있어야 한다
+    if (args.cashReceived == null) throw new Error("받은 금액을 입력해 주세요.");
+    patch.cashReceived = args.cashReceived;
+    patch.changeAmount = computeChange(current.totalAmount, args.cashReceived);
+  }
+  if (effect === "clear") {
+    patch.cashReceived = null;
+    patch.changeAmount = null;
+  }
+
+  const updated = await tx.update(order).set(patch)
+    .where(and(eq(order.id, args.orderId), eq(order.status, current.status)))
     .returning();
-  if (updated.length === 0) throw new ConflictError("결제 대기 상태에서만 바꿀 수 있습니다.");
+  if (updated.length === 0) throw new ConflictError("다른 기기에서 이미 처리했습니다.");
   return updated[0]!;
 }
 

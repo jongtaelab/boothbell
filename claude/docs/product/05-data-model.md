@@ -63,7 +63,9 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 │ qr_image_url           │  업로드한 송금 QR
 │ payment_memo           │  추가 안내 문구
 │ ─── 운영 설정 ───────  │
-│ simple_mode            │  PENDING → COMPLETED 직행 · D-069
+│ order_steps       small│  주문 처리 단계 1·2·3 (기본 3) · D-075
+│ list_mode         enum │  scroll | pages (기본 scroll) · D-078
+│ page_size          int │  페이지당 건수 (기본 20) · D-078
 │ notify_enabled         │  문자 알림 사용 여부
 │ notify_daily_limit     │  하루 발송 상한 (기본 100) · §4.10
 │ ─── 결제 연결 ───────  │
@@ -207,6 +209,8 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 | 입금 제한 시간 · 만료 상태 (컬럼 2개 + 상태 1개) | 있음 | **삭제** | 입금 제한 시간 없음. 미결제는 마감 일괄 취소 ([DECISIONS D-060](DECISIONS.md)) |
 | 주문 자유 입력 메모 컬럼 | 있음 | **삭제** | 손님 자유 입력 없음 (D-059) |
 | `payment_method` 외 현금 컬럼 4개 | 없음 | **신설** | 현금 결제 · 거스름돈 · 환불 기록 (D-067) |
+| `booth.simple_mode` | 있음 (boolean) | **삭제 → `order_steps`** | 주문 처리 단계 3·2·1 선택 ([DECISIONS D-075](DECISIONS.md)) |
+| `booth.list_mode` · `booth.page_size` | 없음 | **신설** | 주문 목록 스크롤 / 페이지 나누기 ([DECISIONS D-078](DECISIONS.md)) |
 
 ---
 
@@ -223,7 +227,19 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 | `closed` | 운영 종료 (팀이 직접) |
 | `suspended` | 약관 위반 등으로 슈퍼어드민이 정지 |
 
-`simple_mode` — `PENDING → COMPLETED` 직행. [입금 확인] 또는 [현금 받음] 한 번에 완료 ([06 §3.2.1](06-flows.md)).
+**운영 설정 3개** (2026.09.09 · [DECISIONS D-075 · D-078](DECISIONS.md))
+
+| 컬럼 | 타입 | 기본 | 뜻 |
+|---|---|---|---|
+| `order_steps` | `smallint` (1·2·3) | **3** | 주문 처리 단계. `PENDING` 에서 어디로 나가는지를 정한다 — 3 → `PAID` · 2 → `PREPARING` · 1 → `COMPLETED` ([06 §1.2](06-flows.md)) |
+| `list_mode` | `enum('scroll','pages')` | **`scroll`** | 주문 목록을 이어 붙일지 페이지로 나눌지 |
+| `page_size` | `int` | **20** | `list_mode = 'pages'` 일 때 한 페이지 건수 |
+
+`simple_mode`(boolean) 는 **삭제한다.** 켜고 끄는 두 값으로는 「조리는 하는데 [조리 시작] 버튼이 필요 없는」
+부스를 담을 수 없었다. `order_steps = 1` 이 옛 `simple_mode = true` 에 해당한다.
+
+**`order_steps` 를 영업 중에 바꿔도 진행 중인 주문은 막히지 않는다** — `PAID → COMPLETED` 가 항상 열려 있다
+([06 §1.5](06-flows.md) 구제 경로).
 
 영업일 기준 시각 설정은 없다. 영업일은 `business_day` 를 [영업 시작] 으로 여는 것이다 (§4.11).
 자정을 넘겨도 마감 전까지 같은 영업일이므로 02시 주문이 전날에 속하는 문제는 그대로 풀린다.
@@ -357,7 +373,10 @@ Phase 1 에는 `notify_daily_limit`(하루 발송 상한, 기본 100) 만 있다
 
 - `service_date` — **열린 `business_day` 의 값을 복사**한다. 시각 계산이 아니다. 열린 영업일이 없으면 주문 생성을 거부한다 (409)
 - `idempotency_key` — 키오스크가 주문마다 만드는 UUID. `(booth_id, idempotency_key)` 유니크
-- `payment_method` — enum `payment_method('transfer', 'cash')` NOT NULL. 손님이 K2 에서 고른다. 기본값은 `'transfer'` 지만 화면에서는 기본 선택이 없다
+- `payment_method` — enum `payment_method('transfer', 'cash')` NOT NULL. 손님이 K2 에서 고른다. 기본값은 `'transfer'` 지만 화면에서는 기본 선택이 없다.
+  **`PENDING` 뿐 아니라 `PAID` · `PREPARING` 에서도 UPDATE 할 수 있다** (2026.09.09 · [DECISIONS D-076](DECISIONS.md)).
+  컬럼이 늘지는 않고 저장소 함수만 바뀐다. **이체로 되돌릴 때 `cash_received` · `change_amount` 를 `NULL` 로 만든다** —
+  그래야 시재 계산식(§4.11)에서 자동으로 빠진다. `COMPLETED` · `CANCELLED` 에서는 서버가 거부한다 (409)
 - `cash_received` · `change_amount` — [현금 받음] 때 기록. `change_amount = cash_received − total_amount`. **정수 연산만.** 받은 금액 < 주문 금액은 서버에서도 거부
 - `refund_amount` — `PAID`/`PREPARING` 에서 취소될 때 `= total_amount`. 현금·이체 공통. `refund_done` 은 운영자가 [환불 완료] 를 눌렀을 때 true
 - `payer_memo` — 입금자명이 대기번호와 달랐을 때 운영자가 남기는 메모
@@ -400,6 +419,12 @@ business_day
 
 **예상 시재** (마감 때 계산해 `expected_cash` 에 저장)
 
+```
+예상 시재 = 시작 현금
+         + Σ (payment_method='cash' 인 PAID·PREPARING·COMPLETED 의 cash_received − change_amount)
+         − Σ (payment_method='cash' 인 CANCELLED 중 refund_done 인 것의 refund_amount)
+```
+
 ```sql
 SELECT bd.opening_cash
      + COALESCE(SUM(o.cash_received - o.change_amount)
@@ -415,6 +440,28 @@ GROUP BY bd.opening_cash;
 ```
 
 계좌이체 매출은 시재와 무관하다. 차액(`counted_cash − expected_cash`)은 막지 않고 메모만 받는다. → [06 §3.4](06-flows.md)
+
+**결제 방법이 바뀌면 이 식에 자동으로 반영된다** ([DECISIONS D-076](DECISIONS.md)).
+이체 → 현금이면 `cash_received` 가 채워져 더해지고, 현금 → 이체면 `cash_received` 를 `NULL` 로 비웠기 때문에 빠진다.
+**별도 보정 컬럼이 필요 없다.**
+
+### 4.12 감사 로그 — 주문에 대해 무엇을 남기나
+
+**2026.09.09 신설** ([DECISIONS D-079](DECISIONS.md)).
+「주문 상태 변경을 감사 로그에 남긴다」가 지금까지 어디에도 명시돼 있지 않았다. 못박는다.
+슈퍼어드민 주문 상세(S2)가 이 기록 위에서 동작한다 — **기록이 없으면 볼 것도 없다.**
+
+| 남기는 것 | `before` / `after` |
+|---|---|
+| 상태 전이 (전부) | `status` |
+| **결제 방법 변경** | `payment_method` |
+| 현금 수령 | `cash_received` · `change_amount` |
+| 취소 | `status` · `cancel_reason` |
+| 환불 완료 | `refund_done` |
+| 영업 시작 · 마감 | `business_day` |
+| **슈퍼어드민의 전화번호 조회** | 값은 남기지 않는다. **행위 · 사유 · 시각 · IP 만** |
+
+**전화번호·계좌번호는 `before`/`after` 에 넣지 않는다** (기존 규칙 유지 · [04 §9.2](04-tenancy-security.md)).
 
 ---
 
@@ -607,9 +654,9 @@ CREATE POLICY bday_superadmin ON business_day
 
 ---
 
-## 8. 조리 현황 집계 쿼리 (B2)
+## 8. 조리 현황 집계 쿼리 (B2 조리 탭)
 
-조리 현황 화면이 쓰는 핵심 쿼리다. → [07 §4](07-screens.md)
+조리 탭 상단의 **메뉴별 집계 요약**이 쓰는 핵심 쿼리다. 이 요약만은 그대로 조회 전용이다 ([DECISIONS D-077](DECISIONS.md)). → [07 §4](07-screens.md)
 
 ```sql
 -- 지금 만들어야 할 메뉴를 품목별로 합산. 숫자 두 개만 — 대기 시간은 계산하지 않는다 (D-062)
@@ -627,7 +674,10 @@ ORDER BY 조리_대기 DESC NULLS LAST;
 ```
 
 `idx_order_cooking` 부분 인덱스가 이 쿼리를 받는다.
-주문 큐와 같은 2초 주기로 폴링하지만, **응답이 작아서(품목 수만큼) 부담이 없다.**
+주문 탭과 같은 2초 주기로 폴링하지만, **응답이 작아서(품목 수만큼) 부담이 없다.**
+
+**2단계 부스는 `조리_대기` 가 항상 0 이다** — `PAID` 상태 자체가 없다 ([06 §1.2](06-flows.md)).
+화면에서 그 열을 감춘다. **1단계 부스는 조리 탭이 없으므로 이 쿼리를 부르지 않는다.**
 
 ---
 
