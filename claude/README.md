@@ -260,7 +260,7 @@ in-progress/{날짜}_{작업명}/  →  done/{YYYY-MM}/{주차}/{완료일}_{작
 | 기본 브랜치 | `main` |
 | 기본값 | **`main` 직접 작업** |
 | 브랜치를 권하는 경우 | 스키마·RLS 변경, 며칠짜리 작업, 되돌리기 어려운 변경 |
-| 리모트 | **아직 없음.** 원격 저장소를 만들면 이 줄을 갱신한다 |
+| 리모트 | `origin` — `github.com/jongtaelab/boothbell` (2026.09.09 확인) |
 
 ### 절대 실행하지 않는 명령
 
@@ -289,5 +289,5 @@ RLS · `lib/db/tx.ts` · `lib/db/repo/` 를 건드렸다면:
 | [`claude/guides/`](guides/) | AI 협업 방식 |
 | [`docs/product/`](docs/product/) | 설계 문서 13개 (제품·자금·보안·데이터·인프라) |
 | [`docs/design/`](docs/design/) | 색·타이포·레이아웃·상태 |
-| [`docs/mockup/부스벨-전체화면.html`](docs/mockup/부스벨-전체화면.html) | 화면 목업 38개 |
+| [`docs/mockup/부스벨-전체화면.html`](docs/mockup/부스벨-전체화면.html) | 화면 목업 40개 |
 | [`../README.md`](../README.md) | 코드 규칙 (지켜야 할 5가지) |

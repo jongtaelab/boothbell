@@ -14,16 +14,20 @@
 ## 붙여넣기 방식이면 한 번에 합치기
 
 ```bash
-./build-context.sh kiosk    # 디자인 시스템 + 키오스크 5화면
+./build-context.sh K1Menu K2Cart    # 디자인 시스템 + 목업 화면 2개
 ```
 
 `_context.md` 가 생성된다. 통째로 붙여넣는다.
+화면 이름은 목업 HTML 의 `<section id="s-…">` 에서 `s-` 를 뺀 것이다
+(`K1Menu` · `B1Queue` · `B9Close` · `K3Cash` …). 목록은 `grep -o 'id="s-[^"]*"' ../../mockup/부스벨-전체화면.html`.
 
-| 명령 | 크기 |
+| 명령 | 내용 |
 |---|---|
-| `./build-context.sh` | 75KB |
-| `./build-context.sh kiosk` / `admin` / `public` / `auth` / `superadmin` | 95~105KB |
-| `./build-context.sh all` | 163KB |
+| `./build-context.sh` | 디자인 시스템만 (01~07 + 10) |
+| `./build-context.sh K1Menu` | + 목업 화면 하나 (section 의 HTML 그대로) |
+| `./build-context.sh K1Menu K2Cart …` | + 여러 화면. **한 번에 한 화면만 시키는 게 원칙**이다 (아래 주의) |
+
+목업 section 에는 인라인 스타일이 들어 있다. **값(색·간격)의 근거는 01~05 문서다.** 마크업을 복사하지 말라고 프롬프트에 적는다.
 
 ## 폴더를 옮길 때
 

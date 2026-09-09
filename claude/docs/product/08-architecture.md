@@ -26,7 +26,7 @@
                             ──────────────              ─────────────────────
    주문 키오스크  ──┐                                    Postgres + RLS
    호출 디스플레이 ─┤        /k    기기 화면      ──┐     Auth
-   운영자 폰      ─┼──▶     /app  부스 어드민    ─┼──▶  Storage (QR 이미지)
+   운영자 폰      ─┼──▶     /app  부스 어드민    ─┼──▶  Storage (QR · 메뉴 사진)
    내 PC         ─┘        /sa   슈퍼어드민     ─┘     Supavisor (커넥션 풀러)
                            /api  API
 ```
@@ -323,18 +323,18 @@ Vercel Pro는 월 10M edge request가 포함인데, **100부스 축제 하루면
 app/
   (public)/          랜딩 · 요금제 · 체험      P1~P3
   (auth)/            가입 · 로그인             S1~S2
-  app/               부스 어드민               B2~B9
-  k/                 기기 화면 (order/display) K0~K4
+  app/               부스 어드민               B2~B7 · B9 마감 (B8 활동 로그는 없다 — D-070)
+  k/                 기기 화면 (order/display) K0~K5 (K5 = 영업 시작 전·마감 후 화면)
   sa/                슈퍼어드민                X1~X5
   api/               API 라우트
 
 lib/
   db/                스키마 · 마이그레이션 · 리포지토리
   auth/              세션 · 기기 토큰 · 2FA
-  domain/            주문 상태 머신 · 대기번호 · 금액 계산
+  domain/            주문 상태 머신 · 대기번호 · 금액·거스름돈 계산 · 영업일(시재)
   audit/             감사 로그 기록
   billing/           구독 · 라이선스 · 그로블 웹훅
-  notify/            문자 발송 (알리고) · 한도 관리 · 전화번호 파기
+  notify/            문자 발송 (알리고) · 한도·크레딧 관리 · 전화번호 파기 (마감 후 7일 · cron)
 ```
 
 ### 8.1 격리 원칙
@@ -372,6 +372,7 @@ domain/order-state.ts
 | Supabase 전용 SQL 확장 | Postgres 표준으로 |
 
 **Supabase 전용 기능은 Auth와 Storage로 한정한다.** DB는 표준 Postgres + RLS만 쓴다.
+Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-063](DECISIONS.md)). 둘 다 같은 업로드 파이프라인([04 §8.1](04-tenancy-security.md))을 지난다.
 이렇게 하면 §9의 이전이 필요해졌을 때 비용이 거의 0이다.
 
 ---
@@ -488,7 +489,7 @@ domain/order-state.ts
 | 프로젝트 뼈대 | **완료** — `boothbell/` |
 | 디자인 토큰 | **완료** — `app/globals.css` |
 | 공통 컴포넌트 | **완료** — 버튼·배지·카드·배너·스켈레톤·빈상태 |
-| DB 스키마 | **완료** — `lib/db/schema.ts` (테이블 11개) |
+| DB 스키마 | **완료** — `lib/db/schema.ts` (테이블 12개 — `business_day` 포함, 2026.09.09 설계 반영 중) |
 | RLS 정책 | **작성 완료** — `drizzle/0001_rls.sql` (정책 33개) · **DB 미적용** |
 | 화면 | 라우트 25개 골격만. 내용 없음 |
 | Supabase · Vercel | **미생성** |

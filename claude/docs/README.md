@@ -8,8 +8,8 @@
 ```
 claude/docs/
 ├── product/      설계 문서 13개 — 무엇을 왜 만드는가
-├── design/       색·타이포·레이아웃·상태·와이어프레임
-├── mockup/       화면 목업 38개 (단일 HTML)
+├── design/       색·타이포·레이아웃·상태·프롬프트
+├── mockup/       화면 목업 (단일 HTML) — 화면의 시각 기준
 ├── archive/      폐기된 이전 설계 (참고용, 수정하지 않는다)
 └── 전체구조.md    위 문서를 하나로 합친 판
 ```
@@ -25,12 +25,12 @@ claude/docs/
 | [`04-tenancy-security.md`](product/04-tenancy-security.md) | **권한 매트릭스 · 부스 격리** | 권한·RLS 작업 전 **필수** |
 | [`05-data-model.md`](product/05-data-model.md) | 스키마 · 동시성 · RLS 정책 | 스키마 변경 시 |
 | [`06-flows.md`](product/06-flows.md) | 주문 상태 머신 · 사용자 흐름 | 상태 전이 작업 |
-| [`07-screens.md`](product/07-screens.md) | 화면 24개 명세 | 화면 구현 시 |
+| [`07-screens.md`](product/07-screens.md) | 화면 25개 명세 | 화면 구현 시 |
 | [`08-architecture.md`](product/08-architecture.md) | 인프라 · 규모 · **구축 절차 §13** | 배포·환경 작업 |
 | [`09-reliability.md`](product/09-reliability.md) | 동시성 · 부하 테스트 | 초안 |
 | [`10-operations.md`](product/10-operations.md) | 로그 · 모니터링 · 런북 | 초안 |
 | [`11-legal-privacy.md`](product/11-legal-privacy.md) | 처리방침 · 전화번호 파기 | 초안 |
-| [`DECISIONS.md`](product/DECISIONS.md) | 결정 기록 D-001~D-057 | **왜 이렇게 됐는지 궁금할 때 제일 먼저** |
+| [`DECISIONS.md`](product/DECISIONS.md) | 결정 기록 D-001~D-072 | **왜 이렇게 됐는지 궁금할 때 제일 먼저** |
 
 ## design/ — 디자인 규칙
 
@@ -41,14 +41,13 @@ claude/docs/
 | [`03-typography.md`](design/03-typography.md) | Pretendard · `tabular-nums` · `keep-all` |
 | [`04-layout.md`](design/04-layout.md) | 간격 · 터치 영역 · **반응형 §8** |
 | [`06-states.md`](design/06-states.md) | 화면당 8상태 |
-| [`08-wireframes/`](design/08-wireframes/) | 영역별 와이어프레임 |
-| [`09-prompts/`](design/09-prompts/) | 디자인 생성 프롬프트 |
+| [`09-prompts/`](design/09-prompts/) | 디자인 생성 프롬프트 — 목업의 `<section id="s-…">` 을 붙여 쓴다 |
 
 토큰은 코드에도 들어가 있다 → [`app/globals.css`](../../app/globals.css)
 
 ## mockup/
 
-[`부스벨-전체화면.html`](mockup/부스벨-전체화면.html) — 화면 38개 · 아트보드 88개.
+[`부스벨-전체화면.html`](mockup/부스벨-전체화면.html) — 화면 40개 · 아트보드 91개.
 브라우저로 열면 폰 / 아이패드 세로 / 아이패드 가로를 전환하며 볼 수 있다.
 
 **화면을 구현할 때는 이걸 옆에 띄워둔다.** 색·간격·글자 크기를 다시 정할 필요가 없다.
@@ -71,7 +70,7 @@ claude/docs/
 
 1. 부스 데이터는 `withBooth()` 안에서만 만진다
 2. 대기번호는 `MAX+1` 로 뽑지 않는다 (원자적 UPSERT만)
-3. 전화번호는 발송 직후 지운다 — 로그에도 남기지 않는다
+3. 전화번호는 마감 후 7일에 지운다 — 로그에는 남기지 않는다
 4. 감사 로그는 수정·삭제할 수 없다
 5. 색·간격을 직접 쓰지 않는다 (`globals.css` 토큰만)
 
@@ -86,7 +85,7 @@ claude/docs/
 |---|---|
 | 손님 결제를 부스벨 계좌로 받기 | 미등록 PG 영업 (3년 이하 징역 / 2천만원 이하 벌금) |
 | 매출의 %를 수수료로 받기 | 위와 같음. 정액 구독만 |
-| 손님 전화번호를 보관·조회 | 발송 직후 삭제. 슈퍼어드민도 못 본다 |
+| 손님 전화번호를 7일 넘게 보관 · 슈퍼어드민이 조회 | 마감 후 7일 삭제. 운영자(staff·owner)만 본다. 슈퍼어드민은 못 본다 |
 | 슈퍼어드민의 계좌 변경·계정 대행 로그인 | 코드에 경로 자체를 만들지 않는다 |
 | 감사 로그 삭제 | 지울 수 있는 로그는 로그가 아니다 |
 

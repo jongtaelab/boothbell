@@ -1,6 +1,7 @@
 # 랜딩 제작 프롬프트
 
-> `01-base.md` → `08-wireframes/01-public.md` → **이 문서**
+> `01-base.md` → 목업 HTML 의 `<section id="s-P1Landing">` → **이 문서**
+> (`../build-context.sh P1Landing`)
 
 ---
 
