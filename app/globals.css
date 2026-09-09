@@ -128,3 +128,64 @@
   /* 최소 터치 영역 48×48 (design/04-layout.md §2) */
   .touch { min-width: 48px; min-height: 48px; }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   shadcn/ui 호환 토큰 (2026.09.09 추가)
+   새 색을 만들지 않는다. 위에서 정의한 우리 색에 shadcn 이 쓰는
+   「의미 이름」을 하나 더 붙일 뿐이다. 값은 전부 재사용이다.
+   → 이 블록을 지우면 shadcn 컴포넌트만 색을 잃고, 우리 화면은 그대로다.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* static — 일부 컴포넌트가 유틸리티가 아니라 var(--color-chart-1) 처럼
+   직접 참조한다. Tailwind v4 는 쓰이지 않은 토큰을 빼버리므로 강제로 내보낸다. */
+@theme static {
+  /* 면 */
+  --color-background:  var(--color-ink-25);   /* #FAFAF9 페이지 배경 */
+  --color-foreground:  var(--color-ink-800);  /* #2A2A29 본문 */
+  --color-card:            var(--color-ink-0);
+  --color-card-foreground: var(--color-ink-800);
+  --color-popover:            var(--color-ink-0);
+  --color-popover-foreground: var(--color-ink-800);
+
+  /* 주 액션 — 브랜드 초록 */
+  --color-primary:            var(--color-brand-700);  /* #1B4332 */
+  --color-primary-foreground: var(--color-ink-0);
+
+  /* 보조 · 흐린 면 */
+  --color-secondary:            var(--color-ink-50);
+  --color-secondary-foreground: var(--color-ink-800);
+  --color-muted:                var(--color-ink-50);
+  --color-muted-foreground:     var(--color-ink-500);
+  --color-accent:               var(--color-ink-50);
+  --color-accent-foreground:    var(--color-ink-800);
+
+  /* 위험 — 취소·삭제 */
+  --color-destructive:            var(--color-danger);  /* #9B1C1C */
+  --color-destructive-foreground: var(--color-ink-0);
+
+  /* 선 · 포커스 */
+  --color-border: var(--color-ink-200);   /* #E7E7E5 */
+  --color-input:  var(--color-ink-200);
+  --color-ring:   var(--color-brand-700); /* 포커스 링도 브랜드색 */
+
+  /* 차트 — 목업 막대와 같은 계열 (B6) */
+  --color-chart-1: var(--color-brand-700);
+  --color-chart-2: var(--color-brand-500);
+  --color-chart-3: var(--color-brand-300);
+  --color-chart-4: var(--color-ink-400);
+  --color-chart-5: var(--color-warn);
+
+  /* 사이드바 — 우리는 안 쓰지만 일부 컴포넌트가 참조한다 */
+  --color-sidebar:                     var(--color-ink-0);
+  --color-sidebar-foreground:          var(--color-ink-800);
+  --color-sidebar-primary:             var(--color-brand-700);
+  --color-sidebar-primary-foreground:  var(--color-ink-0);
+  --color-sidebar-accent:              var(--color-ink-50);
+  --color-sidebar-accent-foreground:   var(--color-ink-800);
+  --color-sidebar-border:              var(--color-ink-200);
+  --color-sidebar-ring:                var(--color-brand-700);
+}
+
+/* 일부 shadcn 컴포넌트가 calc(var(--radius) …) 를 쓴다.
+   모서리는 우리 값(6/8/12/16)을 그대로 유지한다. */
+:root { --radius: 8px; }
