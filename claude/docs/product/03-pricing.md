@@ -90,32 +90,32 @@
 
 ### 4.1 상태
 
+> **이름은 코드가 정본이다** — `lib/db/schema.ts` 의 `subscription_status` enum.
+
 | 상태 | 의미 | 서비스 접근 |
 |---|---|---|
-| `trialing` | 체험 중 | 제한된 기능, 시드 부스 |
 | `active` | 유효 | 전체 |
-| `past_due` | 갱신 결제 실패 (월 구독만) | **유예 기간 동안 전체 유지** |
-| `canceled` | 사용자가 해지 | 기간 만료일까지 유지 |
+| `grace` | 갱신 결제 실패 (월 구독만) | **유예 기간 동안 전체 유지** |
+| `cancelled` | 사용자가 해지 | 기간 만료일까지 유지 |
 | `expired` | 기간 종료 | **읽기 전용** |
+
+> **`trialing` 은 없다.** 체험은 백엔드를 쓰지 않는 **정적 데모**(§6 · D-044)라서
+> 구독 레코드가 아예 생기지 않는다. 결제 전 부스는 `booth.status = setup` 일 뿐이다.
 
 ### 4.2 전이도
 
 ```
-                    [가입]
+         [가입]  구독 레코드 없음 · booth.status = setup
                        │
-                       ▼
-                 ┌───────────┐
-                 │ trialing  │
-                 └─────┬─────┘
-                       │ 결제
+                       │ 결제  (Phase 1 은 슈퍼어드민이 수동으로 연다 · §7)
                        ▼
    결제실패      ┌───────────┐      해지 요청
   ┌──────────────│  active   │──────────────┐
   │              └─────┬─────┘              │
   ▼                    │                    ▼
-┌──────────┐  결제성공  │              ┌──────────┐
-│ past_due │───────────┘              │ canceled │
-└────┬─────┘                          └────┬─────┘
+┌──────────┐  결제성공  │             ┌───────────┐
+│  grace   │───────────┘             │ cancelled │
+└────┬─────┘                         └────┬──────┘
      │ 유예 만료                            │ 기간 만료
      │                                     │
      └──────────────┐      ┌───────────────┘
@@ -145,7 +145,7 @@
 읽기 전용 보존 기간은 **만료 후 90일**. 이후 개인정보 파기 정책에 따라 상세 데이터 삭제,
 집계값만 보존. → [11](11-legal-privacy.md)
 
-### 4.4 유예 (past_due)
+### 4.4 유예 (grace)
 
 월 구독 갱신 결제가 실패하면 **3일간 서비스를 그대로 유지**한다.
 축제 도중에 카드 한도 초과로 키오스크가 멈추는 상황을 막기 위한 것이다.
@@ -179,9 +179,9 @@
 | `payment.cancel_requested` | 일반결제 취소 요청 | 기록만 |
 | `payment.refunded` | 일반결제 취소 완료 | 구독 `expired` 처리 |
 | `subscription_payment.completed` | 정기결제 회차 완료 | 구독 `active` + 기간 연장 |
-| `subscription_payment.failed` | 갱신 실패 | 구독 `past_due` + 유예 시작 |
+| `subscription_payment.failed` | 갱신 실패 | 구독 `grace` + 유예 시작 (`grace_until`) |
 | `subscription_payment.refunded` | 회차 환불 | 기간 회수 검토 |
-| `subscription.cancel_requested` | 해지 요청 | 구독 `canceled` (기간까지 유지) |
+| `subscription.cancel_requested` | 해지 요청 | 구독 `cancelled` (기간까지 유지) |
 | `subscription.terminated` | 해지 완료 | 기간 만료 시 `expired` |
 
 `subscription_payment.*`는 **결제 회차 1건**, `subscription.*`는 **정기결제 자체**를 뜻한다.
