@@ -14,17 +14,17 @@
  *  3. 커밋 후에 문자 발송 같은 외부 호출을 한다. 트랜잭션 안에서 하지 않는다.
  */
 import { sql } from "drizzle-orm";
-import { db } from "./client";
+import { getDb, type Db } from "./client";
 import type { ActorContext, BoothContext } from "./context";
 
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** 부스 컨텍스트로 트랜잭션을 연다. RLS 가 booth_id 를 강제한다. */
 export async function withBooth<T>(
   ctx: BoothContext,
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT set_config('app.actor_type', ${ctx.type}, true)`);
     await tx.execute(sql`SELECT set_config('app.booth_id', ${ctx.boothId}, true)`);
     if (ctx.type === "kiosk") {
@@ -46,7 +46,7 @@ export async function withSuperadmin<T>(
   if (!ctx.reason?.trim()) {
     throw new Error("슈퍼어드민 조회에는 사유가 필요합니다.");
   }
-  return db.transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT set_config('app.actor_type', 'superadmin', true)`);
     await tx.execute(sql`SELECT set_config('app.superadmin_id', ${ctx.superadminId}, true)`);
     return fn(tx);
@@ -58,7 +58,7 @@ export async function withSuperadmin<T>(
  * 테넌트 테이블에 손대지 않는다.
  */
 export async function withSystem<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT set_config('app.actor_type', 'system', true)`);
     return fn(tx);
   });

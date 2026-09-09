@@ -17,7 +17,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
 
-const url = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
+// `??` 가 아니라 `||` 다. DIRECT_URL 이 빈 문자열이면 폴백이 안 걸린다.
+const url = process.env.DIRECT_URL || process.env.DATABASE_URL;
 if (!url) {
   console.error("DIRECT_URL 또는 DATABASE_URL 이 필요합니다. .env.local 을 확인하세요.");
   process.exit(1);

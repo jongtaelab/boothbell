@@ -43,7 +43,9 @@ describe("부스 격리 — 소스 규칙", () => {
       const hit = src.split("\n").some((line, i) => {
         const l = line.trim();
         if (l.startsWith("//") || l.startsWith("*") || l.startsWith("/*")) return false;
-        return /\bdb\s*\.\s*(select|insert|update|delete|execute|transaction)\b/.test(l);
+        // `db.select(...)` 와 `getDb().select(...)` 를 모두 잡는다.
+        // 2026.09.09 커넥션을 지연 생성으로 바꾸면서 호출 형태가 하나 늘었다.
+        return /(\bdb|getDb\(\))\s*\.\s*(select|insert|update|delete|execute|transaction)\b/.test(l);
       });
       if (hit) offenders.push(rel);
     }
