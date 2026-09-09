@@ -34,9 +34,15 @@ export function getSqlClient() {
     );
   }
   // Supavisor transaction mode 에서는 prepared statement 를 쓸 수 없다.
+  //
+  // ★ `?? 10` 을 쓰지 않는다. `??` 는 undefined/null 만 잡는다.
+  //   환경변수가 **빈 문자열**이면 그대로 통과해 Number("") === 0 이 되고,
+  //   max: 0 이면 커넥션을 하나도 못 연다. 연결 시도조차 안 하고 실패한다.
+  //   (2026.09.09 — Vercel 에 DB_POOL_MAX 가 빈 값으로 저장돼 있어 배포에서만 터졌다)
+  //   `|| 10` 은 0·NaN·"" 을 전부 기본값으로 돌린다.
   cachedClient = postgres(url, {
     prepare: false,
-    max: Number(process.env.DB_POOL_MAX ?? 10),
+    max: Number(process.env.DB_POOL_MAX) || 10,
     idle_timeout: 20,
     connect_timeout: 10,
   });
