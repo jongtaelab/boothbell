@@ -28,6 +28,7 @@ PR 생성·머지·배포는 사용자 몫이다.
 - [ ] 🔄 [2026-09-09_설계_보완_현금_마감](claude/in-progress/2026-09-09_설계_보완_현금_마감/) — 커밋·푸시 완료 · 배포 대기
 - [ ] ⬜ [2026-09-09_외부_UI_에셋_검토](claude/in-progress/2026-09-09_외부_UI_에셋_검토/) — shadcn/ui 도입 · 목업 정본 교체 · 설계 문서 반영 완료
 - [ ] ✅ [2026-09-09_인프라_구성_Supabase_Vercel](claude/in-progress/2026-09-09_인프라_구성_Supabase_Vercel/) — 완료 · 격리 8/8 · [인프라 가이드](claude/in-progress/2026-09-09_인프라_구성_Supabase_Vercel/05_인프라_가이드.md)
+- [ ] ✅ [2026-09-09_격리테스트_API골격](claude/in-progress/2026-09-09_격리테스트_API골격/) — 격리 테스트 자동화 · API 4개 · cron 3종
 
 ## 프로젝트 상태
 
@@ -38,6 +39,7 @@ PR 생성·머지·배포는 사용자 몫이다.
 | DB 스키마 | **DB 적용 완료** — 테이블 12개 (`boothbell-dev` · 서울) |
 | RLS 정책 **37개** | **적용·검증 완료** — 부스 2개로 뚫어봄 (8/8 통과) |
 | UI 컴포넌트 | **20개** — 자체 6 + shadcn 14 (2026.09.09 도입) |
+| API | 4개 — health · 그로블 웹훅 · cron 2종 |
 | 화면 내용 | 없음 |
 | Supabase | `jongtaelab/boothbell-dev` · `ap-northeast-2` |
 | Vercel | `jongtaelab/boothbell` · `icn1` · Pro 체험판 |
