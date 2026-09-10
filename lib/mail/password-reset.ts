@@ -8,10 +8,25 @@
 import { RESET_MINUTES, type PendingResetMail } from "@/lib/auth";
 import { sendMail, type Mail, type SendResult } from "./send";
 
-function appUrl(): string {
-  const url = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
-  if (!url || !/^https?:\/\//.test(url)) {
-    throw new Error("NEXT_PUBLIC_APP_URL 이 없거나 형식이 올바르지 않습니다. 재설정 링크를 만들 수 없습니다.");
+/**
+ * 재설정 링크가 가리킬 주소.
+ *
+ *   1. NEXT_PUBLIC_APP_URL 이 있으면 그것 (로컬 · 도메인 연결 후 운영)
+ *   2. 없으면 Vercel 이 배포마다 넣어주는 시스템 환경변수
+ *        Production → VERCEL_PROJECT_PRODUCTION_URL (운영 주소)
+ *        Preview    → VERCEL_BRANCH_URL             (develop 브랜치 주소 — 배포마다 안 바뀐다)
+ *
+ * ★ 요청의 Host 헤더로 만들지 않는다. 공격자가 Host 를 자기 사이트로 바꿔 재설정을 요청하면
+ *   피해자에게 **공격자 사이트로 가는 진짜 토큰**이 메일로 간다 (Host header poisoning).
+ *   환경변수는 요청이 바꿀 수 없다.
+ * (2026.09.10 — Vercel 에 NEXT_PUBLIC_APP_URL 이 없어서 배포에선 링크를 못 만들던 것)
+ */
+export function appUrl(env: Record<string, string | undefined> = process.env): string {
+  const explicit = env.NEXT_PUBLIC_APP_URL?.trim();
+  const vercelHost = env.VERCEL_ENV === "production" ? env.VERCEL_PROJECT_PRODUCTION_URL : env.VERCEL_BRANCH_URL;
+  const url = (explicit || (vercelHost ? `https://${vercelHost}` : "")).replace(/\/+$/, "");
+  if (!/^https?:\/\/[^/?#]+$/.test(url)) {
+    throw new Error("재설정 링크의 주소를 정할 수 없습니다. NEXT_PUBLIC_APP_URL 을 넣거나 Vercel 시스템 환경변수를 켜 주세요.");
   }
   return url;
 }

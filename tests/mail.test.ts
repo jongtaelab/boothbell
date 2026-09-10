@@ -3,7 +3,7 @@
  * ★ 실제로 보내지 않는다. fetch 를 가짜로 바꿔 요청 모양만 본다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { passwordResetMail, resetLink } from "@/lib/mail/password-reset";
+import { appUrl, passwordResetMail, resetLink } from "@/lib/mail/password-reset";
 import { sendMail } from "@/lib/mail/send";
 
 const saved = { ...process.env };
@@ -59,5 +59,19 @@ describe("메일", () => {
     expect(m.html).not.toMatch(/<img|<script|src=/i);
     expect(m.html.match(/href=/g)).toHaveLength(1);
     expect(m.text).toContain("30분");
+  });
+
+  it("링크 주소 — 명시값이 우선 · 없으면 Vercel 이 넣어주는 환경별 주소", () => {
+    expect(appUrl({ NEXT_PUBLIC_APP_URL: "http://localhost:3000/" })).toBe("http://localhost:3000");
+    expect(appUrl({ VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "boothbell.vercel.app",
+                    VERCEL_BRANCH_URL: "boothbell-git-develop.vercel.app" })).toBe("https://boothbell.vercel.app");
+    expect(appUrl({ VERCEL_ENV: "preview", VERCEL_PROJECT_PRODUCTION_URL: "boothbell.vercel.app",
+                    VERCEL_BRANCH_URL: "boothbell-git-develop.vercel.app" })).toBe("https://boothbell-git-develop.vercel.app");
+  });
+
+  it("링크 주소를 정할 수 없으면 만들지 않는다 — 엉뚱한 곳으로 토큰을 보내지 않게", () => {
+    expect(() => appUrl({})).toThrow();
+    expect(() => appUrl({ NEXT_PUBLIC_APP_URL: "boothbell.app" })).toThrow();          // 프로토콜 없음
+    expect(() => appUrl({ NEXT_PUBLIC_APP_URL: "https://a.app/x?y=1" })).toThrow();   // 경로·쿼리 섞임
   });
 });
