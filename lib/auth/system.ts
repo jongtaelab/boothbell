@@ -1,0 +1,33 @@
+/**
+ * ★ 인증 경로의 격리 예외 — 이 파일 한 곳으로만 지난다.
+ *
+ * 로그인 시점에는 아직 어느 부스인지 모른다. 이메일로 계정을 찾아야 부스를 안다.
+ * 그래서 인증은 system 컨텍스트(모든 부스의 account 를 볼 수 있음)로 시작할 수밖에 없다.
+ * **여기서 실수하면 부스 격리가 통째로 무의미해진다.**
+ *
+ * 가두는 방법
+ *  1. lib/auth/ 에서 withSystem 을 부르는 곳은 이 파일뿐이다
+ *  2. 예외는 아래 다섯 함수뿐이다 — 이름을 타입으로 고정했다
+ *  3. 예외 구간은 필요한 값만 들고 나온다 (resolveSession 은 id·역할·상태만)
+ *  4. tests/no-raw-db.test.ts 가 1·2 를 소스에서 강제한다
+ *
+ * 예외를 하나 더 만들어야 한다면 — 먼저 withBooth 로 안 되는 이유를 문서에 쓴다.
+ * → in-progress/2026-09-10_인증_세션_기반/02_설계.md §4
+ */
+import { withSystem, type Tx } from "@/lib/db/tx";
+
+export const AUTH_EXCEPTIONS = [
+  "signUp",
+  "logIn",
+  "resolveSession",
+  "requestPasswordReset",
+  "resetPassword",
+] as const;
+
+export type AuthException = (typeof AUTH_EXCEPTIONS)[number];
+
+/** `who` 는 기록용이 아니라 **허가 목록**이다. 목록에 없는 이름은 컴파일되지 않는다. */
+export function authSystem<T>(who: AuthException, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  void who;
+  return withSystem(fn);
+}
