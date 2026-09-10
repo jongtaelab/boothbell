@@ -37,6 +37,17 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   "queue_counter", "notify_counter", "webhook_event"
 TO boothbell_app;
 
+-- 인증 테이블 : UPDATE 는 컬럼 단위로만 (2026.09.10) --------------------
+-- 정책은 "어느 행" 을, 컬럼 권한은 "어느 칸" 을 막는다.
+-- 누가 로그인한 세션인지(account_id)·토큰(token_hash)을 바꾸는 길을 **누구에게도**
+-- 두지 않는다 — system 포함. 바뀌면 남의 세션을 자기 것으로 만들 수 있다.
+-- ★ 아래 ALTER DEFAULT PRIVILEGES 가 새 테이블에 UPDATE 전체를 이미 준다.
+--   그래서 GRANT 만 추가하면 안 되고 **먼저 REVOKE** 한다.
+GRANT SELECT, INSERT, DELETE ON "session", "password_reset" TO boothbell_app;
+REVOKE UPDATE ON "session", "password_reset" FROM boothbell_app;
+GRANT UPDATE ("revoked_at", "last_seen_at") ON "session"        TO boothbell_app;
+GRANT UPDATE ("used_at")                    ON "password_reset" TO boothbell_app;
+
 -- 감사 로그 : 쓰고 읽을 수만 있다. 고치거나 지울 수 없다 ------------------
 -- 책임 추적이 목적이라 사후 조작 경로를 아예 만들지 않는다. (04 §5)
 GRANT SELECT, INSERT ON "audit_log" TO boothbell_app;

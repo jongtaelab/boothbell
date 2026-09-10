@@ -69,6 +69,36 @@ DROP POLICY IF EXISTS account_system ON "account";
 CREATE POLICY account_system ON "account" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 
+-- ── session : 로그인 세션 (2026.09.10) ──────────────────────────────────
+-- ★ account 에게 FOR ALL 을 주지 않는다. 주면 staff 가 자기 부스에 세션 행을
+--   INSERT(토큰을 자기가 정해서) 하거나 기존 세션의 account_id 를 owner 로
+--   UPDATE 해서 **owner 로 로그인된 상태가 된다.**
+--   account 는 보고(기기 목록) 끊기(로그아웃)만 한다. 만드는 건 로그인(system)뿐.
+--   UPDATE 가능한 컬럼은 0002_app_role.sql 이 revoked_at · last_seen_at 으로 좁힌다.
+ALTER TABLE "session" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "session" FORCE  ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS session_account_select ON "session";
+CREATE POLICY session_account_select ON "session" FOR SELECT
+  USING (app_actor() = 'account' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS session_account_update ON "session";
+CREATE POLICY session_account_update ON "session" FOR UPDATE
+  USING (app_actor() = 'account' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+-- 로그인·세션 조회는 부스를 모르는 채 시작한다 → lib/auth/ 의 예외 5개만
+DROP POLICY IF EXISTS session_system ON "session";
+CREATE POLICY session_system ON "session" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+
+-- ── password_reset : system 만 (2026.09.10) ─────────────────────────────
+-- account·kiosk·superadmin 은 0행. 재설정 토큰은 누구의 화면에도 나오지 않는다.
+ALTER TABLE "password_reset" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "password_reset" FORCE  ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS pwreset_system ON "password_reset";
+CREATE POLICY pwreset_system ON "password_reset" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+
 -- ── subscription ────────────────────────────────────────────────────────
 ALTER TABLE "subscription" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "subscription" FORCE  ROW LEVEL SECURITY;
@@ -227,6 +257,13 @@ CREATE POLICY audit_account_read ON "audit_log" FOR SELECT
 DROP POLICY IF EXISTS audit_superadmin_read ON "audit_log";
 CREATE POLICY audit_superadmin_read ON "audit_log" FOR SELECT
   USING (app_actor() = 'superadmin');
+
+-- IP 기준 로그인 제한(lib/auth/throttle.ts)이 실패 횟수를 센다.
+-- 서버리스라 메모리에 둘 수 없고, 감사 기록 한 줄로 감사 + 제한을 같이 한다.
+-- system 은 인증 기록(auth.*)만 읽는다 — 다른 부스의 운영 기록은 보이지 않는다.
+DROP POLICY IF EXISTS audit_system_auth_read ON "audit_log";
+CREATE POLICY audit_system_auth_read ON "audit_log" FOR SELECT
+  USING (app_actor() = 'system' AND action LIKE 'auth.%');
 
 -- UPDATE / DELETE 정책을 만들지 않는다.
 -- RLS 가 켜진 테이블에 해당 정책이 없으면 그 동작은 전부 거부된다.

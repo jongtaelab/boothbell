@@ -82,6 +82,44 @@ export const account = pgTable("account", {
   index("account_booth_idx").on(t.boothId),
 ]);
 
+/* ── Session : 로그인 세션. 쿠키엔 원문, DB엔 해시만 ──────────────
+ * 즉시 무효화(04 §5.1)가 필요해서 서명 쿠키가 아니라 테이블이다.
+ * ★ 부스는 account.booth_id 가 아니라 여기 booth_id 에서 읽는다 —
+ *   1계정=여러부스로 넘어갈 길을 남긴다 (in-progress/2026-09-10_한계정_여러부스_검토)
+ * ★ UPDATE 는 revoked_at · last_seen_at 컬럼만 허용된다 (drizzle/0002_app_role.sql).
+ *   누가 로그인한 세션인지(account_id)는 아무도 바꿀 수 없다. */
+export const session = pgTable("session", {
+  id:        uuid("id").primaryKey().defaultRandom(),
+  boothId:   uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  accountId: uuid("account_id").notNull().references(() => account.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt:  timestamp("expires_at", { withTimezone: true }).notNull(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedAt:  timestamp("revoked_at", { withTimezone: true }),
+  ip:        text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("session_token_uq").on(t.tokenHash),
+  index("session_account_idx").on(t.accountId),
+]);
+
+/* ── PasswordReset : 재설정 링크. 1회용 · 30분 (04 §5.1) ─────────
+ * system 만 읽고 쓴다. account·kiosk·superadmin 은 0행. */
+export const passwordReset = pgTable("password_reset", {
+  id:        uuid("id").primaryKey().defaultRandom(),
+  boothId:   uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  accountId: uuid("account_id").notNull().references(() => account.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt:    timestamp("used_at", { withTimezone: true }),
+  requestedIp: text("requested_ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("pwreset_token_uq").on(t.tokenHash),
+  index("pwreset_account_idx").on(t.accountId),
+]);
+
 /* ── Subscription ───────────────────────────────────────────── */
 export const subscription = pgTable("subscription", {
   id:      uuid("id").primaryKey().defaultRandom(),
@@ -223,7 +261,11 @@ export const notifyCounter = pgTable("notify_counter", {
 /* ── AuditLog : append-only. 수정·삭제 경로를 만들지 않는다 ──── */
 export const auditLog = pgTable("audit_log", {
   id:      uuid("id").primaryKey().defaultRandom(),
-  boothId: uuid("booth_id").references(() => booth.id, { onDelete: "set null" }),
+  // ★ FK 를 걸지 않는다 (2026.09.10). 예전엔 ON DELETE SET NULL 이었는데
+  //   SET NULL 은 UPDATE 라서 수정 금지 트리거에 막혀 **부스를 지울 수 없었다.**
+  //   그리고 SET NULL 은 "누구의 기록이었나" 를 지운다 — 감사 로그가 할 일이 아니다.
+  //   부스가 사라져도 id 는 남긴다. → drizzle/0003_auth.sql
+  boothId: uuid("booth_id"),
   actorType: actorType("actor_type").notNull(),
   actorId:   uuid("actor_id"),
   action:     text("action").notNull(),
@@ -238,6 +280,8 @@ export const auditLog = pgTable("audit_log", {
 }, (t) => [
   index("audit_booth_idx").on(t.boothId, t.createdAt),
   index("audit_actor_idx").on(t.actorType, t.createdAt),
+  // IP 기준 로그인 제한이 이 인덱스로 센다 (lib/auth/throttle.ts)
+  index("audit_auth_ip_idx").on(t.action, t.ip, t.createdAt),
 ]);
 
 /* ── WebhookEvent : 원본을 먼저 저장한다 (docs/05 §4.4) ──────── */
@@ -257,6 +301,6 @@ export const webhookEvent = pgTable("webhook_event", {
 ]);
 
 export const schema = {
-  booth, account, subscription, kiosk, menuItem, order, orderItem,
+  booth, account, session, passwordReset, subscription, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, auditLog, webhookEvent,
 };
