@@ -3,18 +3,21 @@
  * 권한: guest
  * 명세: docs/07-screens.md 「A3」 · 목업: 부스벨-전체화면.html#s-A3Reset
  *
- * TODO 구현
+ * 04 §6.5 — 슈퍼어드민도 비밀번호를 바꿀 수 없다. **이게 유일한 복구 경로다.**
+ * 링크 1회용 · 30분 · 성공하면 모든 세션을 끊는다 · 없는 이메일에도 같은 응답.
  */
+import Link from "next/link";
+import type { Metadata } from "next";
+import { AuthShell } from "../_components/auth-shell";
+import { ResetForm } from "./reset-form";
+
+export const metadata: Metadata = { title: "비밀번호 재설정" };
+
 export default function Page() {
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">A3</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">비밀번호 재설정</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「A3」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">A3Reset</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · guest</p>
-    </main>
+    <AuthShell code="A3" title="비밀번호 재설정"
+      footer={<Link href="/login" className="font-semibold text-brand-700">로그인으로 돌아가기</Link>}>
+      <ResetForm />
+    </AuthShell>
   );
 }

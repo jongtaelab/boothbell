@@ -2,7 +2,7 @@
  * 인증 입력 검증 — lib/auth/validate.ts
  */
 import { describe, expect, it } from "vitest";
-import { logInInput, signUpInput } from "@/lib/auth/validate";
+import { logInInput, safeNextPath, signUpInput } from "@/lib/auth/validate";
 
 describe("입력 검증", () => {
   it("이메일은 공백을 떼고 소문자로 — 대소문자로 계정이 둘 생기지 않게", () => {
@@ -26,5 +26,13 @@ describe("입력 검증", () => {
   it("부스 이름 비어 있음 · 40자 초과 거부", () => {
     expect(signUpInput.safeParse({ email: "a@b.co", password: "0123456789", boothName: "   " }).success).toBe(false);
     expect(signUpInput.safeParse({ email: "a@b.co", password: "0123456789", boothName: "가".repeat(41) }).success).toBe(false);
+  });
+
+  it("로그인 후 이동은 같은 사이트의 /app 아래만 — open redirect 방지", () => {
+    for (const ok of ["/app", "/app/settings", "/app/menu/new"]) expect(safeNextPath(ok)).toBe(ok);
+    for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "/app/../admin",
+                       "/app?x=1", "/login", "", undefined, "/app//evil.example", "javascript:alert(1)"]) {
+      expect(safeNextPath(bad), String(bad)).toBe("/app");
+    }
   });
 });

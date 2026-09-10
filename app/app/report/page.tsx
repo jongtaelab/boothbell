@@ -5,7 +5,11 @@
  *
  * TODO 구현
  */
-export default function Page() {
+import { requireOwner } from "@/lib/auth";
+
+export default async function Page() {
+  // owner 전용 (07). 화면을 숨기는 것만으로는 권한이 아니다.
+  await requireOwner();
   return (
     <main className="mx-auto max-w-[560px] p-6">
       <p className="text-xs font-bold tracking-wide text-brand-700">B6</p>

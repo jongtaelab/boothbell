@@ -3,18 +3,31 @@
  * 권한: guest
  * 명세: docs/07-screens.md 「A2」 · 목업: 부스벨-전체화면.html#s-A2Login
  *
- * TODO 구현
+ * 계정을 잠그지 않는다. 실패가 쌓이면 IP 기준으로 기다리게만 한다 (04 §7.2).
+ * ★ 쿠키가 있다고 /app 으로 보내지 않는다 — 끊긴 쿠키로 무한 리다이렉트가 된다.
  */
-export default function Page() {
+import Link from "next/link";
+import type { Metadata } from "next";
+import { Banner } from "@/components/ui";
+import { AuthShell } from "../_components/auth-shell";
+import { LogInForm } from "./login-form";
+
+export const metadata: Metadata = { title: "로그인" };
+
+export default async function Page({ searchParams }: {
+  searchParams: Promise<{ next?: string; reset?: string }>;
+}) {
+  const { next, reset } = await searchParams;
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">A2</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">로그인</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「A2」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">A2Login</code> 를 보세요.
+    <AuthShell code="A2" title="로그인"
+      footer={<>처음인가요? <Link href="/signup" className="font-semibold text-brand-700">부스 만들기</Link></>}>
+      {reset === "1" && (
+        <Banner tone="info" className="mb-4">비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.</Banner>
+      )}
+      <LogInForm next={typeof next === "string" ? next : "/app"} />
+      <p className="mt-4 text-center text-sm">
+        <Link href="/reset" className="text-ink-500 underline-offset-2 hover:underline">비밀번호를 잊으셨나요?</Link>
       </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · guest</p>
-    </main>
+    </AuthShell>
   );
 }

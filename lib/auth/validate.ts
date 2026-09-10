@@ -42,6 +42,14 @@ export const resetRequestInput = z.object({ email: z.string().trim().toLowerCase
 
 export const resetInput = z.object({ token: z.string().max(64), password: newPassword });
 
+/**
+ * 로그인 후 돌아갈 곳. **같은 사이트의 /app 아래만** 허용한다.
+ * `//evil.com` · `/\\evil.com` · `https://…` 로 다른 사이트에 보내지 못하게 (open redirect).
+ */
+export function safeNextPath(value: unknown): string {
+  return typeof value === "string" && /^\/app(\/[A-Za-z0-9/_-]*)?$/.test(value) ? value : "/app";
+}
+
 /** zod 실패를 화면에 보여줄 첫 메시지 하나로 */
 export function firstError(error: z.ZodError): string {
   return error.issues[0]?.message ?? "입력을 확인해 주세요.";
