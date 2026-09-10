@@ -257,7 +257,7 @@ in-progress/{날짜}_{작업명}/  →  done/{YYYY-MM}/{주차}/{완료일}_{작
 |---|---|---|
 | **알리고 문자 발송** | 실제 문자가 나가고 **과금**된다. 개인 계정은 하루 500건 상한 | 사용자 승인 없이 발송 코드를 실행하지 않는다 |
 | **그로블 웹훅** | 구독 상태가 실제로 바뀐다 | 로컬에서는 서명 검증만 테스트한다 |
-| **운영 Supabase** | 실제 부스 데이터 | `DATABASE_URL`이 운영을 가리키는 상태에서 `db:push`·`db:setup`을 돌리지 않는다 |
+| **운영 Supabase** | 실제 부스 데이터 | `DATABASE_URL`이 운영을 가리키는 상태에서 `db:setup`·`db:role`을 돌리지 않는다 (`db:push` 는 어디서든 막혀 있다) |
 | **손님 송금** | — | 부스벨은 자금을 만지지 않는다. 이 경로 자체를 만들지 않는다 |
 
 ### 브랜치
@@ -286,7 +286,7 @@ develop  ──push──▶  Vercel Preview     ──▶  Preview Supabase
 ### 절대 실행하지 않는 명령
 
 ```
-DATABASE_URL=<운영> npm run db:push      운영 스키마를 사람 확인 없이 바꾼다
+npx drizzle-kit push                      RLS 정책을 전부 지우고 RLS 를 끈다 (npm run db:push 는 막아뒀다)
 DATABASE_URL=<운영> npm run db:setup     운영 RLS 를 덮어쓴다
 git push --force                          이력을 잃는다
 ```

@@ -12,6 +12,8 @@
 ```
 Booth  (구독한 팀 = 판매 채널 = 격리 경계)
  ├─ Account         팀원 계정 (owner / staff)
+ │   ├─ Session         로그인 세션 · §4.13 (2026.09.10)
+ │   └─ PasswordReset   재설정 링크 · §4.13 (2026.09.10)
  ├─ Subscription    구독 상태
  ├─ AuditLog        감사 로그
  ├─ Kiosk           등록된 기기 (주문용 / 호출 디스플레이용)
@@ -82,7 +84,7 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 │Account │ │ Subscription │ │  Kiosk    │ │   MenuItem   │ │   AuditLog   │
 ├────────┤ ├──────────────┤ ├───────────┤ ├──────────────┤ ├──────────────┤
 │id   PK │ │ id       PK  │ │ id    PK  │ │ id       PK  │ │ id       PK  │
-│booth_id│ │ booth_id FK  │ │ booth_id  │ │ booth_id FK  │ │ booth_id FK  │
+│booth_id│ │ booth_id FK  │ │ booth_id  │ │ booth_id FK  │ │ booth_id  ※  │
 │email UQ│ │ plan         │ │ name      │ │ name         │ │ actor_type   │
 │pw_hash │ │ status       │ │ mode      │ │ price    int │ │ actor_id     │
 │role    │ │ period_start │ │ token_hash│ │ description  │ │ action       │
@@ -95,6 +97,8 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 └────────┘ │ created_at   │ │ created_at│                  │ user_agent   │
            │ updated_at   │ └───────────┘                  │ created_at   │
            └──────────────┘                                └──────────────┘
+
+> ※ `AuditLog.booth_id` 는 **FK 가 없다** (2026.09.10). 부스가 지워져도 id 는 남긴다 — §3
 
 ┌────────────────────────┐        ┌──────────────────┐
 │         Order          │ 1    N │    OrderItem     │
@@ -201,6 +205,8 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 | `pin_hash` | 부스 인증 | 삭제 | → `Account.password_hash` |
 | `Kiosk` | 없음 | 신설 + **`mode` 추가** | 주문용 / 호출 디스플레이용 구분 |
 | `AuditLog` | 없음 | 신설 | 슈퍼어드민 행위 추적 |
+| `AuditLog.booth_id` FK | `ON DELETE SET NULL` | **FK 없음** (컬럼 유지) · 2026.09.10 | SET NULL 은 UPDATE 라 수정 금지 트리거에 막혀 **감사 기록이 있는 부스를 지울 수 없었다.** 그리고 SET NULL 은 누구의 기록이었는지를 지운다 |
+| `Session` · `PasswordReset` | 없음 | **신설** · 2026.09.10 | 즉시 무효화가 되는 세션 · 비밀번호 재설정 링크 · §4.13 |
 | `QueueCounter` | 없음 (`MAX+1`) | 신설 | 동시성 사고 방지 · §5 |
 | `WebhookEvent` | 없음 | **신설** | 그로블 웹훅 원본 보관 · §4.4 |
 | `seller_reference` | 없음 | **신설** | 결제 ↔ 부스 연결 · §4.3 |
@@ -465,6 +471,34 @@ GROUP BY bd.opening_cash;
 
 ---
 
+### 4.13 Session · PasswordReset — 인증 (2026.09.10)
+
+```
+Session                               PasswordReset
+  id            PK                      id            PK
+  booth_id      FK  ★ 부스는 여기서     booth_id      FK
+  account_id    FK                      account_id    FK
+  token_hash    UQ  HMAC · 원문 없음    token_hash    UQ  HMAC · 원문 없음
+  expires_at        30일                expires_at        30분
+  last_seen_at      5분마다만 갱신      used_at           1회용
+  revoked_at        즉시 무효화         requested_ip
+  ip · user_agent                       created_at
+  created_at
+```
+
+| 규칙 | 왜 |
+|---|---|
+| **세션의 부스는 `session.booth_id` 에서 읽는다** (`account.booth_id` 아님) | 지금은 1계정 = 1부스. 여러 부스로 넘어갈 때 조인 테이블만 붙이면 되게 길을 남겼다 |
+| **토큰은 HMAC 해시만** | DB 가 새도 세션을 쓸 수 없다. 키(`SESSION_SECRET`)를 바꾸면 전부 즉시 무효 |
+| **UPDATE 는 컬럼 단위** — session 은 `revoked_at`·`last_seen_at`, password_reset 은 `used_at` 만 | 누가 로그인한 세션인지(`account_id`)를 **누구도** 바꿀 수 없다. 바뀌면 남의 세션을 뺏는다 |
+| **account 는 세션을 SELECT·UPDATE 만** (INSERT 없음) | 만들 수 있으면 staff 가 토큰을 스스로 정해 owner 세션을 심는다. 세션은 로그인(system)만 만든다 |
+| **password_reset 은 system 만** | account·kiosk·superadmin 모두 0행 |
+
+> 두 테이블은 `drizzle-kit push` 가 아니라 **손으로 쓴 `drizzle/0003_auth.sql`** 로 만든다.
+> RLS 가 걸린 DB 에 push 하면 정책이 전부 지워진다 → `08` §13.1.4
+
+---
+
 ## 5. 대기번호 발급 — 동시성
 
 ### 5.1 이전 설계의 문제
@@ -712,8 +746,9 @@ ORDER BY 조리_대기 DESC NULLS LAST;
 7. BusinessDay     (Booth, Account FK)
 8. Order           (Booth, Kiosk FK)
 9. OrderItem       (Booth, Order, MenuItem FK)
-10. AuditLog       (Booth FK)
+10. AuditLog       (booth_id — FK 없음)
 11. WebhookEvent   (독립)
+11-1. Session · PasswordReset  (Booth, Account FK) — drizzle/0003_auth.sql (손으로 쓴 SQL)
 12. SuperAdmin     (독립)
 13. 인덱스
 14. RLS 정책
