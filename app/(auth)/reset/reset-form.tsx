@@ -7,7 +7,7 @@
  * ★ 토큰은 `#` 뒤에 있어서 서버로 전송되지 않는다 (요청 로그·Referer 에 안 남는다).
  *   읽자마자 주소창에서 지운다 — 화면 공유·방문 기록에 남지 않게.
  */
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Banner, Button } from "@/components/ui";
 import { requestResetAction, resetAction, type FormState } from "../actions";
 import { Field } from "../_components/field";
@@ -21,7 +21,15 @@ function readTokenFromHash(): string | null {
 export function ResetForm() {
   // undefined = 아직 주소를 안 읽음 (서버 렌더) · null = 토큰 없음
   const [token, setToken] = useState<string | null | undefined>(undefined);
-  useEffect(() => { setToken(readTokenFromHash()); }, []);
+  // ★ 주소는 **한 번만** 읽는다. 읽자마자 주소창에서 지우기 때문에 두 번째 읽기는 늘 빈 값이다.
+  //   React 는 effect 를 두 번 돌릴 수 있다 (개발 모드 Strict Mode 는 항상 두 번).
+  //   ref 에 담아두지 않으면 두 번째 실행이 "토큰 없음" 으로 덮어써서
+  //   메일 링크를 눌러도 이메일 입력 화면이 뜬다. (2026.09.10 실제 메일로 발견)
+  const captured = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (captured.current === undefined) captured.current = readTokenFromHash();
+    setToken(captured.current);
+  }, []);
 
   if (token === undefined) return <div className="h-40" aria-busy />;
   return token ? <NewPasswordForm token={token} /> : <RequestForm />;
