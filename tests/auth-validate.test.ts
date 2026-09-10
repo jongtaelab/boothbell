@@ -1,0 +1,30 @@
+/**
+ * 인증 입력 검증 — lib/auth/validate.ts
+ */
+import { describe, expect, it } from "vitest";
+import { logInInput, signUpInput } from "@/lib/auth/validate";
+
+describe("입력 검증", () => {
+  it("이메일은 공백을 떼고 소문자로 — 대소문자로 계정이 둘 생기지 않게", () => {
+    const r = signUpInput.parse({ email: "  Owner@Example.COM ", password: "0123456789", boothName: " 컴공 떡볶이 " });
+    expect(r.email).toBe("owner@example.com");
+    expect(r.boothName).toBe("컴공 떡볶이");
+    expect(logInInput.parse({ email: "Owner@Example.COM", password: "x" }).email).toBe("owner@example.com");
+  });
+
+  it("비밀번호 10자 미만 · 128자 초과는 가입 거부", () => {
+    expect(signUpInput.safeParse({ email: "a@b.co", password: "123456789", boothName: "x" }).success).toBe(false);
+    expect(signUpInput.safeParse({ email: "a@b.co", password: "a".repeat(129), boothName: "x" }).success).toBe(false);
+    expect(signUpInput.safeParse({ email: "a@b.co", password: "a".repeat(10), boothName: "x" }).success).toBe(true);
+  });
+
+  it("로그인은 길이 하한이 없다 — 짧아서 틀린 것과 달라서 틀린 것을 구분해 알려주지 않는다", () => {
+    expect(logInInput.safeParse({ email: "a@b.co", password: "1" }).success).toBe(true);
+    expect(logInInput.safeParse({ email: "a@b.co", password: "a".repeat(129) }).success).toBe(false);
+  });
+
+  it("부스 이름 비어 있음 · 40자 초과 거부", () => {
+    expect(signUpInput.safeParse({ email: "a@b.co", password: "0123456789", boothName: "   " }).success).toBe(false);
+    expect(signUpInput.safeParse({ email: "a@b.co", password: "0123456789", boothName: "가".repeat(41) }).success).toBe(false);
+  });
+});
