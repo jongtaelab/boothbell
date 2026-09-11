@@ -1,20 +1,20 @@
-/**
- * B3. 메뉴 관리
- * 권한: owner·staff
- * 명세: docs/07-screens.md 「B3」 · 목업: 부스벨-전체화면.html#s-B3Menu
- *
- * TODO 구현
- */
-export default function Page() {
+/** B3. 메뉴 관리 — staff+ 편집, 삭제만 owner. */
+import { PageHeader, PageShell } from "@/components/app";
+import { Banner } from "@/components/ui";
+import { boothContext, requireAccount } from "@/lib/auth";
+import { menu } from "@/lib/db/repo";
+import { withBooth } from "@/lib/db/tx";
+import { MenuManager } from "./menu-manager";
+
+export default async function Page() {
+  const session = await requireAccount();
+  const items = await withBooth(boothContext(session), (tx) => menu.listForAdmin(tx));
+  const readOnly = session.boothStatus !== "setup" && session.boothStatus !== "active";
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">B3</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">메뉴 관리</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「B3」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">B3Menu</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · owner·staff</p>
-    </main>
+    <PageShell>
+      <PageHeader eyebrow="B3" title="메뉴 관리" description="품절은 저장 버튼 없이 바로 손님 화면에 반영돼요." />
+      {readOnly && <Banner tone="warn" className="mb-4">현재 부스는 읽기 전용이라 메뉴를 바꿀 수 없어요.</Banner>}
+      <MenuManager initialItems={items} isOwner={session.role === "owner"} readOnly={readOnly} />
+    </PageShell>
   );
 }

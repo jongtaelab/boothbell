@@ -1,20 +1,20 @@
-/**
- * K4. 호출 화면
- * 권한: kiosk:display
- * 명세: docs/07-screens.md 「K4」 · 목업: 부스벨-전체화면.html#s-K4Display
- *
- * TODO 구현
- */
-export default function Page() {
-  return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">K4</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">호출 화면</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「K4」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">K4Display</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · kiosk:display</p>
-    </main>
-  );
+/** K4. 멀리서 보는 읽기 전용 호출 화면. */
+import { redirect } from "next/navigation";
+import { businessDay, orders } from "@/lib/db/repo";
+import { withBooth } from "@/lib/db/tx";
+import { getKioskSession, kioskContext } from "@/lib/kiosk";
+import { DisplayBoard } from "./display-board";
+
+export default async function Page() {
+  const session = await getKioskSession();
+  if (!session) redirect("/k/pair");
+  if (session.mode !== "display") redirect("/k/menu");
+  if (session.boothStatus === "deleting" || session.boothStatus === "suspended") {
+    return <main className="flex min-h-dvh items-center justify-center bg-ink-900 px-6 text-center text-3xl font-bold text-white">현재 주문 현황을 표시할 수 없습니다</main>;
+  }
+  const result = await withBooth(kioskContext(session), async (tx) => {
+    const day = await businessDay.getOpenBusinessDay(tx);
+    return day ? orders.listForDisplay(tx, day.serviceDate) : [];
+  });
+  return <DisplayBoard boothName={session.boothName} orders={result} />;
 }

@@ -1,20 +1,34 @@
-/**
- * P1. 랜딩
- * 권한: guest
- * 명세: docs/07-screens.md 「P1」 · 목업: 부스벨-전체화면.html#s-P1Landing
- *
- * TODO 구현
- */
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, Banknote, BellRing, Check, ClipboardList, Clock3, CookingPot, Landmark, Monitor, ShieldCheck } from "lucide-react";
+import { MarketingHeader } from "@/components/marketing";
+
+export const metadata: Metadata = { title: "대학 축제 부스를 위한 주문 키오스크", description: "손님이 태블릿에서 주문하고 부스 계좌나 현금으로 직접 결제합니다. 주문·조리·호출을 한 흐름으로 관리하세요." };
+
+function campaignHref(url: string) {
+  return `${url}${url.includes("?") ? "&" : "?"}utm_source=boothbell&utm_medium=product&utm_campaign=first_festival_2026`;
+}
+
 export default function Page() {
+  const campaignUrl = process.env.NEXT_PUBLIC_ZAEMIT_CAMPAIGN_URL;
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">P1</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">랜딩</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「P1」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">P1Landing</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · guest</p>
-    </main>
+    <><MarketingHeader /><main>
+      <section className="overflow-hidden bg-white"><div className="mx-auto grid max-w-[1200px] items-center gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-2 lg:py-28"><div><p className="text-sm font-bold text-brand-700">대학 축제 부스 운영자를 위해</p><h1 className="mt-4 text-4xl font-black leading-[1.16] tracking-tight text-ink-900 sm:text-6xl">주문받고 부르는 일,<br />부스벨이 정리합니다.</h1><p className="mt-6 max-w-xl text-lg leading-relaxed text-ink-600">손님이 태블릿에서 직접 주문하고, 부스 계좌로 바로 송금하거나 현금을 냅니다. 주문표와 조리 현황, 호출 번호가 한 흐름으로 이어집니다.</p><div className="mt-8 flex flex-wrap gap-3"><Link href="/demo" className="inline-flex h-14 items-center gap-2 rounded-md bg-brand-700 px-6 font-bold text-white">30초 만에 직접 체험 <ArrowRight size={19} /></Link>{campaignUrl && <a href={campaignHref(campaignUrl)} className="inline-flex h-14 items-center rounded-md border border-brand-700 px-6 font-bold text-brand-700">첫 축제 파트너 신청</a>}</div><div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-ink-600"><span>사업자등록 불필요</span><span>손님 결제 수수료 0원</span><span>부스 계좌 직접 입금</span></div></div><HeroPreview /></div></section>
+      <section className="bg-ink-900 text-white"><div className="mx-auto max-w-[1000px] px-4 py-16 text-center sm:px-6 sm:py-20"><p className="text-sm font-bold text-brand-300">피크타임의 풍경</p><h2 className="mt-3 text-3xl font-black sm:text-4xl">종이에 적고, 암산하고, 폰 알림을 눈으로 봅니다.</h2><p className="mx-auto mt-5 max-w-2xl text-lg leading-relaxed text-ink-300">주문 하나를 받는 동안 손은 메뉴판, 계산기, 계좌 알림, 번호표를 오갑니다. 저녁 7시에는 이 모든 일이 한꺼번에 터집니다.</p></div></section>
+      <Section eyebrow="작동 방식" title="세 단계면 끝납니다"><div className="grid gap-4 md:grid-cols-3"><Step icon={ClipboardList} number="1" title="손님이 주문" body="부스 태블릿에서 메뉴와 결제 방법을 직접 고릅니다." /><Step icon={Landmark} number="2" title="부스가 결제 확인" body="계좌 입금 또는 받은 현금을 확인하고 한 번 누릅니다." /><Step icon={BellRing} number="3" title="준비되면 호출" body="완료 번호가 앞 화면에 크게 뜨고, 동의한 손님에게 알립니다." /></div></Section>
+      <section className="bg-brand-50"><div className="mx-auto grid max-w-[1100px] gap-10 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-2"><div><p className="text-sm font-bold text-brand-700">가장 중요한 차이</p><h2 className="mt-3 text-3xl font-black text-ink-900 sm:text-4xl">돈이 부스벨을 거치지 않습니다.</h2><p className="mt-5 text-lg leading-relaxed text-ink-600">계좌이체는 부스가 등록한 자기 계좌로 바로 들어가고, 현금은 부스가 직접 받습니다. 부스벨은 결제대행사가 아니며 손님 돈을 받거나 보관하거나 대신 보내지 않습니다.</p></div><div className="grid gap-3"><Proof icon={Banknote} title="수수료 없이 직접 수령" body="손님 주문금액에 부스벨 수수료가 붙지 않습니다." /><Proof icon={ShieldCheck} title="입금 확인은 운영자가" body="은행 알림과 대기번호를 보고 부스가 직접 확인합니다." /><Proof icon={Clock3} title="현장에 맞춘 영업일" body="축제가 자정을 넘어도 시작과 마감 버튼 사이를 하루로 봅니다." /></div></div></section>
+      <Section eyebrow="기능" title="손님 화면과 운영 화면이 같이 움직입니다"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><Feature icon={ClipboardList} title="주문 큐" body="결제 대기와 환불, 취소를 한 손으로 처리합니다." /><Feature icon={CookingPot} title="조리 현황" body="무엇을 몇 개 만들어야 하는지 주문과 함께 봅니다." /><Feature icon={Monitor} title="호출 화면" body="멀리서도 보이는 큰 대기번호만 공개합니다." /><Feature icon={BellRing} title="문자 알림" body="동의한 번호만 받고 마감 후 7일에 삭제합니다." /><Feature icon={Landmark} title="매출 리포트" body="완료 주문만 이체·현금으로 나눠 집계합니다." /><Feature icon={Check} title="기기 연결" body="6자리 코드로 주문 태블릿과 현황판을 연결합니다." /></div></Section>
+      <section className="bg-white"><div className="mx-auto max-w-[900px] px-4 py-16 text-center sm:px-6 sm:py-20"><h2 className="text-3xl font-black text-ink-900">첫 축제 파트너를 찾고 있습니다.</h2><p className="mx-auto mt-4 max-w-2xl text-lg leading-relaxed text-ink-600">아직 없는 후기와 숫자를 꾸미지 않겠습니다. 실제 축제에서 함께 써 보고, 붐비는 순간에 무엇이 부족한지 관찰해 제품을 다듬습니다.</p>{campaignUrl ? <a href={campaignHref(campaignUrl)} className="mt-7 inline-flex h-14 items-center rounded-md bg-brand-700 px-6 font-bold text-white">첫 축제 무료로 신청하기</a> : <Link href="/signup" className="mt-7 inline-flex h-14 items-center rounded-md bg-brand-700 px-6 font-bold text-white">부스 계정 만들기</Link>}</div></section>
+      <Section eyebrow="FAQ" title="가입 전에 많이 묻는 것"><div className="mx-auto max-w-[800px] divide-y divide-ink-200 border-y border-ink-200">{FAQ.map(([q,a]) => <details key={q} className="group py-1"><summary className="flex min-h-16 cursor-pointer items-center justify-between gap-4 py-3 text-lg font-bold text-ink-900">{q}<span className="text-brand-700 group-open:rotate-45">＋</span></summary><p className="pb-5 leading-relaxed text-ink-600">{a}</p></details>)}</div></Section>
+      <section className="bg-brand-800 text-white"><div className="mx-auto max-w-[900px] px-4 py-16 text-center sm:px-6 sm:py-20"><h2 className="text-3xl font-black sm:text-4xl">이번 축제부터 손으로 적지 마세요.</h2><p className="mt-4 text-brand-100">가입하지 않아도 30초 데모에서 전체 흐름을 먼저 볼 수 있습니다.</p><Link href="/demo" className="mt-7 inline-flex h-14 items-center gap-2 rounded-md bg-white px-6 font-bold text-brand-800">30초 만에 직접 체험 <ArrowRight size={19} /></Link></div></section>
+    </main><footer className="bg-ink-950 px-4 py-8 text-center text-sm text-ink-400"><p>© 2026 BoothBell · 축제 부스 주문 운영 도구</p><div className="mt-3 flex justify-center gap-4"><Link href="/pricing">요금제</Link><Link href="/login">로그인</Link></div></footer></>
   );
 }
+
+const FAQ = [["돈은 누가 받나요?","계좌이체는 부스 계좌로 바로 들어가고 현금은 부스가 직접 받습니다. 부스벨은 돈을 받거나 보관하거나 대신 보내지 않습니다."],["사업자등록이 필요한가요?","대학 축제 부스 운영에 맞춘 도구라 부스벨 가입 자체에는 사업자등록이 필요하지 않습니다."],["태블릿이 꼭 필요한가요?","손님 주문용 화면은 태블릿을 권장하지만, 남는 스마트폰이나 노트북 브라우저로도 열 수 있습니다."],["환불은 어떻게 하나요?","운영 화면이 환불할 주문과 금액을 알려주며, 실제 환불은 부스가 손님에게 직접 합니다."],["카드 결제도 되나요?","지원하지 않습니다. 부스 계좌로 직접 이체하거나 부스에 현금을 내는 두 방식만 지원합니다."],["세팅은 얼마나 걸리나요?","부스명과 계좌, 메뉴를 등록하고 태블릿을 연결하면 됩니다. 익숙해지면 몇 분 안에 시작할 수 있습니다."]] as const;
+function Section({ eyebrow, title, children }: { eyebrow: string; title: string; children: React.ReactNode }) { return <section><div className="mx-auto max-w-[1100px] px-4 py-16 sm:px-6 sm:py-20"><p className="text-sm font-bold text-brand-700">{eyebrow}</p><h2 className="mb-9 mt-3 text-3xl font-black text-ink-900 sm:text-4xl">{title}</h2>{children}</div></section>; }
+function Step({ icon: Icon, number, title, body }: { icon: typeof BellRing; number: string; title: string; body: string }) { return <div className="rounded-xl border border-ink-100 bg-white p-5"><div className="flex size-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><Icon size={22} /></div><p className="mt-5 text-xs font-black text-brand-700">STEP {number}</p><h3 className="mt-1 text-xl font-bold text-ink-900">{title}</h3><p className="mt-2 leading-relaxed text-ink-600">{body}</p></div>; }
+function Feature({ icon: Icon, title, body }: { icon: typeof BellRing; title: string; body: string }) { return <div className="rounded-xl border border-ink-100 bg-white p-5"><Icon size={24} className="text-brand-700" /><h3 className="mt-4 text-lg font-bold text-ink-900">{title}</h3><p className="mt-2 text-sm leading-relaxed text-ink-600">{body}</p></div>; }
+function Proof({ icon: Icon, title, body }: { icon: typeof BellRing; title: string; body: string }) { return <div className="flex gap-4 rounded-xl bg-white p-5"><Icon size={24} className="shrink-0 text-brand-700" /><div><h3 className="font-bold text-ink-900">{title}</h3><p className="mt-1 text-sm leading-relaxed text-ink-600">{body}</p></div></div>; }
+function HeroPreview() { return <div className="relative mx-auto w-full max-w-[500px] rounded-[24px] bg-ink-900 p-3 shadow-lg"><div className="rounded-[16px] bg-ink-25 p-4"><div className="flex items-center justify-between"><strong className="text-brand-800">컴공과 주점</strong><span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">영업 중</span></div><div className="mt-4 grid grid-cols-2 gap-3"><MockMenu name="떡볶이" price="5,000원" /><MockMenu name="순대" price="4,000원" /><MockMenu name="어묵" price="3,000원" /><MockMenu name="콜라" price="2,000원" /></div><div className="mt-4 flex items-center justify-between rounded-xl bg-ink-900 p-3 text-white"><span className="text-sm">3개 담음</span><strong>13,000원 · 주문하기</strong></div></div></div>; }
+function MockMenu({ name, price }: { name: string; price: string }) { return <div className="overflow-hidden rounded-xl border border-ink-100 bg-white"><div className="aspect-[4/3] bg-brand-50" /><div className="p-3"><strong>{name}</strong><p className="mt-1 text-sm text-brand-700">{price}</p></div></div>; }

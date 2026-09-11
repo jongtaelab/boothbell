@@ -1,20 +1,6 @@
-/**
- * B1. 주문 관리
- * 권한: owner·staff
- * 명세: docs/07-screens.md 「B1」 · 목업: 부스벨-전체화면.html#s-B1Queue
- *
- * TODO 구현
- */
+/** B1의 정식 경로는 /app이다. 옛 목업·딥링크는 안전하게 정본으로 보낸다. */
+import { redirect } from "next/navigation";
+
 export default function Page() {
-  return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">B1</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">주문 관리</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「B1」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">B1Queue</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · owner·staff</p>
-    </main>
-  );
+  redirect("/app");
 }

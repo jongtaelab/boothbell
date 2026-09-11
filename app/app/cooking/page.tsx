@@ -1,20 +1,39 @@
-/**
- * B2. 조리 현황
- * 권한: owner·staff
- * 명세: docs/07-screens.md 「B2」 · 목업: 부스벨-전체화면.html#s-B2Cooking
- *
- * TODO 구현
- */
-export default function Page() {
+/** B2. 조리 대기와 조리 중 주문 처리. */
+import { redirect } from "next/navigation";
+import { PageHeader, PageShell } from "@/components/app";
+import { Banner } from "@/components/ui";
+import { boothContext, requireAccount } from "@/lib/auth";
+import { booth, businessDay, orders } from "@/lib/db/repo";
+import { withBooth } from "@/lib/db/tx";
+import { formatTime } from "@/lib/format";
+import { showsCookingTab } from "@/lib/order-status";
+import { CookingBoard } from "./cooking-board";
+
+export default async function Page() {
+  const session = await requireAccount();
+  const data = await withBooth(boothContext(session), async (tx) => {
+    const info = await booth.settings(tx);
+    const day = await businessDay.getOpenBusinessDay(tx);
+    if (!day) return { info, day, rows: [], items: [] };
+    return { info, day, rows: await orders.listForDay(tx, day.serviceDate), items: await orders.listItemsForDay(tx, day.serviceDate) };
+  });
+  if (!data.info || !data.day) redirect("/app");
+  const activeCount = data.rows.filter((order) => order.status === "PAID" || order.status === "PREPARING").length;
+  if (!showsCookingTab(data.info.orderSteps as 1 | 2 | 3, activeCount)) redirect("/app");
+  const summary = new Map<string, { name: string; waiting: number; preparing: number }>();
+  for (const item of data.items) {
+    if (item.status !== "PAID" && item.status !== "PREPARING") continue;
+    const current = summary.get(item.name) ?? { name: item.name, waiting: 0, preparing: 0 };
+    if (item.status === "PAID") current.waiting += item.quantity;
+    else current.preparing += item.quantity;
+    summary.set(item.name, current);
+  }
+  const cookingOrders = data.rows.map((row) => ({ id: row.id, queueNumber: row.queueNumber, totalAmount: row.totalAmount, status: row.status, paymentMethod: row.paymentMethod, createdAt: row.createdAt, items: data.items.filter((item) => item.orderId === row.id).map((item) => ({ name: item.name, quantity: item.quantity })) }));
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">B2</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">조리 현황</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「B2」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">B2Cooking</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · owner·staff</p>
-    </main>
+    <PageShell wide>
+      <PageHeader eyebrow="B2" title="조리" description={`영업 중 · ${formatTime(data.day.openedAt)} 시작`} />
+      {session.boothStatus !== "setup" && session.boothStatus !== "active" && <Banner tone="warn" className="mb-4">현재 부스는 읽기 전용입니다.</Banner>}
+      <CookingBoard orders={cookingOrders} summary={[...summary.values()]} orderSteps={data.info.orderSteps} listMode={data.info.listMode} pageSize={data.info.pageSize} readOnly={session.boothStatus !== "setup" && session.boothStatus !== "active"} />
+    </PageShell>
   );
 }

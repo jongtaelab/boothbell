@@ -1,20 +1,14 @@
-/**
- * S0. 슈퍼어드민 로그인
- * 권한: superadmin
- * 명세: docs/07-screens.md 「S0」 · 목업: 부스벨-전체화면.html#s-S0Login
- *
- * TODO 구현
- */
-export default function Page() {
-  return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">S0</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">슈퍼어드민 로그인</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「S0」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">S0Login</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · superadmin</p>
-    </main>
-  );
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { LockKeyhole } from "lucide-react";
+import { Banner, Card } from "@/components/ui";
+import { adminConfigured, requireAdmin } from "@/lib/admin";
+import { AdminLoginForm } from "./admin-login-form";
+
+export const metadata: Metadata = { title: "관리자 로그인 · 부스벨" };
+
+export default async function Page() {
+  if (await requireAdmin()) redirect("/admin");
+  const configured = adminConfigured();
+  return <main className="flex min-h-dvh items-center justify-center bg-ink-950 px-4 py-10"><Card className="w-full max-w-[420px] p-6 sm:p-8"><div className="flex size-12 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><LockKeyhole size={24} /></div><p className="mt-6 text-xs font-bold text-brand-700">S0 · 내부 운영</p><h1 className="mt-1 text-2xl font-bold text-ink-900">슈퍼어드민 로그인</h1><p className="mt-2 text-sm leading-relaxed text-ink-600">부스 계정과 완전히 분리된 8시간 세션이며 TOTP 2단계 인증이 필수입니다.</p>{configured ? <AdminLoginForm /> : <Banner tone="warn" className="mt-6">관리자 환경변수가 설정되지 않아 로그인이 비활성화되어 있습니다.</Banner>}</Card></main>;
 }

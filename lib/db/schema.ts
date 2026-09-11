@@ -125,6 +125,21 @@ export const passwordReset = pgTable("password_reset", {
   index("pwreset_account_idx").on(t.accountId),
 ]);
 
+/* ── TeamInvite : owner가 만드는 24시간 1회용 staff 초대 ───── */
+export const teamInvite = pgTable("team_invite", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => account.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("team_invite_token_uq").on(t.tokenHash),
+  index("team_invite_booth_idx").on(t.boothId, t.expiresAt),
+]);
+
 /* ── Subscription ───────────────────────────────────────────── */
 export const subscription = pgTable("subscription", {
   id:      uuid("id").primaryKey().defaultRandom(),
@@ -184,11 +199,13 @@ export const kiosk = pgTable("kiosk", {
   id:      uuid("id").primaryKey().defaultRandom(),
   boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
-  mode: kioskMode("mode").notNull(),          // 발급 시 고정. 나중에 못 바꾼다.
+  mode: kioskMode("mode").notNull(),          // owner 가 변경 가능. 세션은 매 요청 현재 값을 다시 읽는다.
   tokenHash:       text("token_hash"),
   pairingCode:     text("pairing_code"),      // 6자리 · 5분 · 1회용
   pairingExpires:  timestamp("pairing_expires", { withTimezone: true }),
+  pairingAttempts: integer("pairing_attempts").notNull().default(0),
   lastSeen:        timestamp("last_seen", { withTimezone: true }),
+  pairedAt:        timestamp("paired_at", { withTimezone: true }),
   revokedAt:       timestamp("revoked_at", { withTimezone: true }),
   createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -343,6 +360,6 @@ export const webhookEvent = pgTable("webhook_event", {
 ]);
 
 export const schema = {
-  booth, account, session, passwordReset, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
+  booth, account, session, passwordReset, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, auditLog, webhookEvent,
 };

@@ -1,20 +1,51 @@
-/**
- * B1. 세팅 · 진입
- * 권한: owner·staff
- * 명세: docs/07-screens.md 「B1」 · 목업: 부스벨-전체화면.html#s-B1Setup
- *
- * TODO 구현
- */
-export default function Page() {
+/** B1. 결제 확인과 환불 중심 주문 화면. */
+import Link from "next/link";
+import { PageHeader, PageShell } from "@/components/app";
+import { Banner } from "@/components/ui";
+import { boothContext, requireAccount } from "@/lib/auth";
+import { decrypt } from "@/lib/crypto";
+import { booth, businessDay, orders } from "@/lib/db/repo";
+import { withBooth } from "@/lib/db/tx";
+import { formatPhone, formatTime, todaySeoul } from "@/lib/format";
+import type { OrderSteps } from "@/lib/order-status";
+import { OrderBoard } from "./order-board";
+import { StartBusinessDay } from "./start-business-day";
+import { SetupChecklist } from "./setup-checklist";
+
+export default async function Page() {
+  const session = await requireAccount();
+  const data = await withBooth(boothContext(session), async (tx) => {
+    const info = await booth.settings(tx);
+    const day = await businessDay.getOpenBusinessDay(tx);
+    const readiness = info?.status === "setup" ? await booth.setupReadiness(tx) : null;
+    if (!day) return { info, day, rows: [], items: [], readiness };
+    return { info, day, rows: await orders.listForDay(tx, day.serviceDate), items: await orders.listItemsForDay(tx, day.serviceDate), readiness };
+  });
+  if (!data.info) return null;
+  if (data.info.status === "setup" && data.readiness) return <SetupChecklist boothName={data.info.name} readiness={data.readiness} owner={session.role === "owner"} />;
+  if (data.info.status !== "active" && !data.day) return <PageShell><PageHeader eyebrow="B1" title="주문" description="현재 이 부스에서는 영업을 시작할 수 없습니다." /><Banner tone="warn">부스 상태가 바뀔 때까지 기록 조회만 할 수 있습니다.</Banner></PageShell>;
+  if (!data.day) return <StartBusinessDay boothName={data.info.name} today={todaySeoul()} />;
+  const operationOrders = data.rows.map((row) => ({
+    id: row.id,
+    queueNumber: row.queueNumber,
+    totalAmount: row.totalAmount,
+    status: row.status,
+    paymentMethod: row.paymentMethod,
+    refundAmount: row.refundAmount,
+    refundDone: row.refundDone,
+    cancelReason: row.cancelReason,
+    cancelledAt: row.cancelledAt,
+    createdAt: row.createdAt,
+    cashReceived: row.cashReceived,
+    phone: row.phoneEnc ? formatPhone(decrypt(row.phoneEnc)) : null,
+    items: data.items.filter((item) => item.orderId === row.id).map((item) => ({ name: item.name, quantity: item.quantity })),
+  }));
+  const readOnly = session.boothStatus !== "active";
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">B1</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">세팅 · 진입</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「B1」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">B1Setup</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · owner·staff</p>
-    </main>
+    <PageShell wide>
+      <PageHeader eyebrow="B1" title="주문" description={`영업 중 · ${formatTime(data.day.openedAt)} 시작`} action={<Link href="/app/close" className="inline-flex h-12 items-center rounded-md border border-ink-200 bg-white px-4 font-semibold text-ink-700">마감</Link>} />
+      {readOnly && <Banner tone="warn" className="mb-4">현재 부스는 읽기 전용입니다.</Banner>}
+      <OrderBoard orders={operationOrders} orderSteps={data.info.orderSteps as OrderSteps} listMode={data.info.listMode} pageSize={data.info.pageSize} readOnly={readOnly} />
+    </PageShell>
   );
 }

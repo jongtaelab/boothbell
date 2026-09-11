@@ -1,0 +1,118 @@
+import { cache } from "react";
+import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
+import { auditLog, booth, kiosk } from "@/lib/db/schema";
+import type { BoothContext } from "@/lib/db/context";
+import { hashToken, isTokenShape, newToken } from "@/lib/auth/token";
+import type { ClientMeta } from "@/lib/auth/audit";
+import { readKioskToken } from "./cookie";
+import { kioskSystem } from "./system";
+
+export type KioskSession = {
+  kioskId: string;
+  boothId: string;
+  boothName: string;
+  boothStatus: "setup" | "active" | "closed" | "suspended" | "deleting";
+  mode: "order" | "display";
+};
+
+type PairResult =
+  | { ok: true; token: string; kiosk: KioskSession }
+  | { ok: false; error: string };
+
+const ipKey = (meta: ClientMeta) => meta.ip ?? "unknown";
+
+export async function pairKiosk(code: string, meta: ClientMeta): Promise<PairResult> {
+  if (!/^\d{6}$/.test(code)) return { ok: false, error: "6자리 코드를 확인해 주세요" };
+  return kioskSystem("pair", async (tx) => {
+    const [rate] = await tx.select({ n: count() }).from(auditLog).where(and(
+      eq(auditLog.action, "kiosk.pair_failed"),
+      eq(auditLog.ip, ipKey(meta)),
+      gt(auditLog.createdAt, sql`now() - interval '1 minute'`),
+    ));
+    if (Number(rate?.n ?? 0) >= 10) return { ok: false, error: "잠시 뒤 다시 시도해 주세요" };
+
+    const [row] = await tx.select({
+      kioskId: kiosk.id,
+      boothId: kiosk.boothId,
+      boothName: booth.name,
+      boothStatus: booth.status,
+      mode: kiosk.mode,
+      expires: kiosk.pairingExpires,
+      attempts: kiosk.pairingAttempts,
+    }).from(kiosk).innerJoin(booth, eq(booth.id, kiosk.boothId))
+      .where(and(eq(kiosk.pairingCode, code), isNull(kiosk.revokedAt))).limit(1);
+
+    const invalid = !row || !row.expires || row.expires.getTime() <= Date.now() || row.attempts >= 5;
+    if (invalid) {
+      if (row) {
+        const attempts = row.attempts + 1;
+        await tx.update(kiosk).set({
+          pairingAttempts: attempts,
+          pairingCode: attempts >= 5 ? null : code,
+          pairingExpires: attempts >= 5 ? null : row.expires,
+        }).where(eq(kiosk.id, row.kioskId));
+      }
+      await tx.insert(auditLog).values({
+        boothId: row?.boothId ?? null,
+        actorType: "system",
+        action: "kiosk.pair_failed",
+        targetType: row ? "kiosk" : null,
+        targetId: row?.kioskId ?? null,
+        ip: ipKey(meta),
+        userAgent: meta.userAgent?.slice(0, 300) ?? null,
+      });
+      return { ok: false, error: "코드가 맞지 않거나 시간이 지났어요" };
+    }
+
+    const token = newToken();
+    await tx.update(kiosk).set({
+      tokenHash: hashToken(token),
+      pairingCode: null,
+      pairingExpires: null,
+      pairingAttempts: 0,
+      pairedAt: sql`now()`,
+      lastSeen: sql`now()`,
+    }).where(eq(kiosk.id, row.kioskId));
+    await tx.insert(auditLog).values({
+      boothId: row.boothId,
+      actorType: "kiosk",
+      actorId: row.kioskId,
+      action: "kiosk.paired",
+      targetType: "kiosk",
+      targetId: row.kioskId,
+      ip: ipKey(meta),
+      userAgent: meta.userAgent?.slice(0, 300) ?? null,
+    });
+    return { ok: true, token, kiosk: { ...row, kioskId: row.kioskId } };
+  });
+}
+
+export async function resolveKioskToken(token: unknown): Promise<KioskSession | null> {
+  if (!isTokenShape(token)) return null;
+  return kioskSystem("resolve", async (tx) => {
+    const [row] = await tx.select({
+      kioskId: kiosk.id,
+      boothId: kiosk.boothId,
+      boothName: booth.name,
+      boothStatus: booth.status,
+      mode: kiosk.mode,
+    }).from(kiosk).innerJoin(booth, eq(booth.id, kiosk.boothId)).where(and(
+      eq(kiosk.tokenHash, hashToken(token)),
+      isNull(kiosk.revokedAt),
+    )).limit(1);
+    if (row) await tx.update(kiosk).set({ lastSeen: sql`now()` }).where(eq(kiosk.id, row.kioskId));
+    return row ?? null;
+  });
+}
+
+export const getKioskSession = cache(async () => resolveKioskToken(await readKioskToken()));
+
+export async function requireKiosk(mode?: "order" | "display"): Promise<KioskSession | null> {
+  const session = await getKioskSession();
+  if (!session || (mode && session.mode !== mode)) return null;
+  return session;
+}
+
+export function kioskContext(session: KioskSession): Extract<BoothContext, { type: "kiosk" }> {
+  return { type: "kiosk", boothId: session.boothId, kioskId: session.kioskId, mode: session.mode };
+}

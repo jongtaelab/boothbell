@@ -1,24 +1,46 @@
-/**
- * B4. 부스 설정
- * 권한: owner
- * 명세: docs/07-screens.md 「B4」 · 목업: 부스벨-전체화면.html#s-B4Settings
- *
- * TODO 구현
- */
-import { requireOwner } from "@/lib/auth";
+/** B4. 부스 설정 — owner 전용. */
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import { Smartphone, UserRoundCog, UserX } from "lucide-react";
+import { PageHeader, PageShell } from "@/components/app";
+import { boothContext, requireOwner } from "@/lib/auth";
+import { decrypt } from "@/lib/crypto";
+import { booth } from "@/lib/db/repo";
+import { withBooth } from "@/lib/db/tx";
+import { SettingsForm } from "./settings-form";
 
 export default async function Page() {
-  // owner 전용 — 계좌·기기는 대표만 (04 §2). 화면을 숨기는 것만으로는 권한이 아니다.
-  await requireOwner();
+  const session = await requireOwner();
+  const settings = await withBooth(boothContext(session), (tx) => booth.settings(tx));
+  if (!settings) notFound();
+  let accountNumber = "";
+  if (settings.accountNumberEnc) accountNumber = decrypt(settings.accountNumberEnc);
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">B4</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">부스 설정</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「B4」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">B4Settings</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · owner</p>
-    </main>
+    <PageShell>
+      <PageHeader eyebrow="B4" title="부스 설정" description="손님에게 보일 정보와 주문 처리 방식을 정해요." />
+      <div className="mb-5 grid grid-cols-3 gap-2">
+        <SettingsLink href="/app/devices" icon={Smartphone} label="기기" />
+        <SettingsLink href="/app/team" icon={UserRoundCog} label="팀원" />
+        <SettingsLink href="/app/account" icon={UserX} label="내 계정" />
+      </div>
+      <SettingsForm
+        readOnly={session.boothStatus !== "setup" && session.boothStatus !== "active"}
+        values={{
+          name: settings.name,
+          accountHolder: settings.accountHolder ?? "",
+          bankName: settings.bankName ?? "",
+          accountNumber,
+          orderSteps: settings.orderSteps,
+          listMode: settings.listMode,
+          pageSize: settings.pageSize,
+          notifyEnabled: settings.notifyEnabled,
+          qrImageUrl: settings.qrImageUrl,
+        }}
+      />
+    </PageShell>
   );
+}
+
+function SettingsLink({ href, icon: Icon, label }: { href: string; icon: typeof Smartphone; label: string }) {
+  return <Link href={href} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-ink-200 bg-white text-sm font-semibold text-ink-700 hover:border-brand-700"><Icon size={20} className="text-brand-700" />{label}</Link>;
 }
