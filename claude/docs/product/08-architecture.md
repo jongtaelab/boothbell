@@ -364,11 +364,13 @@ app/
 
 lib/
   db/                스키마 · 마이그레이션 · 리포지토리
-  auth/              세션 · 기기 토큰 · 2FA
+  auth/              가입 · 로그인 · 세션 · 비밀번호 재설정 (2026.09.10) · 기기 토큰 · 2FA(예정)
+  mail/              메일 발송 (Resend) — 비밀번호 재설정 전용
   domain/            주문 상태 머신 · 대기번호 · 금액·거스름돈 계산 · 영업일(시재)
   audit/             감사 로그 기록
   billing/           구독 · 라이선스 · 그로블 웹훅
   notify/            문자 발송 (알리고) · 한도·크레딧 관리 · 전화번호 파기 (마감 후 7일 · cron)
+  withdrawal/        계정·부스 탈퇴 · 구독 해지 · Storage 정리 · 삭제 재시도
 ```
 
 ### 8.1 격리 원칙
@@ -469,9 +471,10 @@ Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-06
 
 | 연동 | 용도 | 실패해도 되나 |
 |---|---|---|
-| Supabase | DB·인증·저장소 | **안 됨** |
+| Supabase | DB·저장소 (인증은 **자체** — §13.8) | **안 됨** |
 | 그로블 | 구독 결제 웹훅 | 유실 시 라이선스 수동 발급 |
 | **알리고** | **문자 알림 발송** | **된다. 보조 수단** |
+| **Resend** | **비밀번호 재설정 메일** (2026.09.10) | 된다 — 화면은 같은 문구, 서버 로그만 남는다. 단 **유일한 복구 경로라 오래 끊기면 안 된다.** 키는 발송 전용 · 운영 전 도메인 인증 필수 (`10` §9) |
 
 **알리고 연동 규칙**
 
@@ -525,10 +528,11 @@ Storage 버킷은 두 개 — 송금 QR 이미지, 메뉴 사진([DECISIONS D-06
 | 프로젝트 뼈대 | **완료** — `boothbell/` |
 | 디자인 토큰 | **완료** — `app/globals.css` |
 | 공통 컴포넌트 | **완료** — 버튼·배지·카드·배너·스켈레톤·빈상태 |
-| DB 스키마 | **완료** — `lib/db/schema.ts` (테이블 12개 — `business_day` 포함, 2026.09.09 설계 반영 중) |
-| RLS 정책 | **작성 완료** — `drizzle/0001_rls.sql` (**정책 37개** · 재실행 가능) · **DB 미적용** |
-| 화면 | 라우트 25개 골격만. 내용 없음 |
-| Supabase · Vercel | **미생성** |
+| DB 스키마 | **적용 완료** — `lib/db/schema.ts` (테이블 **14개** — 2026.09.10 `session` · `password_reset` 추가) |
+| RLS 정책 | **적용·검증 완료** — `drizzle/0001_rls.sql` (**정책 42개** · 재실행 가능) |
+| 인증 | **완료** (2026.09.10) — 가입·로그인·재설정 · `lib/auth/` · 실 DB 흐름 테스트 |
+| 화면 | 인증 3개(A1·A2·A3) 동작 · 나머지 라우트는 골격 |
+| Supabase · Vercel | **생성 완료** — §13.1 · §13.5 |
 
 ### 13.1 Supabase 프로젝트
 
@@ -652,6 +656,34 @@ Preview 는 Vercel Authentication 뒤에 있어 팀원만 볼 수 있다.
 `commit` 을 함께 찍으면 브랜치 별칭이 옛 배포를 가리키는 경우도 같이 걸러진다.
 **원인을 찾으면 지운다.**
 
+### 13.1.4 🔴 RLS 가 걸린 DB 에 `drizzle-kit push` 를 하면 정책이 전부 사라진다 (2026.09.10 — 소스로 확인)
+
+**증상이 없다.** 명령은 성공하고, 확인 창도 안 뜨고, 앱도 계속 돈다. **격리만 0이 된다.**
+
+drizzle-kit 0.31 은 DB 를 읽어서 테이블마다 RLS 가 켜져 있는지 · 어떤 정책이 있는지를 가져온다.
+그리고 `schema.ts` 와 비교한다. 우리 `schema.ts` 에는 정책이 없다 — 정책은 `0001_rls.sql` 에 있다.
+
+```
+DB        : RLS 켜짐 · 정책 42개
+schema.ts : RLS 모름 · 정책 0개
+    ↓ drizzle-kit 이 보기에 "정책을 지우고 RLS 를 끄는 변경"
+DROP POLICY … × 42   ALTER TABLE … DISABLE ROW LEVEL SECURITY × 14
+```
+
+정책 삭제는 **"데이터 손실" 로 분류되지 않아서** `--force` 없이도, `strict: true` 에서도 따로 묻지 않는다.
+근거: `node_modules/drizzle-kit/bin.cjs` — DB 의 `rls_enabled` 를 읽고(18096행 부근),
+정책이 사라진 테이블에 `disable_rls` 를 만든다(28740행 부근).
+
+**그래서**
+- `package.json` 의 `db:push` 는 **이유를 출력하고 실패**하게 막았다
+- 새 테이블은 `drizzle/0003_auth.sql` 처럼 **SQL 로 직접** 쓰고 `db:setup` 이 정책보다 먼저 돌린다
+- `schema.ts` 와 실제 DB 가 어긋나지 않는지 `tests/auth-flow.test.ts` 가 컬럼을 비교한다
+- 정말 push 가 필요하면 `npx drizzle-kit push` **바로 뒤에** `npm run db:setup` — 그러면 정책이 다시 들어가고
+  `db:setup` 이 42개 · RLS · FORCE 를 전부 검사한다
+
+> 나중에 제대로 고치려면: 정책을 `schema.ts` 에 `pgPolicy` 로 옮기거나, 직접 쓴 마이그레이션 체계로 간다.
+> 둘 다 이번 범위가 아니다 — 지금은 **실수로 누를 수 없게** 만든 것까지다.
+
 ### 13.2 환경 변수
 
 ```bash
@@ -667,18 +699,21 @@ openssl rand -base64 32   # SESSION_SECRET 에 넣는다
 ### 13.3 스키마와 RLS 적용
 
 ```bash
-npm run db:push     # 테이블 생성
-npm run db:setup    # RLS 정책 적용   ★ 빠뜨리면 정책이 없다
-npm run db:role     # 앱 전용 역할     ★ 빠뜨리면 정책이 있어도 무시된다 (§13.1.1)
-npm run verify      # 타입 검사 + 격리 규칙 테스트
+# 빈 DB 에 처음 한 번만 — 초기 12개 테이블
+npx drizzle-kit push --force && npm run db:setup     # ★ 두 명령을 반드시 붙여서 (§13.1.4)
+
+# 그 뒤로는 이것만
+npm run db:setup    # 추가 테이블(0003_auth.sql) → RLS 정책(0001)   ★ 빠뜨리면 정책이 없다
+npm run db:role     # 앱 전용 역할 · 컬럼 권한                         ★ 빠뜨리면 정책이 있어도 무시된다 (§13.1.1)
+npm run verify      # 타입 검사 + 격리 규칙 테스트 + 실 DB 격리·인증 흐름
 ```
 
-> **세 단계가 모두 필요하다.** 하나라도 빠지면 격리가 없고, **셋 다 에러 없이 조용히 실패한다.**
-> `db:push` 만 하면 정책이 없어 전부 차단(고장)되고,
+> **단계가 모두 필요하다.** 하나라도 빠지면 격리가 없고, **전부 에러 없이 조용히 실패한다.**
+> 테이블만 만들면 정책이 없어 전부 차단(고장)되고,
 > `db:setup` 까지만 하면 정책은 있지만 `postgres` 역할이 우회한다(유출).
 
-> **`db:push` 는 대화형 확인을 요구한다.** CI·비대화형 셸에서는 `npx drizzle-kit push --force` 를 쓴다.
-> 빈 DB 에 처음 적용할 때만 그렇게 하고, **데이터가 있는 DB 에는 쓰지 않는다.**
+> 🔴 **`npm run db:push` 는 막혀 있다** (2026.09.10). RLS 가 걸린 DB 에 drizzle-kit push 를 하면
+> **정책을 전부 지우고 RLS 를 끈다** → §13.1.4. 새 테이블은 `drizzle/000N_*.sql` 로 직접 쓴다.
 
 `db:setup` 은 **몇 번을 돌려도 된다.** 각 `CREATE POLICY` 앞에 `DROP POLICY IF EXISTS` 가 있다.
 정책 수·누락 테이블·RLS 꺼진 테이블을 스크립트가 스스로 확인하고, 어긋나면 실패로 끝난다.
@@ -686,7 +721,7 @@ npm run verify      # 타입 검사 + 격리 규칙 테스트
 손으로 확인하려면 —
 
 ```sql
--- 정책이 37개인가
+-- 정책이 42개인가
 SELECT count(*) FROM pg_policies WHERE schemaname = 'public';
 
 -- RLS 가 켜지지 않은 테이블이 있는가 (0행이어야 한다)
@@ -699,7 +734,8 @@ WHERE schemaname = 'public' AND NOT rowsecurity;
 > 서브쿼리에 `schemaname` 조건이 없어서, 다른 스키마에 같은 이름의 테이블이 RLS 켜진 채 있으면
 > **`public` 쪽이 꺼져 있어도 결과에서 빠졌다.** 못 잡고 지나가는 방향으로 틀린 쿼리였다.
 
-> **정책 수(37)를 바꿨다면 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다.**
+> **정책 수(42)를 바꿨다면 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다.**
+> (37 → 42 : 2026.09.10 인증 — `session` 3 · `password_reset` 1 · `audit_log` system 읽기 1)
 > 숫자가 안 맞은 채로 두면 이 검증은 아무것도 못 잡는다.
 
 ### 13.4 격리를 실제로 확인한다
@@ -758,7 +794,7 @@ Pro 전환은 축제 직전에 한다. 평시에는 무료로 충분하다 → �
 | 확인 | 방법 | 왜 |
 |---|---|---|
 | 그로블 웹훅에 리다이렉트가 없다 | `curl -i -X POST <URL>` — **슬래시 없이** | 3xx 는 재시도 없이 최종 실패 → §11 · §13.6.2 |
-| cron 3종이 인증을 요구한다 | `curl -i <URL>` → 401 이어야 한다 | `CRON_SECRET` 없이 열려 있으면 아무나 파기 잡을 부른다 |
+| cron이 인증을 요구한다 | `curl -i <URL>` → 401 이어야 한다 | `CRON_SECRET` 없이 열려 있으면 아무나 파기·탈퇴 재시도 잡을 부른다 |
 | `/api/health` 가 DB 를 건드린다 | `curl <URL>/api/health` → `{"db":true}` | 앱만 깨우면 무료 플랜 정지를 못 막는다 |
 | **함수가 서울에서 돈다** | **동적 라우트**의 `x-vercel-id` 두 번째 칸이 `icn1` | §13.6.1 — **정적 페이지만 보면 속는다** |
 | RLS 가 운영 DB 에도 켜져 있다 | §13.3 의 두 번째 쿼리 | Preview 에만 적용하는 실수가 흔하다 |
@@ -824,4 +860,3 @@ Next.js 기본 동작이라 코드로 막기 어렵다. **등록할 때 슬래�
 | Supabase Auth | 부스 격리를 `app.booth_id` 세션 컨텍스트로 직접 다룬다. Auth 의 JWT 클레임과 이중 관리하면 격리 기준이 둘이 된다 |
 | Realtime (WebSocket) | 축제장 네트워크에서 재연결 비용이 크다. 폴링 + 지터가 더 튼튼하다 → §7 |
 | 자동 마이그레이션 배포 | 축제 당일 스키마가 저절로 바뀌면 안 된다. `db:push` 는 사람이 실행한다 |
-

@@ -139,4 +139,144 @@ describe.skipIf(!HAS_DB)("부스 격리 — 실 DB", () => {
       "감사 로그를 지울 수 있습니다",
     ).rejects.toThrow();
   });
+
+  /* ── 인증 테이블 (2026.09.10) ────────────────────────────────────────── */
+
+  type Ids = { a: string; b: string; accA: string; accB: string; sesA: string; sesB: string };
+
+  /** 부스 A·B 에 계정·세션·재설정 링크를 하나씩. 부스를 지우면 전부 따라 지워진다 (CASCADE). */
+  async function seedAuth(): Promise<Ids> {
+    const { a, b } = await seed();
+    const { withSystem } = await import("@/lib/db/tx");
+    return withSystem(async (tx) => {
+      const acc = (await tx.execute(sql`
+        INSERT INTO account (booth_id, email, password_hash, role, name) VALUES
+          (${a}, 'verify-isolation-a@example.invalid', 'x', 'owner', 'A'),
+          (${b}, 'verify-isolation-b@example.invalid', 'x', 'owner', 'B')
+        RETURNING id, booth_id
+      `)) as unknown as { id: string; booth_id: string }[];
+      const accA = acc.find((r) => r.booth_id === a)!.id;
+      const accB = acc.find((r) => r.booth_id === b)!.id;
+      const ses = (await tx.execute(sql`
+        INSERT INTO session (booth_id, account_id, token_hash, expires_at) VALUES
+          (${a}, ${accA}, ${"iso-a-" + a}, now() + interval '1 day'),
+          (${b}, ${accB}, ${"iso-b-" + b}, now() + interval '1 day')
+        RETURNING id, booth_id
+      `)) as unknown as { id: string; booth_id: string }[];
+      await tx.execute(sql`
+        INSERT INTO password_reset (booth_id, account_id, token_hash, expires_at)
+        VALUES (${a}, ${accA}, ${"iso-reset-" + a}, now() + interval '30 minutes')
+      `);
+      return {
+        a, b, accA, accB,
+        sesA: ses.find((r) => r.booth_id === a)!.id,
+        sesB: ses.find((r) => r.booth_id === b)!.id,
+      };
+    });
+  }
+
+  /** drizzle 0.45 는 DB 에러를 "Failed query" 로 감싼다. 진짜 이유는 cause 에 있다. */
+  async function rejectionReason(p: Promise<unknown>): Promise<string> {
+    try { await p; return "(거부되지 않음)"; } catch (e) {
+      const err = e as { message?: string; cause?: { message?: string } };
+      return `${err.message ?? ""} | ${err.cause?.message ?? ""}`;
+    }
+  }
+
+  const ownerOf = (boothId: string, accountId: string) =>
+    ({ type: "account", boothId, accountId, role: "owner" }) as const;
+
+  async function countAs(ctx: Parameters<typeof import("@/lib/db/tx").withBooth>[0], q: SQL): Promise<number> {
+    const { withBooth } = await import("@/lib/db/tx");
+    const [row] = (await withBooth(ctx, (tx) => tx.execute(q))) as unknown as { c: number }[];
+    return row?.c ?? -1;
+  }
+
+  it("세션 — 내 부스 것만 보이고 남의 부스 것은 0행", async () => {
+    const ids = await seedAuth();
+    // 양성 대조: 내 세션은 보인다
+    expect(await countAs(ownerOf(ids.a, ids.accA), sql`SELECT count(*)::int AS c FROM session`)).toBe(1);
+    expect(
+      await countAs(ownerOf(ids.a, ids.accA), sql`SELECT count(*)::int AS c FROM session WHERE booth_id = ${ids.b}`),
+      "남의 부스 세션이 보입니다",
+    ).toBe(0);
+  });
+
+  it("세션 — 키오스크는 볼 수 없다", async () => {
+    const ids = await seedAuth();
+    expect(await countAs({ type: "kiosk", boothId: ids.a, kioskId: ids.a, mode: "order" },
+      sql`SELECT count(*)::int AS c FROM session`)).toBe(0);
+  });
+
+  it("세션 — 계정은 세션을 만들 수 없다 (위조 방지)", async () => {
+    // 만들 수 있으면 staff 가 토큰을 스스로 정해 owner 세션을 심는다
+    const ids = await seedAuth();
+    const { withBooth } = await import("@/lib/db/tx");
+    await expect(
+      withBooth(ownerOf(ids.a, ids.accA), (tx) => tx.execute(sql`
+        INSERT INTO session (booth_id, account_id, token_hash, expires_at)
+        VALUES (${ids.a}, ${ids.accA}, 'forged', now() + interval '1 day')
+      `)),
+      "계정이 세션을 직접 만들 수 있습니다",
+    ).rejects.toThrow();
+  });
+
+  it("세션 — 누구의 세션인지(account_id)는 바꿀 수 없다 (컬럼 권한)", async () => {
+    const ids = await seedAuth();
+    const { withBooth, withSystem } = await import("@/lib/db/tx");
+    expect(
+      await rejectionReason(withBooth(ownerOf(ids.a, ids.accA), (tx) =>
+        tx.execute(sql`UPDATE session SET account_id = ${ids.accA} WHERE id = ${ids.sesA}`))),
+      "account 가 session.account_id 를 바꿀 수 있습니다",
+    ).toMatch(/permission denied for table session/);
+    // system 도 못 바꾼다 — 로그인 경로에서 실수해도 남의 세션을 뺏지 못하게
+    expect(
+      await rejectionReason(withSystem((tx) =>
+        tx.execute(sql`UPDATE session SET token_hash = 'x' WHERE id = ${ids.sesA}`))),
+      "system 이 session.token_hash 를 바꿀 수 있습니다",
+    ).toMatch(/permission denied for table session/);
+    // 양성 대조: 끊기(revoked_at)는 된다
+    await withBooth(ownerOf(ids.a, ids.accA), (tx) =>
+      tx.execute(sql`UPDATE session SET revoked_at = now() WHERE id = ${ids.sesA}`));
+  });
+
+  it("세션 — 남의 부스 세션은 끊을 수 없다", async () => {
+    const ids = await seedAuth();
+    const { withBooth, withSystem } = await import("@/lib/db/tx");
+    await withBooth(ownerOf(ids.a, ids.accA), (tx) =>
+      tx.execute(sql`UPDATE session SET revoked_at = now() WHERE id = ${ids.sesB}`));
+    const [row] = (await withSystem((tx) =>
+      tx.execute(sql`SELECT revoked_at FROM session WHERE id = ${ids.sesB}`),
+    )) as unknown as { revoked_at: Date | null }[];
+    expect(row?.revoked_at, "남의 부스 세션이 끊겼습니다").toBeNull();
+  });
+
+  it("재설정 링크 — 계정·키오스크 모두 0행 (system 만)", async () => {
+    const ids = await seedAuth();
+    expect(await countAs(ownerOf(ids.a, ids.accA), sql`SELECT count(*)::int AS c FROM password_reset`)).toBe(0);
+    expect(await countAs({ type: "kiosk", boothId: ids.a, kioskId: ids.a, mode: "order" },
+      sql`SELECT count(*)::int AS c FROM password_reset`)).toBe(0);
+    // 양성 대조: system 은 본다
+    const { withSystem } = await import("@/lib/db/tx");
+    const [row] = (await withSystem((tx) =>
+      tx.execute(sql`SELECT count(*)::int AS c FROM password_reset WHERE booth_id = ${ids.a}`),
+    )) as unknown as { c: number }[];
+    expect(row?.c).toBe(1);
+  });
+
+  it("감사 로그 — system 은 인증 기록(auth.*)만 읽는다", async () => {
+    const { a } = await seed();
+    const { withSystem } = await import("@/lib/db/tx");
+    // 인증이 아닌 기록 하나 · 인증 기록 하나. 감사 로그는 지울 수 없어 테스트마다 두 줄씩 남는다.
+    await withSystem((tx) => tx.execute(sql`
+      INSERT INTO audit_log (booth_id, actor_type, action, ip)
+      VALUES (${a}, 'system', 'test.isolation', 'isolation-probe'),
+             (${a}, 'system', 'auth.isolation_probe', 'isolation-probe')
+    `));
+    const rows = (await withSystem((tx) => tx.execute(sql`
+      SELECT action FROM audit_log WHERE booth_id = ${a}
+    `))) as unknown as { action: string }[];
+    expect(rows.some((r) => r.action === "auth.isolation_probe"), "양성 대조 — 인증 기록이 안 보입니다").toBe(true);
+    expect(rows.some((r) => !r.action.startsWith("auth.")), "system 이 인증 외 감사 기록을 봅니다").toBe(false);
+  });
 });

@@ -14,7 +14,7 @@ import {
 import { sql } from "drizzle-orm";
 
 /* ── enum ──────────────────────────────────────────────────── */
-export const boothStatus = pgEnum("booth_status", ["setup", "active", "closed", "suspended"]);
+export const boothStatus = pgEnum("booth_status", ["setup", "active", "closed", "suspended", "deleting"]);
 export const accountRole = pgEnum("account_role", ["owner", "staff"]);
 export const kioskMode   = pgEnum("kiosk_mode", ["order", "display"]);
 export const orderStatus = pgEnum("order_status", [
@@ -29,6 +29,9 @@ export const listMode      = pgEnum("list_mode", ["scroll", "pages"]);
 export const notifyStatus = pgEnum("notify_status", ["none", "pending", "sent", "failed", "skipped"]);
 export const subStatus    = pgEnum("subscription_status", ["active", "grace", "expired", "cancelled"]);
 export const actorType    = pgEnum("actor_type", ["account", "kiosk", "superadmin", "system"]);
+export const withdrawalScope = pgEnum("withdrawal_scope", ["account", "booth"]);
+export const withdrawalMode = pgEnum("withdrawal_mode", ["grace", "immediate"]);
+export const withdrawalStatus = pgEnum("withdrawal_status", ["pending", "cancelled", "processing", "completed", "failed"]);
 
 /* ── Booth : 구독 주체 · 판매 채널 · 격리 경계 ───────────────── */
 export const booth = pgTable("booth", {
@@ -76,10 +79,50 @@ export const account = pgTable("account", {
   name:         text("name").notNull(),
   emailVerified: boolean("email_verified").notNull().default(false),
   lastLoginAt:  timestamp("last_login_at", { withTimezone: true }),
+  deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true }),
+  deletionScheduledAt: timestamp("deletion_scheduled_at", { withTimezone: true }),
   createdAt:    timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("account_email_uq").on(t.email),
   index("account_booth_idx").on(t.boothId),
+]);
+
+/* ── Session : 로그인 세션. 쿠키엔 원문, DB엔 해시만 ──────────────
+ * 즉시 무효화(04 §5.1)가 필요해서 서명 쿠키가 아니라 테이블이다.
+ * ★ 부스는 account.booth_id 가 아니라 여기 booth_id 에서 읽는다 —
+ *   1계정=여러부스로 넘어갈 길을 남긴다 (in-progress/2026-09-10_한계정_여러부스_검토)
+ * ★ UPDATE 는 revoked_at · last_seen_at 컬럼만 허용된다 (drizzle/0002_app_role.sql).
+ *   누가 로그인한 세션인지(account_id)는 아무도 바꿀 수 없다. */
+export const session = pgTable("session", {
+  id:        uuid("id").primaryKey().defaultRandom(),
+  boothId:   uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  accountId: uuid("account_id").notNull().references(() => account.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt:  timestamp("expires_at", { withTimezone: true }).notNull(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedAt:  timestamp("revoked_at", { withTimezone: true }),
+  ip:        text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("session_token_uq").on(t.tokenHash),
+  index("session_account_idx").on(t.accountId),
+]);
+
+/* ── PasswordReset : 재설정 링크. 1회용 · 30분 (04 §5.1) ─────────
+ * system 만 읽고 쓴다. account·kiosk·superadmin 은 0행. */
+export const passwordReset = pgTable("password_reset", {
+  id:        uuid("id").primaryKey().defaultRandom(),
+  boothId:   uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  accountId: uuid("account_id").notNull().references(() => account.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt:    timestamp("used_at", { withTimezone: true }),
+  requestedIp: text("requested_ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("pwreset_token_uq").on(t.tokenHash),
+  index("pwreset_account_idx").on(t.accountId),
 ]);
 
 /* ── Subscription ───────────────────────────────────────────── */
@@ -98,6 +141,43 @@ export const subscription = pgTable("subscription", {
   createdAt:   timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:   timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("subscription_booth_idx").on(t.boothId, t.status)]);
+
+/* 삭제 대상과 FK를 맺지 않는다. 삭제 완료 뒤에도 상태만 남기는 운영 원장이다. */
+export const withdrawalRequest = pgTable("withdrawal_request", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  scope: withdrawalScope("scope").notNull(),
+  mode: withdrawalMode("mode").notNull(),
+  status: withdrawalStatus("status").notNull().default("pending"),
+  accountId: uuid("account_id").notNull(),
+  boothId: uuid("booth_id").notNull(),
+  previousBoothStatus: text("previous_booth_status"),
+  purgeAt: timestamp("purge_at", { withTimezone: true }).notNull(),
+  recoveryTokenHash: text("recovery_token_hash"),
+  idempotencyKey: text("idempotency_key").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  lastErrorCode: text("last_error_code"),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("withdrawal_idempotency_uq").on(t.idempotencyKey),
+  uniqueIndex("withdrawal_recovery_token_uq").on(t.recoveryTokenHash),
+  index("withdrawal_due_idx").on(t.status, t.purgeAt),
+]);
+
+export const legalBillingRecord = pgTable("legal_billing_record", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  withdrawalRequestId: uuid("withdrawal_request_id").notNull(),
+  provider: text("provider").notNull(),
+  providerRef: text("provider_ref").notNull(),
+  plan: text("plan").notNull(),
+  status: text("status").notNull(),
+  periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+  periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+  retentionUntil: timestamp("retention_until", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("legal_billing_retention_idx").on(t.retentionUntil)]);
 
 /* ── Kiosk : 손님 기기. 계정이 아니라 기기 토큰이다 ──────────── */
 export const kiosk = pgTable("kiosk", {
@@ -223,7 +303,11 @@ export const notifyCounter = pgTable("notify_counter", {
 /* ── AuditLog : append-only. 수정·삭제 경로를 만들지 않는다 ──── */
 export const auditLog = pgTable("audit_log", {
   id:      uuid("id").primaryKey().defaultRandom(),
-  boothId: uuid("booth_id").references(() => booth.id, { onDelete: "set null" }),
+  // ★ FK 를 걸지 않는다 (2026.09.10). 예전엔 ON DELETE SET NULL 이었는데
+  //   SET NULL 은 UPDATE 라서 수정 금지 트리거에 막혀 **부스를 지울 수 없었다.**
+  //   그리고 SET NULL 은 "누구의 기록이었나" 를 지운다 — 감사 로그가 할 일이 아니다.
+  //   부스가 사라져도 id 는 남긴다. → drizzle/0003_auth.sql
+  boothId: uuid("booth_id"),
   actorType: actorType("actor_type").notNull(),
   actorId:   uuid("actor_id"),
   action:     text("action").notNull(),
@@ -238,6 +322,8 @@ export const auditLog = pgTable("audit_log", {
 }, (t) => [
   index("audit_booth_idx").on(t.boothId, t.createdAt),
   index("audit_actor_idx").on(t.actorType, t.createdAt),
+  // IP 기준 로그인 제한이 이 인덱스로 센다 (lib/auth/throttle.ts)
+  index("audit_auth_ip_idx").on(t.action, t.ip, t.createdAt),
 ]);
 
 /* ── WebhookEvent : 원본을 먼저 저장한다 (docs/05 §4.4) ──────── */
@@ -257,6 +343,6 @@ export const webhookEvent = pgTable("webhook_event", {
 ]);
 
 export const schema = {
-  booth, account, subscription, kiosk, menuItem, order, orderItem,
+  booth, account, session, passwordReset, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, auditLog, webhookEvent,
 };

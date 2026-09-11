@@ -1,20 +1,23 @@
 /**
- * A1. 가입
+ * A1. 회원가입
  * 권한: guest
  * 명세: docs/07-screens.md 「A1」 · 목업: 부스벨-전체화면.html#s-A1Signup
  *
- * TODO 구현
+ * 부스 1개 + owner 계정 1개가 생긴다. 이메일 인증은 강제하지 않는다 (결제 전까지 유예).
+ * 필드를 늘리지 않는다 — 축제 전날 밤에 가입하는 사람이 주 타깃이다.
  */
+import Link from "next/link";
+import type { Metadata } from "next";
+import { AuthShell } from "../_components/auth-shell";
+import { SignUpForm } from "./signup-form";
+
+export const metadata: Metadata = { title: "가입" };
+
 export default function Page() {
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">A1</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">가입</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「A1」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">A1Signup</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · guest</p>
-    </main>
+    <AuthShell code="A1" title="부스 만들기"
+      footer={<>이미 계정이 있나요? <Link href="/login" className="font-semibold text-brand-700">로그인</Link></>}>
+      <SignUpForm />
+    </AuthShell>
   );
 }

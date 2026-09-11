@@ -12,7 +12,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const ROOT = process.cwd();
-const SCAN = ["app", "lib", "components"];
+const SCAN = ["app", "lib", "components", "proxy.ts"];
 /** db 를 직접 만져도 되는 곳 — 여기 외에는 허용하지 않는다 */
 const ALLOW = new Set([
   "lib/db/client.ts",
@@ -29,7 +29,8 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 const files = SCAN.flatMap((d) => {
-  try { return walk(join(ROOT, d)); } catch { return []; }
+  const p = join(ROOT, d);
+  try { return statSync(p).isDirectory() ? walk(p) : [p]; } catch { return []; }
 });
 
 describe("부스 격리 — 소스 규칙", () => {
@@ -64,6 +65,74 @@ describe("부스 격리 — 소스 규칙", () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  /** 주석을 뺀 코드 줄 */
+  const codeLines = (src: string) =>
+    src.split("\n").filter((line) => {
+      const l = line.trim();
+      return !(l.startsWith("//") || l.startsWith("*") || l.startsWith("/*"));
+    });
+
+  it("withSystem 은 허용된 곳에서만 쓴다 — 격리 예외가 번지지 않게", () => {
+    // system 컨텍스트는 모든 부스를 본다. 쓰는 곳이 늘면 격리 예외가 늘어난다.
+    // 인증은 lib/auth/system.ts 의 authSystem() 한 곳을 지난다. → in-progress/2026-09-10_인증_세션_기반/02 §4
+    const allowed = new Set([
+      "lib/db/tx.ts",                        // 정의
+      "lib/auth/system.ts",                  // 인증 예외 5개의 관문
+      "lib/withdrawal/system.ts",            // 탈퇴 복구·만료 처리 전용 관문
+      "app/api/health/route.ts",             // DB 생존 확인
+      "app/api/cron/purge-phones/route.ts",  // 전화번호 파기
+      "app/api/cron/integrity/route.ts",     // 정합성 점검
+      "app/api/webhooks/groble/route.ts",    // 결제 웹훅
+    ]);
+    const offenders = files
+      .map((f) => relative(ROOT, f))
+      .filter((rel) => !allowed.has(rel))
+      .filter((rel) => codeLines(readFileSync(join(ROOT, rel), "utf8")).some((l) => /\bwithSystem\b/.test(l)));
+    expect(offenders, `허용되지 않은 곳에서 withSystem 을 씁니다:\n  ${offenders.join("\n  ")}`).toEqual([]);
+  });
+
+  it("탈퇴 system 예외는 복구와 만료 처리 두 개뿐이다", () => {
+    const src = readFileSync(join(ROOT, "lib/withdrawal/system.ts"), "utf8");
+    const list = src.match(/WITHDRAWAL_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["processDue", "restore"]);
+  });
+
+  it("인증의 격리 예외는 정확히 다섯 개다", () => {
+    const src = readFileSync(join(ROOT, "lib/auth/system.ts"), "utf8");
+    const list = src.match(/AUTH_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
+    const names = [...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
+    // 여기를 고쳐야 한다면 먼저 02_설계.md §4 에 withBooth 로 안 되는 이유를 쓴다
+    expect(names).toEqual(["logIn", "requestPasswordReset", "resetPassword", "resolveSession", "signUp"]);
+
+    // authSystem 은 lib/auth 밖에서 쓰지 않는다
+    const outside = files
+      .map((f) => relative(ROOT, f))
+      .filter((rel) => !rel.startsWith("lib/auth/"))
+      .filter((rel) => codeLines(readFileSync(join(ROOT, rel), "utf8")).some((l) => /\bauthSystem\b/.test(l)));
+    expect(outside, "lib/auth 밖에서 authSystem 을 씁니다").toEqual([]);
+  });
+
+  it("화면·API 는 lib/auth 의 입구(index)로만 들어온다", () => {
+    // 내부 파일(session·system·password…)을 직접 가져오면 DAL 을 우회할 수 있다.
+    // proxy.ts 는 import 가 없어야 해서 cookie-name 만 예외다.
+    const offenders = files
+      .map((f) => relative(ROOT, f))
+      .filter((rel) => !rel.startsWith("lib/"))
+      .filter((rel) => /from\s+["']@\/lib\/auth\/(?!cookie-name["'])/.test(readFileSync(join(ROOT, rel), "utf8")));
+    expect(offenders).toEqual([]);
+  });
+
+  it("비밀번호·토큰을 로그에 남기지 않는다", () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const src = readFileSync(file, "utf8");
+      if (/console\.(log|error|warn|info)\([^)]*\b(password|passwordHash|token|tokenHash|비밀번호)\b/i.test(src)) {
+        offenders.push(relative(ROOT, file));
+      }
+    }
+    expect(offenders, "비밀번호나 토큰이 로그에 남습니다").toEqual([]);
   });
 
   it("전화번호를 로그에 남기지 않는다", () => {
