@@ -32,10 +32,10 @@ if (!url) {
  *   grep -c "^CREATE POLICY" drizzle/0001_rls.sql
  * 정책을 추가·삭제하면 이 숫자도 같이 고친다. → docs/08-architecture.md §13.3
  */
-const EXPECTED_POLICIES = 53;
+const EXPECTED_POLICIES = 56;
 
 /** 정책보다 먼저 돌리는 DDL. 정책이 붙을 테이블이 먼저 있어야 한다. */
-const DDL_FILES = ["0003_auth.sql", "0004_withdrawal.sql"];
+const DDL_FILES = ["0003_auth.sql", "0004_withdrawal.sql", "0005_kiosk_pairing.sql", "0006_team_invite.sql"];
 
 const read = (name: string) => readFileSync(join(process.cwd(), "drizzle", name), "utf8");
 const script = read("0001_rls.sql");

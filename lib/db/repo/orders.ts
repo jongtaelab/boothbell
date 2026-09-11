@@ -5,7 +5,7 @@
  * booth_id 를 인자로 받지 않는 이유 — 컨텍스트가 이미 정하고 있고,
  * RLS 가 강제한다. 여기서 또 받으면 "다른 부스 id 를 넘기는" 실수가 가능해진다.
  */
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { order, orderItem, menuItem } from "../schema";
 import type { Tx } from "../tx";
 import { ConflictError } from "../context";
@@ -26,15 +26,106 @@ export async function listForQueue(tx: Tx, serviceDate: string) {
     .orderBy(order.createdAt);
 }
 
+/** B1/B2 — 열린 영업일의 모든 주문. 화면에서 상태별 창으로 나눈다. */
+export async function listForDay(tx: Tx, serviceDate: string) {
+  return tx.select().from(order).where(eq(order.serviceDate, serviceDate)).orderBy(order.createdAt);
+}
+
+export async function listItemsForDay(tx: Tx, serviceDate: string) {
+  return tx.select({
+    id: orderItem.id,
+    orderId: orderItem.orderId,
+    name: orderItem.nameSnapshot,
+    quantity: orderItem.quantity,
+    subtotal: orderItem.subtotal,
+    status: order.status,
+  }).from(orderItem).innerJoin(order, eq(order.id, orderItem.orderId))
+    .where(eq(order.serviceDate, serviceDate)).orderBy(orderItem.id);
+}
+
+export async function listForDateRange(tx: Tx, from: string, to: string) {
+  return tx.select().from(order).where(and(gte(order.serviceDate, from), lte(order.serviceDate, to)))
+    .orderBy(desc(order.serviceDate), desc(order.createdAt));
+}
+
+export async function listItemsForDateRange(tx: Tx, from: string, to: string) {
+  return tx.select({ orderId: orderItem.orderId, name: orderItem.nameSnapshot, quantity: orderItem.quantity, subtotal: orderItem.subtotal, status: order.status })
+    .from(orderItem).innerJoin(order, eq(order.id, orderItem.orderId))
+    .where(and(gte(order.serviceDate, from), lte(order.serviceDate, to)));
+}
+
 /** 호출 화면 (K4) — 준비 완료 6건 + 조리 중 */
 export async function listForDisplay(tx: Tx, serviceDate: string) {
   return tx.select({
       id: order.id, queueNumber: order.queueNumber,
       status: order.status, calledAt: order.calledAt,
     }).from(order)
-    .where(and(eq(order.serviceDate, serviceDate),
-               inArray(order.status, [...DISPLAY_STATUSES])))
+    .where(and(eq(order.serviceDate, serviceDate), or(
+      inArray(order.status, DISPLAY_STATUSES.filter((status) => status !== "COMPLETED")),
+      and(eq(order.status, "COMPLETED"), gt(order.calledAt, sql`now() - interval '5 minutes'`)),
+    )))
     .orderBy(desc(order.calledAt));
+}
+
+/** 주문 키오스크가 자기 기기에서 만든 주문 한 건을 되읽는다. */
+export async function getOwnOrder(tx: Tx, id: string) {
+  const [row] = await tx.select({
+    id: order.id,
+    queueNumber: order.queueNumber,
+    totalAmount: order.totalAmount,
+    status: order.status,
+    paymentMethod: order.paymentMethod,
+    notifyConsent: order.notifyConsent,
+    createdAt: order.createdAt,
+  }).from(order).where(eq(order.id, id)).limit(1);
+  return row ?? null;
+}
+
+/** K1 상단 호출 배너 — 이 태블릿에서 만든 최근 완료 주문만. */
+export async function listOwnRecentCompleted(tx: Tx) {
+  return tx.select({ queueNumber: order.queueNumber }).from(order)
+    .where(and(eq(order.status, "COMPLETED"), gt(order.calledAt, sql`now() - interval '5 minutes'`)))
+    .orderBy(desc(order.calledAt)).limit(3);
+}
+
+/**
+ * 결제 확인 직후 실행 취소.
+ *
+ * UI 는 5초 동안만 이 동작을 노출한다. 서버는 느린 네트워크 왕복을 감안해
+ * 10초 안의 결제 확인만 받으며, 그 사이 다음 단계로 넘어간 주문은 조건부
+ * UPDATE 에 걸려 되돌리지 않는다. COMPLETED 는 매출 기준점이므로 대상이 아니다.
+ */
+export async function undoPaymentConfirmation(
+  tx: Tx,
+  args: { orderId: string; expectedStatus: "PAID" | "PREPARING" },
+) {
+  const [reverted] = await tx.update(order).set({
+    status: "PENDING",
+    paidAt: null,
+    cashReceived: null,
+    changeAmount: null,
+  }).where(and(
+    eq(order.id, args.orderId),
+    eq(order.status, args.expectedStatus),
+    gt(order.paidAt, sql`now() - interval '10 seconds'`),
+  )).returning();
+  if (!reverted) throw new ConflictError("실행 취소 시간이 지났거나 다른 기기에서 이미 처리했습니다.");
+  return reverted;
+}
+
+/** 처리 단계를 낮춘 뒤에도 조리 탭에 남겨야 하는 진행 주문 수. */
+export async function countActiveCooking(tx: Tx): Promise<number> {
+  const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(order)
+    .where(inArray(order.status, ["PAID", "PREPARING"]));
+  return row?.n ?? 0;
+}
+
+/** 제한된 SECURITY DEFINER 함수만 전화번호 관련 칸을 갱신한다. */
+export async function setKioskContact(tx: Tx, orderId: string, phoneEnc: string) {
+  const rows = await tx.execute<{ updated: boolean }>(sql`
+    SELECT set_kiosk_order_contact(${orderId}::uuid, ${phoneEnc}) AS updated
+  `);
+  return rows[0]?.updated ?? false;
 }
 
 /**

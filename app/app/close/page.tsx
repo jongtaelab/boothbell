@@ -1,20 +1,39 @@
-/**
- * B9. 마감 — docs/07-screens.md B9 · 목업 #B9Close
- * 권한: owner·staff
- * 명세: docs/07-screens.md 「B9」 · 목업: 부스벨-전체화면.html#s-B9Close
- *
- * TODO 구현
- */
-export default function Page() {
+/** B9. 영업일 마감과 시재 확인. */
+import Link from "next/link";
+import { PageHeader, PageShell } from "@/components/app";
+import { Card } from "@/components/ui";
+import { boothContext, requireAccount } from "@/lib/auth";
+import { businessDay, orders } from "@/lib/db/repo";
+import { withBooth } from "@/lib/db/tx";
+import { formatDate, formatWon } from "@/lib/format";
+import { CloseForm } from "./close-form";
+
+export default async function Page() {
+  const session = await requireAccount();
+  const data = await withBooth(boothContext(session), async (tx) => {
+    const day = await businessDay.getOpenBusinessDay(tx);
+    if (!day) return { day: null, latest: await businessDay.getLatestBusinessDay(tx), rows: [], cash: null };
+    return { day, latest: day, rows: await orders.listForDay(tx, day.serviceDate), cash: await orders.sumCashForClose(tx, day.serviceDate) };
+  });
+  if (!data.day) {
+    const exportHref = data.latest ? `/app/report/export?from=${data.latest.serviceDate}&to=${data.latest.serviceDate}` : null;
+    return <PageShell><PageHeader eyebrow="B9" title="영업 마감" description="현재 열린 영업일이 없습니다." /><Card className="p-6 text-center"><p className="text-lg font-bold text-ink-900">{data.latest?.closedAt ? `${formatDate(data.latest.closedAt)} 영업을 마쳤어요` : "아직 시작한 영업이 없어요"}</p>{data.latest?.expectedCash != null && <p className="tnum mt-2 text-ink-600">마감 예상 시재 {formatWon(data.latest.expectedCash)}</p>}<div className="mt-5 flex flex-wrap justify-center gap-2"><Link href="/app" className="inline-flex h-12 items-center rounded-md bg-brand-700 px-5 font-semibold text-white">주문 화면으로</Link>{session.role === "owner" && data.latest && <Link href={`/app/report?from=${data.latest.serviceDate}&to=${data.latest.serviceDate}`} className="inline-flex h-12 items-center rounded-md border border-ink-200 bg-white px-5 font-semibold text-ink-700">리포트 보기</Link>}{session.role === "owner" && exportHref && <a href={exportHref} className="inline-flex h-12 items-center rounded-md border border-ink-200 bg-white px-5 font-semibold text-ink-700">정산표 CSV</a>}</div></Card></PageShell>;
+  }
+  const pendingCount = data.rows.filter((order) => order.status === "PENDING").length;
+  const preparingCount = data.rows.filter((order) => order.status === "PREPARING").length;
+  const completed = data.rows.filter((order) => order.status === "COMPLETED");
+  const cancelled = data.rows.filter((order) => order.status === "CANCELLED");
+  const summary = {
+    completedCount: completed.length,
+    transferTotal: completed.filter((order) => order.paymentMethod === "transfer").reduce((sum, order) => sum + order.totalAmount, 0),
+    cashTotal: completed.filter((order) => order.paymentMethod === "cash").reduce((sum, order) => sum + order.totalAmount, 0),
+    cancelledCount: cancelled.length,
+    pendingRefund: cancelled.filter((order) => order.refundAmount && !order.refundDone).reduce((sum, order) => sum + (order.refundAmount ?? 0), 0),
+  };
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">B9</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">마감</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「B9」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">B9Close</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · owner·staff</p>
-    </main>
+    <PageShell>
+      <PageHeader eyebrow="B9" title="영업 마감" description={`${data.day.serviceDate} 주문과 현금을 확인하고 하루를 닫아요.`} />
+      <CloseForm openingCash={data.day.openingCash} cashSales={data.cash?.cashSales ?? 0} cashRefunds={data.cash?.cashRefunds ?? 0} pendingCount={pendingCount} preparingCount={preparingCount} summary={summary} readOnly={session.boothStatus !== "active"} />
+    </PageShell>
   );
 }

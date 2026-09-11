@@ -1,20 +1,11 @@
-/**
- * P3. 체험 화면
- * 권한: guest
- * 명세: docs/07-screens.md 「P3」 · 목업: 부스벨-전체화면.html#s-P3Demo
- *
- * TODO 구현
- */
+import type { Metadata } from "next";
+import { MarketingHeader } from "@/components/marketing";
+import { DemoExperience } from "./demo-experience";
+
+export const metadata: Metadata = { title: "30초 데모", description: "가입 없이 손님 주문과 운영자 처리 흐름을 직접 체험해 보세요." };
+
 export default function Page() {
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">P3</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">체험 화면</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「P3」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">P3Demo</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · guest</p>
-    </main>
+    <><MarketingHeader /><main className="mx-auto max-w-[1180px] px-4 py-10 sm:px-6 sm:py-14"><div className="mb-9 text-center"><p className="text-sm font-bold text-brand-700">P3 · 정적 체험</p><h1 className="mt-2 text-4xl font-black text-ink-900">손님 주문과 운영 화면을 같이 보세요.</h1><p className="mx-auto mt-4 max-w-2xl text-lg leading-relaxed text-ink-600">실제 계좌·문자·데이터베이스를 쓰지 않는 안전한 데모입니다. 안내대로 네 번 눌러 전체 흐름을 확인해 보세요.</p></div><DemoExperience /></main></>
   );
 }

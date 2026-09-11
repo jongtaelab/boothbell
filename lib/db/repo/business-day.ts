@@ -8,7 +8,7 @@
  *
  * 부스당 열린 영업일은 최대 1개 (partial unique: business_day_open_uq).
  */
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { businessDay } from "../schema";
 import type { Tx } from "../tx";
 import { ConflictError } from "../context";
@@ -38,6 +38,17 @@ export async function getOpenBusinessDay(tx: Tx) {
   const [row] = await tx.select().from(businessDay)
     .where(isNull(businessDay.closedAt)).limit(1);
   return row ?? null;
+}
+
+export async function getLatestBusinessDay(tx: Tx) {
+  const [row] = await tx.select().from(businessDay).orderBy(desc(businessDay.openedAt)).limit(1);
+  return row ?? null;
+}
+
+export async function listForDateRange(tx: Tx, from: string, to: string) {
+  return tx.select().from(businessDay)
+    .where(and(gte(businessDay.serviceDate, from), lte(businessDay.serviceDate, to)))
+    .orderBy(desc(businessDay.serviceDate));
 }
 
 /** 열린 영업일이 있어야 하는 곳(주문 생성)에서 부른다. */

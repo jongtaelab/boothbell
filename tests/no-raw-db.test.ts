@@ -80,6 +80,8 @@ describe("부스 격리 — 소스 규칙", () => {
     const allowed = new Set([
       "lib/db/tx.ts",                        // 정의
       "lib/auth/system.ts",                  // 인증 예외 5개의 관문
+      "lib/kiosk/system.ts",                // 페어링 코드·기기 토큰으로 부스를 찾는 관문
+      "lib/team/system.ts",                 // 가입 전 팀 초대 토큰 확인·수락 관문
       "lib/withdrawal/system.ts",            // 탈퇴 복구·만료 처리 전용 관문
       "app/api/health/route.ts",             // DB 생존 확인
       "app/api/cron/purge-phones/route.ts",  // 전화번호 파기
@@ -112,6 +114,18 @@ describe("부스 격리 — 소스 규칙", () => {
       .filter((rel) => !rel.startsWith("lib/auth/"))
       .filter((rel) => codeLines(readFileSync(join(ROOT, rel), "utf8")).some((l) => /\bauthSystem\b/.test(l)));
     expect(outside, "lib/auth 밖에서 authSystem 을 씁니다").toEqual([]);
+  });
+
+  it("기기 system 예외는 페어링과 토큰 확인 두 개뿐이다", () => {
+    const src = readFileSync(join(ROOT, "lib/kiosk/system.ts"), "utf8");
+    const list = src.match(/KIOSK_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["pair", "resolve"]);
+  });
+
+  it("팀 초대 system 예외는 확인과 수락 두 개뿐이다", () => {
+    const src = readFileSync(join(ROOT, "lib/team/system.ts"), "utf8");
+    const list = src.match(/TEAM_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["acceptInvite", "resolveInvite"]);
   });
 
   it("화면·API 는 lib/auth 의 입구(index)로만 들어온다", () => {

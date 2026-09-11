@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { menuItem } from "../schema";
 import type { Tx } from "../tx";
 
@@ -21,6 +21,33 @@ export async function toggleSoldOut(tx: Tx, id: string, isSoldOut: boolean) {
   const [row] = await tx.update(menuItem).set({ isSoldOut })
     .where(eq(menuItem.id, id)).returning();
   return row;
+}
+
+export async function create(tx: Tx, values: { name: string; price: number; description?: string | null }) {
+  const [last] = await tx.select({ next: sql<number>`coalesce(max(${menuItem.sortOrder}), -1) + 1` }).from(menuItem);
+  const [row] = await tx.insert(menuItem).values({
+    boothId: sql`current_setting('app.booth_id', true)::uuid`,
+    name: values.name,
+    price: values.price,
+    description: values.description || null,
+    sortOrder: last?.next ?? 0,
+  }).returning();
+  return row ?? null;
+}
+
+export async function update(tx: Tx, id: string, values: { name: string; price: number; description?: string | null }) {
+  const [row] = await tx.update(menuItem).set({
+    name: values.name,
+    price: values.price,
+    description: values.description || null,
+  }).where(and(eq(menuItem.id, id), eq(menuItem.isActive, true))).returning();
+  return row ?? null;
+}
+
+export async function reorder(tx: Tx, orderedIds: string[]) {
+  for (const [sortOrder, id] of orderedIds.entries()) {
+    await tx.update(menuItem).set({ sortOrder }).where(and(eq(menuItem.id, id), eq(menuItem.isActive, true)));
+  }
 }
 
 /** 소프트 삭제 — 과거 주문이 참조하므로 하드 삭제하지 않는다 */

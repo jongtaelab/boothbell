@@ -1,20 +1,19 @@
-/**
- * S1. 부스 목록
- * 권한: superadmin
- * 명세: docs/07-screens.md 「S1」 · 목업: 부스벨-전체화면.html#s-S1Booths
- *
- * TODO 구현
- */
-export default function Page() {
+/** S1. 슈퍼어드민 부스 목록. 목록에는 매출을 표시하지 않는다. */
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Badge, Card, Input } from "@/components/ui";
+import { adminData, adminRead } from "@/lib/admin";
+import { formatDate } from "@/lib/format";
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
+  const query = await searchParams;
+  const data = await adminRead("부스 운영 현황 대시보드 조회", adminData.dashboard);
+  if (!data) redirect("/admin/login");
+  const q = query.q?.trim().toLowerCase() ?? "";
+  const rows = data.filter((row) => (!q || row.name.toLowerCase().includes(q)) && (!query.status || query.status === "all" || row.status === query.status));
   return (
-    <main className="mx-auto max-w-[560px] p-6">
-      <p className="text-xs font-bold tracking-wide text-brand-700">S1</p>
-      <h1 className="mt-2 text-2xl font-bold text-ink-900">부스 목록</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-500">
-        아직 만들지 않았습니다. 명세는 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">docs/07-screens.md</code> 의
-        「S1」 항목, 화면은 목업의 <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[13px]">S1Booths</code> 를 보세요.
-      </p>
-      <p className="mt-2 text-[13px] text-ink-400">권한 · superadmin</p>
+    <main className="mx-auto max-w-[1180px] px-4 py-8 sm:px-6"><p className="text-xs font-bold text-brand-700">S1</p><h1 className="mt-1 text-3xl font-black text-ink-900">부스 목록</h1><div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3"><Metric label="전체 부스" value={data.length} /><Metric label="활성 부스" value={data.filter((row) => row.status === "active").length} /><Metric label="오늘 주문" value={data.reduce((sum, row) => sum + row.todayOrders, 0)} /></div><form className="mt-6 grid gap-3 rounded-xl border border-ink-100 bg-white p-4 sm:grid-cols-[1fr_180px_auto]"><Input name="q" placeholder="부스명 검색" defaultValue={query.q} /><select name="status" defaultValue={query.status ?? "all"} className="h-12 rounded-md border border-ink-200 bg-white px-3"><option value="all">모든 상태</option><option value="active">활성</option><option value="setup">설정 중</option><option value="closed">닫힘</option><option value="suspended">정지</option><option value="deleting">탈퇴 처리</option></select><button className="h-12 rounded-md bg-brand-700 px-5 font-semibold text-white">조회</button></form><Card className="mt-5 overflow-hidden p-0"><div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm"><thead className="bg-ink-50 text-left text-ink-600"><tr><th className="p-3">부스</th><th className="p-3">상태</th><th className="p-3">구독</th><th className="p-3">오늘 주문</th><th className="p-3">기기</th><th className="p-3">생성</th></tr></thead><tbody className="divide-y divide-ink-100">{rows.map((row) => <tr key={row.id}><td className="p-3"><Link href={`/admin/booth/${row.id}`} className="font-bold text-brand-700">{row.name}</Link></td><td className="p-3"><Badge>{row.status}</Badge></td><td className="p-3">{row.subscription?.status ?? "없음"}</td><td className="tnum p-3">{row.todayOrders}</td><td className="tnum p-3">{row.devices}</td><td className="p-3">{formatDate(row.createdAt)}</td></tr>)}</tbody></table></div></Card>
     </main>
   );
 }
+function Metric({ label, value }: { label: string; value: number }) { return <Card className="p-4"><p className="text-sm text-ink-500">{label}</p><p className="tnum mt-1 text-2xl font-black text-ink-900">{value}</p></Card>; }

@@ -1,15 +1,15 @@
-import { eq, and, sql } from "drizzle-orm";
-import { account, booth } from "@/lib/db/schema";
 import { boothContext, requireAccount } from "@/lib/auth";
 import { withBooth } from "@/lib/db/tx";
+import { booth, team } from "@/lib/db/repo";
 import { WithdrawalForm } from "./withdrawal-form";
+import { PageHeader, PageShell } from "@/components/app";
+import { Card } from "@/components/ui";
 
 export default async function AccountPage() {
   const s = await requireAccount();
   const data = await withBooth(boothContext(s), async (tx) => {
-    const [b] = await tx.select({ name: booth.name }).from(booth).where(eq(booth.id, s.boothId));
-    const [owners] = await tx.select({ count: sql<number>`count(*)::int` }).from(account).where(and(eq(account.boothId, s.boothId), eq(account.role, "owner")));
-    return { boothName: b?.name ?? "", isLastOwner: s.role === "owner" && (owners?.count ?? 0) < 2 };
+    const [b, current, ownerCount] = await Promise.all([booth.current(tx), team.getCurrentAccount(tx), team.countOwners(tx)]);
+    return { boothName: b?.name ?? "", accountEmail: current?.email ?? "", isLastOwner: s.role === "owner" && ownerCount < 2 };
   });
-  return <main className="mx-auto max-w-[560px] p-6"><h1 className="text-2xl font-bold">계정 탈퇴</h1><p className="mt-3 text-sm text-ink-500">기본 삭제 유예는 7일입니다. 부스 전체 삭제는 처리 중 주문·환불·연결 구독이 없어야 합니다.</p><WithdrawalForm {...data} /></main>;
+  return <PageShell><PageHeader title="내 계정" description="계정과 탈퇴 범위를 확인합니다." /><Card className="p-5"><p className="font-semibold text-ink-900">{data.boothName}</p><p className="mt-1 text-sm text-ink-600">{data.accountEmail} · {s.role === "owner" ? "주인 계정" : "운영 계정"}</p></Card><section className="mt-8"><h2 className="text-xl font-bold text-danger">위험 영역</h2><p className="mt-2 text-sm leading-relaxed text-ink-500">기본 삭제 유예는 7일입니다. 부스 전체 삭제는 처리 중 주문·환불·연결 구독이 없어야 합니다.</p><WithdrawalForm {...data} /></section></PageShell>;
 }

@@ -33,6 +33,7 @@ export async function withBooth<T>(
     }
     if (ctx.type === "kiosk") {
       await tx.execute(sql`SELECT set_config('app.kiosk_mode', ${ctx.mode}, true)`);
+      await tx.execute(sql`SELECT set_config('app.kiosk_id', ${ctx.kioskId}, true)`);
     }
     return fn(tx);
   });

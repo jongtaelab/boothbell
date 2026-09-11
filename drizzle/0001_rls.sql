@@ -126,6 +126,20 @@ DROP POLICY IF EXISTS pwreset_owner_delete ON "password_reset";
 CREATE POLICY pwreset_owner_delete ON "password_reset" FOR DELETE
   USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
 
+-- ── team_invite : owner 관리 · 가입 전 token 확인은 제한 system 경로 ───
+ALTER TABLE "team_invite" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "team_invite" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS team_invite_owner ON "team_invite";
+CREATE POLICY team_invite_owner ON "team_invite" FOR ALL
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS team_invite_system ON "team_invite";
+CREATE POLICY team_invite_system ON "team_invite" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS team_invite_superadmin_read ON "team_invite";
+CREATE POLICY team_invite_superadmin_read ON "team_invite" FOR SELECT
+  USING (app_actor() = 'superadmin');
+
 -- ── subscription ────────────────────────────────────────────────────────
 ALTER TABLE "subscription" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "subscription" FORCE  ROW LEVEL SECURITY;
@@ -288,10 +302,10 @@ CREATE POLICY audit_superadmin_read ON "audit_log" FOR SELECT
 
 -- IP 기준 로그인 제한(lib/auth/throttle.ts)이 실패 횟수를 센다.
 -- 서버리스라 메모리에 둘 수 없고, 감사 기록 한 줄로 감사 + 제한을 같이 한다.
--- system 은 인증 기록(auth.*)만 읽는다 — 다른 부스의 운영 기록은 보이지 않는다.
+-- system 은 인증·기기 인증 제한 기록만 읽는다 — 다른 부스의 운영 기록은 보이지 않는다.
 DROP POLICY IF EXISTS audit_system_auth_read ON "audit_log";
 CREATE POLICY audit_system_auth_read ON "audit_log" FOR SELECT
-  USING (app_actor() = 'system' AND action LIKE 'auth.%');
+  USING (app_actor() = 'system' AND (action LIKE 'auth.%' OR action = 'kiosk.pair_failed'));
 
 -- UPDATE / DELETE 정책을 만들지 않는다.
 -- RLS 가 켜진 테이블에 해당 정책이 없으면 그 동작은 전부 거부된다.
