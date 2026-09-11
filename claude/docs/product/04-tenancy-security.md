@@ -559,4 +559,4 @@ before(jsonb) · after(jsonb) · reason · ip · user_agent · created_at
 | ~~인증 구현 (Supabase Auth vs 자체)~~ | **결정 — 자체 구현** (2026.09.10). Supabase Auth 는 `auth.uid()`(JWT 클레임)로 격리하는데 우리는 `app.booth_id` 세션 변수로 격리한다. 둘을 같이 두면 격리 기준이 둘이 된다 → `08` §13.8 |
 | 캡차 제공자 (Turnstile 등) | 미정 |
 | 슈퍼어드민 IP 허용 목록 | 배포 후 검토 |
-| 속도 제한 구체 수치 | 첫 축제 실측 후 조정 |
+| 속도 제한 구체 수치 | 운영 트래픽 실측 후 조정 |
