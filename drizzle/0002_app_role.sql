@@ -37,6 +37,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   "queue_counter", "notify_counter", "webhook_event"
 TO boothbell_app;
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON "withdrawal_request", "legal_billing_record" TO boothbell_app;
+GRANT EXECUTE ON FUNCTION redact_withdrawal_audit(uuid, uuid, boolean) TO boothbell_app;
+
 -- 인증 테이블 : UPDATE 는 컬럼 단위로만 (2026.09.10) --------------------
 -- 정책은 "어느 행" 을, 컬럼 권한은 "어느 칸" 을 막는다.
 -- 누가 로그인한 세션인지(account_id)·토큰(token_hash)을 바꾸는 길을 **누구에게도**

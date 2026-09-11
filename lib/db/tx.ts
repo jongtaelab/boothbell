@@ -27,6 +27,10 @@ export async function withBooth<T>(
   return getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT set_config('app.actor_type', ${ctx.type}, true)`);
     await tx.execute(sql`SELECT set_config('app.booth_id', ${ctx.boothId}, true)`);
+    if (ctx.type === "account") {
+      await tx.execute(sql`SELECT set_config('app.account_id', ${ctx.accountId}, true)`);
+      await tx.execute(sql`SELECT set_config('app.account_role', ${ctx.role}, true)`);
+    }
     if (ctx.type === "kiosk") {
       await tx.execute(sql`SELECT set_config('app.kiosk_mode', ${ctx.mode}, true)`);
     }

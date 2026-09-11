@@ -22,6 +22,10 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
  ├─ QueueCounter    대기번호 발급기 (영업일별)
  └─ Order
      └─ OrderItem
+
+부스 FK 밖의 시스템 원장 (탈퇴 구현 시)
+ ├─ WithdrawalJob       탈퇴 단계·재시도. booth/account UUID는 남지만 FK는 없음
+ └─ LegalBillingRecord  법정 보존 구독 거래기록. 활성 서비스와 별도 권한
 ```
 
 **부스 하위 항목은 대부분 1:N이다.** 메뉴 항목, 등록 기기, 팀원 계정, 주문 모두 여러 개다.
@@ -55,7 +59,7 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 │ id                 PK  │
 │ name                   │  "컴공과 주점"
 │ slug               UQ  │  어드민 표시용 (공개 URL 아님)
-│ status                 │  setup / active / closed / suspended
+│ status                 │  setup / active / closed / suspended / deleting
 │ is_demo                │  체험 부스 플래그
 │ demo_expires_at        │  체험 만료 (nullable)
 │ ─── 입금 정보 ───────  │
@@ -232,6 +236,7 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 | `active` | 주문 접수 가능 |
 | `closed` | 운영 종료 (팀이 직접) |
 | `suspended` | 약관 위반 등으로 슈퍼어드민이 정지 |
+| `deleting` | 마지막 owner가 탈퇴를 확정해 외부 구독 해지·데이터 파기를 처리 중. 주문·기기·일반 설정 전부 차단 |
 
 **운영 설정 3개** (2026.09.09 · [DECISIONS D-075 · D-078](DECISIONS.md))
 
@@ -499,6 +504,51 @@ Session                               PasswordReset
 
 ---
 
+### 4.14 WithdrawalRequest · LegalBillingRecord — 탈퇴 (2026.09.11 구현)
+
+부스 삭제는 `DELETE booth` 한 줄로 시작하지 않는다. 구독 해지와 파일 삭제는 DB 트랜잭션에 묶을 수 없으므로,
+**재시도 가능한 탈퇴 작업 원장**이 먼저 필요하다.
+
+```
+WithdrawalRequest                 LegalBillingRecord
+──────────────────────────────    ──────────────────────────────────
+id                       PK       id                         PK
+booth_id                 ※       former_booth_id            ※
+account_id · booth_id     ※       withdrawal_request_id
+scope · mode · status             provider · provider_ref
+purge_at                          plan · status
+recovery_token_hash       UQ      period_start · period_end
+idempotency_key            UQ      retention_until
+attempts · last_error_code        created_at
+```
+
+`※`는 **FK가 아니다.** 부스·계정이 사라진 뒤에도 탈퇴 완료와 법정 보존을 증명해야 하기 때문이다.
+
+| 테이블 | 접근 | 보존 | 원칙 |
+|---|---|---|---|
+| `withdrawal_request` | 본인은 요청·상태 조회, `system`은 처리, 운영자는 상태 필드만 SQL 조회 | 운영 원장 정책 확정 전 유지 | 직접 식별정보와 원문 오류를 넣지 않는다 |
+| `legal_billing_record` | `system` 처리, 읽기 전용 운영 경로 | 현재 5년 | provider 거래 식별자와 기간만 보존 |
+
+상태는 `pending → processing → completed`, 복구는 `pending → cancelled`, 실패는 `processing → failed`다.
+QR·메뉴 사진 삭제 연동 전에는 외부 URL이 있는 부스 탈퇴를 차단한다.
+
+#### 부스 삭제의 실제 범위
+
+| 데이터 | 동작 |
+|---|---|
+| `account`·`session`·`password_reset` | 부스 삭제 CASCADE. 모든 로그인 즉시 무효 |
+| `subscription`·`kiosk`·`menu_item`·`order`·`order_item`·`business_day`·카운터 | 부스 삭제 CASCADE |
+| QR·메뉴 사진 | DB CASCADE로는 안 지워진다. `asset_keys` 기준 Storage API 삭제 후 재조회로 0건 확인 |
+| `audit_log` | FK가 없어 사건 뼈대는 남는다. 탈퇴 전용 함수로 개인 식별 필드만 비식별화 |
+| `webhook_event` | 원본 90일 정책 유지. 탈퇴한 부스의 후속 이벤트는 상태를 되살리지 않고 보존용 거래기록에만 반영 |
+| 법정 보존 거래기록 | `legal_billing_record`로 먼저 분리한 뒤 활성 `subscription` 삭제 |
+
+삭제 트랜잭션은 부스 행을 `FOR UPDATE`로 잠근 뒤 **열린 영업일·진행 주문·미완료 환불을 다시 확인**한다.
+화면에서 먼저 검사했더라도 키오스크 주문이 그 사이 들어올 수 있기 때문이다. `deleting` 전환과 주문 생성의
+경합 테스트가 이 설계의 합격선이다 ([09](09-reliability.md)).
+
+---
+
 ## 5. 대기번호 발급 — 동시성
 
 ### 5.1 이전 설계의 문제
@@ -719,15 +769,17 @@ ORDER BY 조리_대기 DESC NULLS LAST;
 
 | 데이터 | 보존 | 파기 |
 |---|---|---|
-| 주문·주문항목 | 구독 만료 후 90일 | 상세 삭제, 집계값만 보존 |
+| 주문·주문항목 | 구독 만료 후 90일. **부스 전체 탈퇴 시 안전 조건 확인 후 즉시** | 상세 삭제, 집계값만 보존. 단 탈퇴 시 집계값도 활성 서비스에서는 삭제 |
 | 계좌번호(암호화) | 구독 만료 후 90일 | 삭제 |
 | QR 이미지 | 구독 만료 후 90일 | 삭제 |
-| 팀원 계정 | 탈퇴 시 즉시 | 삭제 |
+| 팀원 계정 | 탈퇴 시 즉시 | 자기 계정 삭제. 마지막 owner는 부스 전체 탈퇴 절차 |
 | **손님 전화번호** | **마감 후 7일** | **`phone_purge_at` 에 NULL. 마감 안 한 영업일은 주문일 +7일** |
 | 영업일(시재) | 구독 만료 후 90일 | 삭제. 집계값만 보존 |
 | 감사 로그 | 1년 | 개인정보 필드 우선 마스킹 |
 | **웹훅 원본** | **90일** | 삭제 (결제 식별자만 5년 보존) |
-| 매출 집계값 | 무기한 | 개인정보 아님 |
+| **탈퇴 작업 원장** | 완료 후 1년 | 비식별 처리 후 삭제 |
+| **법정 보존 구독 거래기록** | 계약·결제·공급 5년, 분쟁 3년 | 활성 데이터와 분리 보관 후 기한 만료 시 삭제 |
+| 매출 집계값 | 무기한 | 부스와 연결을 끊은 전체 통계만. **부스별 집계는 전체 탈퇴 시 삭제** |
 | 체험 부스 전체 | 24시간 | 전체 삭제 |
 
 상세는 [11](11-legal-privacy.md).

@@ -23,7 +23,7 @@ export type ResolvedSession = {
   boothId: string;
   accountId: string;
   role: "owner" | "staff";
-  boothStatus: "setup" | "active" | "closed" | "suspended";
+  boothStatus: "setup" | "active" | "closed" | "suspended" | "deleting";
 };
 
 /** 로그인·가입 트랜잭션 안에서 부른다 (system). 쿠키에 넣을 원문을 돌려준다. */
@@ -64,6 +64,7 @@ export async function resolveSession(token: unknown): Promise<ResolvedSession | 
         role: account.role,
         accountBoothId: account.boothId,
         boothStatus: booth.status,
+        deletionRequestedAt: account.deletionRequestedAt,
       })
       .from(session)
       .innerJoin(account, eq(account.id, session.accountId))
@@ -79,6 +80,7 @@ export async function resolveSession(token: unknown): Promise<ResolvedSession | 
     // 지금은 1계정 = 1부스다. 세션의 부스와 계정의 부스가 다르면 믿지 않는다.
     // (여러 부스로 넘어가면 이 줄이 booth_member 조회로 바뀐다)
     if (row.accountBoothId !== row.boothId) return null;
+    if (row.deletionRequestedAt || row.boothStatus === "deleting") return null;
     // 04 §3 — suspended 는 staff 를 막고 owner 는 자기 데이터를 회수하러 들어올 수 있다
     if (row.boothStatus === "suspended" && row.role !== "owner") return null;
 

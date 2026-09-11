@@ -80,6 +80,7 @@ describe("부스 격리 — 소스 규칙", () => {
     const allowed = new Set([
       "lib/db/tx.ts",                        // 정의
       "lib/auth/system.ts",                  // 인증 예외 5개의 관문
+      "lib/withdrawal/system.ts",            // 탈퇴 복구·만료 처리 전용 관문
       "app/api/health/route.ts",             // DB 생존 확인
       "app/api/cron/purge-phones/route.ts",  // 전화번호 파기
       "app/api/cron/integrity/route.ts",     // 정합성 점검
@@ -90,6 +91,12 @@ describe("부스 격리 — 소스 규칙", () => {
       .filter((rel) => !allowed.has(rel))
       .filter((rel) => codeLines(readFileSync(join(ROOT, rel), "utf8")).some((l) => /\bwithSystem\b/.test(l)));
     expect(offenders, `허용되지 않은 곳에서 withSystem 을 씁니다:\n  ${offenders.join("\n  ")}`).toEqual([]);
+  });
+
+  it("탈퇴 system 예외는 복구와 만료 처리 두 개뿐이다", () => {
+    const src = readFileSync(join(ROOT, "lib/withdrawal/system.ts"), "utf8");
+    const list = src.match(/WITHDRAWAL_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["processDue", "restore"]);
   });
 
   it("인증의 격리 예외는 정확히 다섯 개다", () => {

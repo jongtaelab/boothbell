@@ -14,7 +14,7 @@ import {
 import { sql } from "drizzle-orm";
 
 /* ── enum ──────────────────────────────────────────────────── */
-export const boothStatus = pgEnum("booth_status", ["setup", "active", "closed", "suspended"]);
+export const boothStatus = pgEnum("booth_status", ["setup", "active", "closed", "suspended", "deleting"]);
 export const accountRole = pgEnum("account_role", ["owner", "staff"]);
 export const kioskMode   = pgEnum("kiosk_mode", ["order", "display"]);
 export const orderStatus = pgEnum("order_status", [
@@ -29,6 +29,9 @@ export const listMode      = pgEnum("list_mode", ["scroll", "pages"]);
 export const notifyStatus = pgEnum("notify_status", ["none", "pending", "sent", "failed", "skipped"]);
 export const subStatus    = pgEnum("subscription_status", ["active", "grace", "expired", "cancelled"]);
 export const actorType    = pgEnum("actor_type", ["account", "kiosk", "superadmin", "system"]);
+export const withdrawalScope = pgEnum("withdrawal_scope", ["account", "booth"]);
+export const withdrawalMode = pgEnum("withdrawal_mode", ["grace", "immediate"]);
+export const withdrawalStatus = pgEnum("withdrawal_status", ["pending", "cancelled", "processing", "completed", "failed"]);
 
 /* ── Booth : 구독 주체 · 판매 채널 · 격리 경계 ───────────────── */
 export const booth = pgTable("booth", {
@@ -76,6 +79,8 @@ export const account = pgTable("account", {
   name:         text("name").notNull(),
   emailVerified: boolean("email_verified").notNull().default(false),
   lastLoginAt:  timestamp("last_login_at", { withTimezone: true }),
+  deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true }),
+  deletionScheduledAt: timestamp("deletion_scheduled_at", { withTimezone: true }),
   createdAt:    timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("account_email_uq").on(t.email),
@@ -136,6 +141,43 @@ export const subscription = pgTable("subscription", {
   createdAt:   timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:   timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("subscription_booth_idx").on(t.boothId, t.status)]);
+
+/* 삭제 대상과 FK를 맺지 않는다. 삭제 완료 뒤에도 상태만 남기는 운영 원장이다. */
+export const withdrawalRequest = pgTable("withdrawal_request", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  scope: withdrawalScope("scope").notNull(),
+  mode: withdrawalMode("mode").notNull(),
+  status: withdrawalStatus("status").notNull().default("pending"),
+  accountId: uuid("account_id").notNull(),
+  boothId: uuid("booth_id").notNull(),
+  previousBoothStatus: text("previous_booth_status"),
+  purgeAt: timestamp("purge_at", { withTimezone: true }).notNull(),
+  recoveryTokenHash: text("recovery_token_hash"),
+  idempotencyKey: text("idempotency_key").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  lastErrorCode: text("last_error_code"),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("withdrawal_idempotency_uq").on(t.idempotencyKey),
+  uniqueIndex("withdrawal_recovery_token_uq").on(t.recoveryTokenHash),
+  index("withdrawal_due_idx").on(t.status, t.purgeAt),
+]);
+
+export const legalBillingRecord = pgTable("legal_billing_record", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  withdrawalRequestId: uuid("withdrawal_request_id").notNull(),
+  provider: text("provider").notNull(),
+  providerRef: text("provider_ref").notNull(),
+  plan: text("plan").notNull(),
+  status: text("status").notNull(),
+  periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+  periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+  retentionUntil: timestamp("retention_until", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("legal_billing_retention_idx").on(t.retentionUntil)]);
 
 /* ── Kiosk : 손님 기기. 계정이 아니라 기기 토큰이다 ──────────── */
 export const kiosk = pgTable("kiosk", {
@@ -301,6 +343,6 @@ export const webhookEvent = pgTable("webhook_event", {
 ]);
 
 export const schema = {
-  booth, account, session, passwordReset, subscription, kiosk, menuItem, order, orderItem,
+  booth, account, session, passwordReset, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, auditLog, webhookEvent,
 };

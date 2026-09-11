@@ -23,6 +23,11 @@ CREATE OR REPLACE FUNCTION app_booth() RETURNS uuid
 CREATE OR REPLACE FUNCTION app_kiosk_mode() RETURNS text
   LANGUAGE sql STABLE AS $$ SELECT current_setting('app.kiosk_mode', true) $$;
 
+CREATE OR REPLACE FUNCTION app_account() RETURNS uuid
+  LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.account_id', true), '')::uuid $$;
+CREATE OR REPLACE FUNCTION app_account_role() RETURNS text
+  LANGUAGE sql STABLE AS $$ SELECT current_setting('app.account_role', true) $$;
+
 -- 내 부스인가 : 모든 정책의 공통 조건
 CREATE OR REPLACE FUNCTION is_my_booth(row_booth uuid) RETURNS boolean
   LANGUAGE sql STABLE AS $$
@@ -34,9 +39,16 @@ ALTER TABLE "booth" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "booth" FORCE  ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS booth_account ON "booth";
-CREATE POLICY booth_account ON "booth" FOR ALL
+DROP POLICY IF EXISTS booth_account_read ON "booth";
+CREATE POLICY booth_account_read ON "booth" FOR SELECT
+  USING (app_actor() = 'account' AND id = app_booth());
+DROP POLICY IF EXISTS booth_owner_update ON "booth";
+CREATE POLICY booth_owner_update ON "booth" FOR UPDATE
   USING (app_actor() = 'account' AND id = app_booth())
-  WITH CHECK (app_actor() = 'account' AND id = app_booth());
+  WITH CHECK (app_actor() = 'account' AND app_account_role() = 'owner' AND id = app_booth());
+DROP POLICY IF EXISTS booth_owner_delete ON "booth";
+CREATE POLICY booth_owner_delete ON "booth" FOR DELETE
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND id = app_booth());
 
 -- 키오스크는 자기 부스의 표시용 정보만 읽는다 (계좌번호는 컬럼 권한으로 따로 막는다)
 DROP POLICY IF EXISTS booth_kiosk_read ON "booth";
@@ -56,9 +68,18 @@ ALTER TABLE "account" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "account" FORCE  ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS account_self ON "account";
-CREATE POLICY account_self ON "account" FOR ALL
+DROP POLICY IF EXISTS account_booth_read ON "account";
+CREATE POLICY account_booth_read ON "account" FOR SELECT
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
-  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+;
+DROP POLICY IF EXISTS account_self_update ON "account";
+CREATE POLICY account_self_update ON "account" FOR UPDATE
+  USING (app_actor() = 'account' AND id = app_account() AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND id = app_account() AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS account_owner_manage ON "account";
+CREATE POLICY account_owner_manage ON "account" FOR ALL
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
 
 -- 슈퍼어드민은 계정의 존재만 본다. 비밀번호 해시 변경 경로는 만들지 않는다.
 DROP POLICY IF EXISTS account_superadmin_read ON "account";
@@ -98,6 +119,12 @@ ALTER TABLE "password_reset" FORCE  ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS pwreset_system ON "password_reset";
 CREATE POLICY pwreset_system ON "password_reset" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS pwreset_account_delete ON "password_reset";
+CREATE POLICY pwreset_account_delete ON "password_reset" FOR DELETE
+  USING (app_actor() = 'account' AND account_id = app_account() AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS pwreset_owner_delete ON "password_reset";
+CREATE POLICY pwreset_owner_delete ON "password_reset" FOR DELETE
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
 
 -- ── subscription ────────────────────────────────────────────────────────
 ALTER TABLE "subscription" ENABLE ROW LEVEL SECURITY;
@@ -167,6 +194,7 @@ DROP POLICY IF EXISTS order_kiosk_insert ON "order";
 CREATE POLICY order_kiosk_insert ON "order" FOR INSERT
   WITH CHECK (
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'order' AND is_my_booth(booth_id)
+    AND EXISTS (SELECT 1 FROM booth b WHERE b.id = booth_id AND b.status <> 'deleting')
   );
 -- 방금 만든 자기 주문의 대기번호만 되읽는다
 DROP POLICY IF EXISTS order_kiosk_read_own ON "order";
@@ -280,7 +308,9 @@ CREATE OR REPLACE FUNCTION audit_log_immutable() RETURNS trigger
 DROP TRIGGER IF EXISTS audit_log_no_change ON "audit_log";
 CREATE TRIGGER audit_log_no_change
   BEFORE UPDATE OR DELETE ON "audit_log"
-  FOR EACH ROW EXECUTE FUNCTION audit_log_immutable();
+  FOR EACH ROW
+  WHEN (current_setting('app.audit_redaction', true) IS DISTINCT FROM 'on')
+  EXECUTE FUNCTION audit_log_immutable();
 
 -- ── webhook_event : 부스에 속하지 않는다. system 만 ─────────────────────
 ALTER TABLE "webhook_event" ENABLE ROW LEVEL SECURITY;
@@ -291,3 +321,27 @@ CREATE POLICY webhook_system ON "webhook_event" FOR ALL
 DROP POLICY IF EXISTS webhook_superadmin_read ON "webhook_event";
 CREATE POLICY webhook_superadmin_read ON "webhook_event" FOR SELECT
   USING (app_actor() = 'superadmin');
+
+-- ── withdrawal_request : 본인은 상태만, 변경은 전용 system 처리기만 ──────
+ALTER TABLE "withdrawal_request" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "withdrawal_request" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS withdrawal_account_read ON "withdrawal_request";
+CREATE POLICY withdrawal_account_read ON "withdrawal_request" FOR SELECT
+  USING (app_actor() = 'account' AND account_id = app_account() AND booth_id = app_booth());
+DROP POLICY IF EXISTS withdrawal_account_insert ON "withdrawal_request";
+CREATE POLICY withdrawal_account_insert ON "withdrawal_request" FOR INSERT
+  WITH CHECK (app_actor() = 'account' AND account_id = app_account() AND booth_id = app_booth());
+DROP POLICY IF EXISTS withdrawal_system ON "withdrawal_request";
+CREATE POLICY withdrawal_system ON "withdrawal_request" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS withdrawal_superadmin_read ON "withdrawal_request";
+CREATE POLICY withdrawal_superadmin_read ON "withdrawal_request" FOR SELECT
+  USING (app_actor() = 'superadmin');
+
+-- 결제 보존 레코드는 개인정보를 갖지 않으며 system과 읽기 전용 운영자만 본다.
+ALTER TABLE "legal_billing_record" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "legal_billing_record" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS legal_billing_system ON "legal_billing_record";
+CREATE POLICY legal_billing_system ON "legal_billing_record" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS legal_billing_superadmin_read ON "legal_billing_record";

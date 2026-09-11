@@ -1,0 +1,172 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import {
+  account, auditLog, booth, businessDay, menuItem, order, passwordReset, session, subscription, withdrawalRequest,
+} from "@/lib/db/schema";
+import type { ResolvedSession } from "@/lib/auth";
+import { verifyPassword } from "@/lib/auth/password";
+import { hashToken, newToken } from "@/lib/auth/token";
+import { withBooth } from "@/lib/db/tx";
+import { withdrawalSystem } from "./system";
+
+const GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+export type WithdrawalErrorCode =
+  | "DISABLED" | "INVALID_CONFIRMATION" | "INVALID_PASSWORD" | "LAST_OWNER" | "OWNER_REMAINS"
+  | "OPEN_BUSINESS_DAY" | "ACTIVE_ORDER" | "PENDING_REFUND" | "LINKED_SUBSCRIPTION"
+  | "EXTERNAL_FILE" | "DUPLICATE" | "EXPIRED" | "NOT_FOUND" | "PURGE_FAILED";
+export type WithdrawalResult =
+  | { ok: true; requestId: string; purgeAt: Date; recoveryToken?: string }
+  | { ok: false; code: WithdrawalErrorCode; error: string };
+
+const errors: Record<WithdrawalErrorCode, string> = {
+  DISABLED: "운영 환경의 탈퇴 기능은 삭제 원장과 복구 절차가 마련될 때까지 비활성화되어 있습니다.",
+  INVALID_CONFIRMATION: "확인 문구가 올바르지 않습니다.", INVALID_PASSWORD: "현재 비밀번호가 올바르지 않습니다.",
+  LAST_OWNER: "마지막 소유자는 계정만 탈퇴할 수 없습니다. 부스 전체 탈퇴를 선택해 주세요.",
+  OWNER_REMAINS: "다른 소유자가 남아 있을 때만 계정 탈퇴를 할 수 있습니다.",
+  OPEN_BUSINESS_DAY: "영업 중인 날짜를 먼저 마감해 주세요.", ACTIVE_ORDER: "처리 중인 주문을 먼저 완료하거나 취소해 주세요.",
+  PENDING_REFUND: "완료되지 않은 환불이 있습니다.", LINKED_SUBSCRIPTION: "연결된 구독을 먼저 해지해 주세요.",
+  EXTERNAL_FILE: "외부 이미지 삭제 수단이 없어 안전한 탈퇴를 진행할 수 없습니다.",
+  DUPLICATE: "이미 진행 중인 탈퇴 요청이 있습니다.", EXPIRED: "복구 가능 기간이 지났습니다.", NOT_FOUND: "복구할 탈퇴 요청을 찾을 수 없습니다.",
+  PURGE_FAILED: "영구 삭제를 완료하지 못했습니다. 데이터는 잠긴 상태이며 자동으로 다시 처리됩니다.",
+};
+const fail = (code: WithdrawalErrorCode): WithdrawalResult => ({ ok: false, code, error: errors[code] });
+
+function enabled(): boolean {
+  return process.env.NODE_ENV !== "production" || process.env.WITHDRAWAL_PRODUCTION_ENABLED === "true";
+}
+
+export async function requestWithdrawal(
+  s: ResolvedSession,
+  input: { password: string; scope: "account" | "booth"; mode: "grace" | "immediate"; confirmation: string; boothName?: string },
+): Promise<WithdrawalResult> {
+  if (!enabled()) return fail("DISABLED");
+  if (input.confirmation.normalize("NFKC").trim() !== "탈퇴") return fail("INVALID_CONFIRMATION");
+
+  const snapshot = await withBooth({ type: "account", boothId: s.boothId, accountId: s.accountId, role: s.role }, async (tx) => {
+    const [row] = await tx.select({ passwordHash: account.passwordHash, name: booth.name }).from(account)
+      .innerJoin(booth, eq(booth.id, account.boothId)).where(eq(account.id, s.accountId)).limit(1);
+    return row;
+  });
+  if (!snapshot || !(await verifyPassword(input.password, snapshot.passwordHash))) return fail("INVALID_PASSWORD");
+  if (input.scope === "booth" && (s.role !== "owner" || input.boothName?.trim() !== snapshot.name)) return fail("INVALID_CONFIRMATION");
+
+  try {
+    const result = await withBooth({ type: "account", boothId: s.boothId, accountId: s.accountId, role: s.role }, async (tx) => {
+      const locked = await tx.execute(sql`SELECT password_hash, role FROM account WHERE id = ${s.accountId} FOR UPDATE`);
+      const current = (locked as unknown as { password_hash: string; role: string }[])[0];
+      if (!current || current.password_hash !== snapshot.passwordHash) return fail("INVALID_PASSWORD");
+      const owners = await tx.select({ id: account.id }).from(account).where(and(eq(account.boothId, s.boothId), eq(account.role, "owner")));
+      if (input.scope === "account" && current.role === "owner" && owners.length < 2) return fail("LAST_OWNER");
+      if (input.scope === "booth" && current.role !== "owner") return fail("OWNER_REMAINS");
+
+      if (input.scope === "booth") {
+        const [open] = await tx.select({ id: businessDay.id }).from(businessDay).where(and(eq(businessDay.boothId, s.boothId), sql`${businessDay.closedAt} is null`)).limit(1);
+        if (open) return fail("OPEN_BUSINESS_DAY");
+        const [active] = await tx.select({ id: order.id }).from(order).where(and(eq(order.boothId, s.boothId), sql`${order.status} in ('PENDING','PAID','PREPARING')`)).limit(1);
+        if (active) return fail("ACTIVE_ORDER");
+        const [refund] = await tx.select({ id: order.id }).from(order).where(and(eq(order.boothId, s.boothId), eq(order.status, "CANCELLED"), sql`coalesce(${order.refundAmount}, 0) > 0`, eq(order.refundDone, false))).limit(1);
+        if (refund) return fail("PENDING_REFUND");
+        const [linked] = await tx.select({ id: subscription.id }).from(subscription).where(and(eq(subscription.boothId, s.boothId), sql`${subscription.providerRef} is not null`, sql`${subscription.status} in ('active','grace')`)).limit(1);
+        if (linked) return fail("LINKED_SUBSCRIPTION");
+        const [image] = await tx.select({ id: menuItem.id }).from(menuItem).where(and(eq(menuItem.boothId, s.boothId), sql`${menuItem.imageUrl} is not null`)).limit(1);
+        const [boothImage] = await tx.select({ id: booth.id }).from(booth).where(and(eq(booth.id, s.boothId), sql`${booth.qrImageUrl} is not null`)).limit(1);
+        if (image || boothImage) return fail("EXTERNAL_FILE");
+      }
+
+      const token = input.mode === "grace" ? newToken() : undefined;
+      const purgeAt = input.mode === "grace" ? new Date(Date.now() + GRACE_MS) : new Date();
+      const [created] = await tx.insert(withdrawalRequest).values({
+        scope: input.scope, mode: input.mode, accountId: s.accountId, boothId: s.boothId,
+        previousBoothStatus: s.boothStatus, purgeAt, recoveryTokenHash: token ? hashToken(token) : null, idempotencyKey: randomUUID(),
+      }).returning({ id: withdrawalRequest.id });
+      if (!created) throw new Error("withdrawal_insert_failed");
+      await tx.insert(auditLog).values({
+        boothId: s.boothId, actorType: "account", actorId: s.accountId,
+        action: "withdrawal.requested", targetType: input.scope, targetId: input.scope === "account" ? s.accountId : s.boothId,
+        after: { requestId: created.id, mode: input.mode, purgeAt: purgeAt.toISOString() },
+      });
+      await tx.update(account).set({ deletionRequestedAt: sql`now()`, deletionScheduledAt: purgeAt })
+        .where(input.scope === "booth" ? eq(account.boothId, s.boothId) : eq(account.id, s.accountId));
+      if (input.scope === "booth") await tx.update(booth).set({ status: "deleting" }).where(eq(booth.id, s.boothId));
+      await tx.update(session).set({ revokedAt: sql`now()` }).where(input.scope === "booth" ? eq(session.boothId, s.boothId) : eq(session.accountId, s.accountId));
+      await tx.delete(passwordReset).where(input.scope === "booth" ? eq(passwordReset.boothId, s.boothId) : eq(passwordReset.accountId, s.accountId));
+      return { ok: true, requestId: created.id, purgeAt, recoveryToken: token } as const;
+    });
+    if (result.ok && input.mode === "immediate") {
+      await processDueWithdrawals(20);
+      const completed = await withdrawalSystem("processDue", async (tx) => {
+        const rows = await tx.execute(sql`SELECT status FROM withdrawal_request WHERE id=${result.requestId}`);
+        return (rows as unknown as { status: string }[])[0]?.status === "completed";
+      });
+      if (!completed) return fail("PURGE_FAILED");
+    }
+    return result;
+  } catch (e) {
+    const cause = e as { cause?: { code?: string }; code?: string };
+    return (cause.cause?.code ?? cause.code) === "23505" ? fail("DUPLICATE") : Promise.reject(e);
+  }
+}
+
+export async function getWithdrawalStatus(s: ResolvedSession) {
+  return withBooth({ type: "account", boothId: s.boothId, accountId: s.accountId, role: s.role }, async (tx) => {
+    const [row] = await tx.select({ id: withdrawalRequest.id, scope: withdrawalRequest.scope, status: withdrawalRequest.status, purgeAt: withdrawalRequest.purgeAt })
+      .from(withdrawalRequest).where(eq(withdrawalRequest.accountId, s.accountId)).limit(1);
+    return row ?? null;
+  });
+}
+
+export async function restoreWithdrawal(token: string, password: string): Promise<WithdrawalResult> {
+  if (!enabled()) return fail("DISABLED");
+  const tokenHash = hashToken(token);
+  const snapshot = await withdrawalSystem("restore", async (tx) => {
+    const rows = await tx.execute(sql`SELECT wr.id, wr.account_id, wr.booth_id, wr.purge_at, a.password_hash
+      FROM withdrawal_request wr JOIN account a ON a.id = wr.account_id
+      WHERE wr.recovery_token_hash = ${tokenHash} AND wr.status = 'pending' LIMIT 1`);
+    return (rows as unknown as { id: string; account_id: string; booth_id: string; purge_at: Date; password_hash: string }[])[0];
+  });
+  if (!snapshot) return fail("NOT_FOUND");
+  if (new Date(snapshot.purge_at).getTime() <= Date.now()) return fail("EXPIRED");
+  if (!(await verifyPassword(password, snapshot.password_hash))) return fail("INVALID_PASSWORD");
+  return withdrawalSystem("restore", async (tx) => {
+    const rows = await tx.execute(sql`SELECT * FROM withdrawal_request WHERE id = ${snapshot.id} AND status = 'pending' FOR UPDATE`);
+    const req = (rows as unknown as { id: string; scope: "account" | "booth"; previous_booth_status: string; purge_at: Date }[])[0];
+    if (!req || new Date(req.purge_at).getTime() <= Date.now()) return fail("EXPIRED");
+    await tx.execute(sql`UPDATE account SET deletion_requested_at = NULL, deletion_scheduled_at = NULL WHERE ${req.scope === "booth" ? sql`booth_id = ${snapshot.booth_id}` : sql`id = ${snapshot.account_id}`}`);
+    if (req.scope === "booth") await tx.execute(sql`UPDATE booth SET status = ${req.previous_booth_status}::booth_status WHERE id = ${snapshot.booth_id}`);
+    await tx.execute(sql`UPDATE withdrawal_request SET status = 'cancelled', cancelled_at = now(), recovery_token_hash = NULL, updated_at = now() WHERE id = ${req.id}`);
+    return { ok: true, requestId: req.id, purgeAt: new Date(req.purge_at) };
+  });
+}
+
+export async function processDueWithdrawals(limit = 20): Promise<number> {
+  let completed = 0;
+  for (let i = 0; i < limit; i++) {
+    const req = await withdrawalSystem("processDue", async (tx) => {
+      const rows = await tx.execute(sql`WITH candidate AS (
+        SELECT id FROM withdrawal_request WHERE status IN ('pending','failed') AND purge_at <= now()
+        ORDER BY purge_at LIMIT 1 FOR UPDATE SKIP LOCKED
+      ) UPDATE withdrawal_request wr SET status='processing', attempts=attempts+1,
+        last_error_code=NULL, updated_at=now() FROM candidate WHERE wr.id=candidate.id
+        RETURNING wr.id, wr.scope, wr.account_id, wr.booth_id`);
+      return (rows as unknown as { id: string; scope: "account" | "booth"; account_id: string; booth_id: string }[])[0];
+    });
+    if (!req) break;
+    try {
+      await withdrawalSystem("processDue", async (tx) => {
+        if (req.scope === "booth") {
+          await tx.execute(sql`INSERT INTO legal_billing_record (withdrawal_request_id, provider, provider_ref, plan, status, period_start, period_end, retention_until)
+            SELECT ${req.id}, provider, provider_ref, plan, status::text, period_start, period_end, now() + interval '5 years'
+            FROM subscription WHERE booth_id=${req.booth_id} AND provider_ref IS NOT NULL ON CONFLICT DO NOTHING`);
+        }
+        await tx.execute(sql`SELECT redact_withdrawal_audit(${req.account_id}, ${req.booth_id}, ${req.scope === "booth"})`);
+        if (req.scope === "booth") await tx.execute(sql`DELETE FROM booth WHERE id=${req.booth_id}`);
+        else await tx.execute(sql`DELETE FROM account WHERE id=${req.account_id}`);
+        await tx.execute(sql`UPDATE withdrawal_request SET status='completed', completed_at=now(), recovery_token_hash=NULL, updated_at=now() WHERE id=${req.id}`);
+      });
+      completed++;
+    } catch {
+      await withdrawalSystem("processDue", (tx) => tx.execute(sql`UPDATE withdrawal_request SET status='failed', last_error_code='PURGE_FAILED', updated_at=now() WHERE id=${req.id}`).then(() => undefined));
+    }
+  }
+  return completed;
+}

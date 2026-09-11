@@ -29,7 +29,7 @@ claude/docs/
 | [`08-architecture.md`](product/08-architecture.md) | 인프라 · 규모 · **구축 절차 §13** | 배포·환경 작업 |
 | [`09-reliability.md`](product/09-reliability.md) | 동시성 · 부하 테스트 | 초안 |
 | [`10-operations.md`](product/10-operations.md) | 로그 · 모니터링 · 런북 | 초안 |
-| [`11-legal-privacy.md`](product/11-legal-privacy.md) | 처리방침 · 전화번호 파기 | 초안 |
+| [`11-legal-privacy.md`](product/11-legal-privacy.md) | 처리방침 · 전화번호 파기 · **회원/부스 탈퇴와 법정 분리 보관** | 초안 |
 | [`DECISIONS.md`](product/DECISIONS.md) | 결정 기록 D-001~D-074 | **왜 이렇게 됐는지 궁금할 때 제일 먼저** |
 
 ## design/ — 디자인 규칙
