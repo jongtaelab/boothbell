@@ -33,6 +33,13 @@ export class NoOpenBusinessDayError extends ConflictError {
   }
 }
 
+/** 생성·마감·재개를 같은 부스 안에서 직렬화한다. kiosk의 UPDATE 권한은 늘리지 않는다. */
+export async function lockOrderIntake(tx: Tx) {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:intake:' || current_setting('app.booth_id', true), 0))`,
+  );
+}
+
 /** 지금 열린 영업일. 없으면 null — 주문을 받지 않는다. */
 export async function getOpenBusinessDay(tx: Tx) {
   const [row] = await tx.select().from(businessDay)
@@ -67,30 +74,44 @@ export async function openBusinessDay(
   tx: Tx,
   args: { serviceDate: string; openingCash?: number; openedBy: string },
 ) {
+  await lockOrderIntake(tx);
   const already = await getOpenBusinessDay(tx);
   if (already) {
     throw new ConflictError(`이미 영업 중입니다 (${already.serviceDate}).`);
   }
 
-  const [existing] = await tx.select().from(businessDay)
-    .where(eq(businessDay.serviceDate, args.serviceDate)).limit(1);
+  const [existing] = await tx
+    .select()
+    .from(businessDay)
+    .where(eq(businessDay.serviceDate, args.serviceDate))
+    .limit(1);
   if (existing) {
-    const [reopened] = await tx.update(businessDay)
-      .set({ closedAt: null, closedBy: null, countedCash: null, expectedCash: null,
-             cashNote: null, phonePurgeAt: null })
+    const [reopened] = await tx
+      .update(businessDay)
+      .set({
+        closedAt: null,
+        closedBy: null,
+        countedCash: null,
+        expectedCash: null,
+        cashNote: null,
+        phonePurgeAt: null,
+      })
       .where(eq(businessDay.id, existing.id))
       .returning();
     if (!reopened) throw new Error("영업일을 다시 여는 데 실패했습니다.");
     return { day: reopened, reopened: true as const };
   }
 
-  const [created] = await tx.insert(businessDay).values({
-    // withBooth() 가 넣은 컨텍스트. 다른 부스 id 를 넘길 방법 자체를 없앤다.
-    boothId: sql`current_setting('app.booth_id', true)::uuid`,
-    serviceDate: args.serviceDate,
-    openingCash: args.openingCash ?? 0,
-    openedBy: args.openedBy,
-  }).returning();
+  const [created] = await tx
+    .insert(businessDay)
+    .values({
+      // withBooth() 가 넣은 컨텍스트. 다른 부스 id 를 넘길 방법 자체를 없앤다.
+      boothId: sql`current_setting('app.booth_id', true)::uuid`,
+      serviceDate: args.serviceDate,
+      openingCash: args.openingCash ?? 0,
+      openedBy: args.openedBy,
+    })
+    .returning();
   if (!created) throw new Error("영업 시작에 실패했습니다.");
   return { day: created, reopened: false as const };
 }
@@ -107,6 +128,7 @@ export async function closeBusinessDay(
   tx: Tx,
   args: { countedCash: number; cashNote?: string; closedBy: string },
 ) {
+  await lockOrderIntake(tx);
   const day = await requireOpenBusinessDay(tx);
 
   // (a)
@@ -117,11 +139,19 @@ export async function closeBusinessDay(
   const cancelled = await orders.cancelPendingForClose(tx, day.serviceDate);
 
   // (c)
-  const { cashSales, cashRefunds } = await orders.sumCashForClose(tx, day.serviceDate);
-  const expected = expectedCash({ openingCash: day.openingCash, cashSales, cashRefunds });
+  const { cashSales, cashRefunds } = await orders.sumCashForClose(
+    tx,
+    day.serviceDate,
+  );
+  const expected = expectedCash({
+    openingCash: day.openingCash,
+    cashSales,
+    cashRefunds,
+  });
 
   // (d)
-  const [closed] = await tx.update(businessDay)
+  const [closed] = await tx
+    .update(businessDay)
     .set({
       closedAt: sql`now()`,
       closedBy: args.closedBy,
@@ -137,7 +167,8 @@ export async function closeBusinessDay(
   return {
     day: closed,
     cancelledPending: cancelled.length,
-    cashSales, cashRefunds,
+    cashSales,
+    cashRefunds,
     expectedCash: expected,
     difference: args.countedCash - expected,
   };

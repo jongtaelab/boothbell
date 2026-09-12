@@ -28,8 +28,8 @@ describe.skipIf(!HAS_DB)("백엔드 동시성 — 실 DB", { timeout: 120_000 },
     await cleanup();
     const base = await system(async (tx) => {
       const [booth] = await tx.execute(sql`
-        INSERT INTO booth (name, slug, status, notify_enabled, notify_daily_limit)
-        VALUES ('동시성 검증', ${SLUG}, 'active', true, 50) RETURNING id
+        INSERT INTO booth (name, slug, status, notify_enabled, notify_daily_limit, account_holder, bank_name, account_number_enc)
+        VALUES ('동시성 검증', ${SLUG}, 'active', true, 50, '검증', '테스트 은행', 'test-ciphertext') RETURNING id
       `) as unknown as { id: string }[];
       if (!booth) throw new Error("seed booth failed");
       const [owner] = await tx.execute(sql`

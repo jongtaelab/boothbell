@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { auditLog, booth, kiosk } from "@/lib/db/schema";
 import type { BoothContext } from "@/lib/db/context";
 import { hashToken, isTokenShape, newToken } from "@/lib/auth/token";
@@ -24,36 +24,63 @@ type PairResult =
 
 const ipKey = (meta: ClientMeta) => meta.ip ?? "unknown";
 
-export async function pairKiosk(code: string, meta: ClientMeta): Promise<PairResult> {
-  if (!/^\d{6}$/.test(code)) return { ok: false, error: "6자리 코드를 확인해 주세요" };
+export async function pairKiosk(
+  code: string,
+  meta: ClientMeta,
+): Promise<PairResult> {
+  if (!/^\d{6}$/.test(code))
+    return { ok: false, error: "6자리 코드를 확인해 주세요" };
   return kioskSystem("pair", async (tx) => {
-    const [rate] = await tx.select({ n: count() }).from(auditLog).where(and(
-      eq(auditLog.action, "kiosk.pair_failed"),
-      eq(auditLog.ip, ipKey(meta)),
-      gt(auditLog.createdAt, sql`now() - interval '1 minute'`),
-    ));
-    if (Number(rate?.n ?? 0) >= 10) return { ok: false, error: "잠시 뒤 다시 시도해 주세요" };
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:pair-ip:' || ${ipKey(meta)}, 0))`,
+    );
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:pair-code:' || ${code}, 0))`,
+    );
+    const [rate] = await tx
+      .select({ n: count() })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.action, "kiosk.pair_failed"),
+          eq(auditLog.ip, ipKey(meta)),
+          gt(auditLog.createdAt, sql`now() - interval '1 minute'`),
+        ),
+      );
+    if (Number(rate?.n ?? 0) >= 10)
+      return { ok: false, error: "잠시 뒤 다시 시도해 주세요" };
 
-    const [row] = await tx.select({
-      kioskId: kiosk.id,
-      boothId: kiosk.boothId,
-      boothName: booth.name,
-      boothStatus: booth.status,
-      mode: kiosk.mode,
-      expires: kiosk.pairingExpires,
-      attempts: kiosk.pairingAttempts,
-    }).from(kiosk).innerJoin(booth, eq(booth.id, kiosk.boothId))
-      .where(and(eq(kiosk.pairingCode, code), isNull(kiosk.revokedAt))).limit(1);
+    const [row] = await tx
+      .select({
+        kioskId: kiosk.id,
+        boothId: kiosk.boothId,
+        boothName: booth.name,
+        boothStatus: booth.status,
+        mode: kiosk.mode,
+        expires: kiosk.pairingExpires,
+        attempts: kiosk.pairingAttempts,
+      })
+      .from(kiosk)
+      .innerJoin(booth, eq(booth.id, kiosk.boothId))
+      .where(and(eq(kiosk.pairingCode, code), isNull(kiosk.revokedAt)))
+      .limit(1);
 
-    const invalid = !row || !row.expires || row.expires.getTime() <= Date.now() || row.attempts >= 5;
+    const invalid =
+      !row ||
+      !row.expires ||
+      row.expires.getTime() <= Date.now() ||
+      row.attempts >= 5;
     if (invalid) {
       if (row) {
         const attempts = row.attempts + 1;
-        await tx.update(kiosk).set({
-          pairingAttempts: attempts,
-          pairingCode: attempts >= 5 ? null : code,
-          pairingExpires: attempts >= 5 ? null : row.expires,
-        }).where(eq(kiosk.id, row.kioskId));
+        await tx
+          .update(kiosk)
+          .set({
+            pairingAttempts: attempts,
+            pairingCode: attempts >= 5 ? null : code,
+            pairingExpires: attempts >= 5 ? null : row.expires,
+          })
+          .where(eq(kiosk.id, row.kioskId));
       }
       await tx.insert(auditLog).values({
         boothId: row?.boothId ?? null,
@@ -68,18 +95,32 @@ export async function pairKiosk(code: string, meta: ClientMeta): Promise<PairRes
     }
 
     const token = newToken();
-    await tx.update(kiosk).set({
-      tokenHash: hashToken(token),
-      pairingCode: null,
-      pairingExpires: null,
-      pairingAttempts: 0,
-      pairedAt: sql`now()`,
-      lastSeen: sql`now()`,
-    }).where(eq(kiosk.id, row.kioskId));
+    const [paired] = await tx
+      .update(kiosk)
+      .set({
+        tokenHash: hashToken(token),
+        pairingCode: null,
+        pairingExpires: null,
+        pairingAttempts: 0,
+        pairedAt: sql`now()`,
+        lastSeen: sql`now()`,
+      })
+      .where(
+        and(
+          eq(kiosk.id, row.kioskId),
+          eq(kiosk.pairingCode, code),
+          isNull(kiosk.revokedAt),
+          isNull(kiosk.tokenHash),
+          gt(kiosk.pairingExpires, sql`now()`),
+        ),
+      )
+      .returning({ id: kiosk.id });
+    if (!paired)
+      return { ok: false, error: "이미 사용했거나 해제된 연결 코드예요" };
     await tx.insert(auditLog).values({
       boothId: row.boothId,
-      actorType: "kiosk",
-      actorId: row.kioskId,
+      actorType: "system",
+      actorId: null,
       action: "kiosk.paired",
       targetType: "kiosk",
       targetId: row.kioskId,
@@ -87,25 +128,46 @@ export async function pairKiosk(code: string, meta: ClientMeta): Promise<PairRes
       userAgent: meta.userAgent?.slice(0, 300) ?? null,
     });
     const entitlement = await entitlementForBooth(tx, row.boothId);
-    return { ok: true, token, kiosk: { ...row, kioskId: row.kioskId, entitlement } };
+    return {
+      ok: true,
+      token,
+      kiosk: { ...row, kioskId: row.kioskId, entitlement },
+    };
   });
 }
 
-export async function resolveKioskToken(token: unknown): Promise<KioskSession | null> {
+export async function resolveKioskToken(
+  token: unknown,
+): Promise<KioskSession | null> {
   if (!isTokenShape(token)) return null;
   return kioskSystem("resolve", async (tx) => {
-    const [row] = await tx.select({
-      kioskId: kiosk.id,
-      boothId: kiosk.boothId,
-      boothName: booth.name,
-      boothStatus: booth.status,
-      mode: kiosk.mode,
-    }).from(kiosk).innerJoin(booth, eq(booth.id, kiosk.boothId)).where(and(
-      eq(kiosk.tokenHash, hashToken(token)),
-      isNull(kiosk.revokedAt),
-    )).limit(1);
+    const [row] = await tx
+      .select({
+        kioskId: kiosk.id,
+        boothId: kiosk.boothId,
+        boothName: booth.name,
+        boothStatus: booth.status,
+        mode: kiosk.mode,
+      })
+      .from(kiosk)
+      .innerJoin(booth, eq(booth.id, kiosk.boothId))
+      .where(
+        and(eq(kiosk.tokenHash, hashToken(token)), isNull(kiosk.revokedAt)),
+      )
+      .limit(1);
     if (!row) return null;
-    await tx.update(kiosk).set({ lastSeen: sql`now()` }).where(eq(kiosk.id, row.kioskId));
+    await tx
+      .update(kiosk)
+      .set({ lastSeen: sql`now()` })
+      .where(
+        and(
+          eq(kiosk.id, row.kioskId),
+          or(
+            isNull(kiosk.lastSeen),
+            sql`${kiosk.lastSeen} < now() - interval '1 minute'`,
+          ),
+        ),
+      );
     return { ...row, entitlement: await entitlementForBooth(tx, row.boothId) };
   });
 }
