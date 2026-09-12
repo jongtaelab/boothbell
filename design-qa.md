@@ -1,41 +1,79 @@
-# Design QA — BoothBell public home
+# Design QA — 부스벨 P1 홈
 
-## Source and implementation
+## 비교 대상
 
-- Source: `/Users/jongtae/Desktop/boothbell/claude/in-progress/2026-09-11_공개화면_디자인_리뉴얼/preview/home.html`
-- Implementation: `/Users/jongtae/Desktop/boothbell/app/page.tsx`, `/Users/jongtae/Desktop/boothbell/components/marketing/home-page.tsx`, `/Users/jongtae/Desktop/boothbell/app/home.css`
-- Implementation screenshot: Codex in-app browser capture of `http://127.0.0.1:3000/` (desktop and responsive captures kept as turn evidence; no binary screenshot committed)
-- Compared viewports: default desktop CSS viewport 1280×720, responsive 375×812, tablet 768×1024
+- source visual truth path: `claude/in-progress/2026-09-11_공개화면_디자인_리뉴얼/preview/home.html`
+- source URL: `http://127.0.0.1:8765/preview/home.html`
+- implementation URL: `http://127.0.0.1:3000/`
+- implementation screenshot path: 인앱 브라우저 검증 캡처(탭 18·19·21·23). 이 브라우저 캡처 API는 파일 경로를 내보내지 않아 비교 출력에 원본과 구현을 함께 첨부했다.
+- capture density: source/implementation 모두 DPR 1
+- state: 비로그인 공개 홈, 밝은 테마, 기본 모션 설정
 
-## Comparison
+## Full-view comparison evidence
 
-| Area | Source intent | Implementation result | Result |
-|------|---------------|-----------------------|--------|
-| Overall silhouette | Spacious editorial SaaS page with two dark chapters | Same long-form light rhythm, dark M1 and M9 | Pass |
-| Hero | Centered product statement, two CTAs, product proof overlapped by festival foreground | Same hierarchy; home-specific real-structure order panel and temporary festival silhouette | Pass |
-| Type hierarchy | Large Korean display type, compact supporting copy | Display size, line length and muted text remain distinct across desktop/mobile | Pass |
-| Product journey | Desktop sticky 01–04 scene, mobile linear fallback | Scroll-driven desktop scenes; 833px and below uses sequential scenes | Pass |
-| Money boundary | Customer funds bypass BoothBell | Direct-to-booth diagram, fee/confirmation/settlement facts and FAQ repeat the boundary | Pass |
-| Feature proof | Five changing product views | Five accessible tabs, 7-second auto progression, hover/focus pause | Pass |
-| Setup | Three stacking preparation cards | Three sticky desktop cards; static mobile stack | Pass |
-| Expertise/reviews | Four production grounds, one large and three supporting testimonials | All four grounds and four role-based testimonials present | Pass |
-| Pricing | Four tentative paid plans plus common inclusions | Same four prices and tentative notice, common features and money boundary | Pass |
-| FAQ/final CTA | 14 objections, then a dark closing scene | 14 native disclosure items and display-board closing panel | Pass |
+| CSS viewport | source pixels/document | implementation pixels/document | evidence |
+|--------------|------------------------|--------------------------------|----------|
+| 1440×900 | 뷰포트 1440×900 · 문서 1440×17732 | 뷰포트 1440×900 · 문서 1440×17732 | 히어로 캡처를 같은 출력에서 비교. 16개 주요 셀렉터의 위치·크기·핵심 computed style가 전부 동일 |
+| 834×1112 | 뷰포트 834×1112 · 문서 834×19297 | 뷰포트 834×1112 · 문서 834×19297 | 히어로 제목 770×117.42, 위치 x32/y222.40까지 동일. 가로 넘침 0 |
+| 375×812 | 뷰포트 375×812 · 문서 375×23552 | 뷰포트 375×812 · 문서 375×23552 | 모바일 히어로·요금 첫 카드·메뉴 열림 캡처를 같은 출력에서 비교. 가로 넘침 0 |
 
-## Responsive and behavior checks
+브라우저의 source/implementation 캡처를 각각 따로 판단하지 않고, 매 비교마다 같은 뷰포트와 같은 상태의 두 이미지를 한 도구 출력에 함께 배치했다. 구현 캡처의 Next.js 개발 도구 아이콘만 개발 모드 고정 UI로 추가되며 프로덕션에는 없다.
 
-- Document width equals viewport at 375px and 768px; no page-level horizontal overflow.
-- The feature tab strip intentionally scrolls inside its own container on narrow screens.
-- Desktop navigation becomes a menu button below 834px; the mobile menu opens and exposes all links.
-- One `h1`, no duplicate IDs, no unnamed buttons.
-- Feature tab selection and panel content stay synchronized.
-- First FAQ starts open and remains user-toggleable.
-- `prefers-reduced-motion` removes reveal transitions, parallax and scene fades.
+## Focused region comparison evidence
 
-## Remaining visual gap
+- M2 흐름: `#flow` 첫 진입에서 scrollY 2674, `motion pinned`, 01 단계와 첫 장면 활성 상태 일치. 마지막으로 빠르게 이동한 상태에서도 04 단계와 이전 3개 장면의 `is-past` 계산이 일치했다.
+- M4 기능: 양쪽에서 `마감` 탭을 선택해 선택 인덱스 4, 표시 패널 4, 설명 문구가 동일함을 확인했다.
+- M6 전문성·후기: `#proof`의 14개 reveal이 같은 위치에서 표시되고 화면 배치가 일치했다.
+- M8 FAQ: `입금 확인은 자동으로 되나요?`를 추가로 열어 14개 details의 open 배열과 답변 내용이 동일함을 확인했다.
+- 모바일 메뉴: `aria-expanded=true`, `mobile-nav open`, 링크 5개와 화면 배치가 동일했다.
+- 설계 노트: `show-notes`, `aria-pressed=true`, 11개 노트 표시 상태가 동일했다.
+- CTA: 구현의 첫 `/demo` 링크를 클릭해 `http://127.0.0.1:3000/demo`, 제목 `30초 데모 · 부스벨`, H1 `손님 주문과 운영 화면을 같이 보세요.`를 확인했다.
+- 브라우저 로그: 데스크톱과 모바일 모두 warning/error 0개.
 
-The festival silhouette is intentionally temporary. Replace it with a rights-cleared, real-looking campus festival booth/tent/lighting image and re-run the same desktop/mobile comparison plus LCP checks. This is documented in the work completion report and is not treated as a blocker for the approved structural implementation.
+## Required fidelity surfaces
 
-## Final result
+- Fonts and typography: 같은 Pretendard Variable URL·fallback·크기·굵기·행간·줄바꿈을 사용한다. 전역 초기화가 버튼 자간에 만든 유일한 1.28px 폭 차이는 `letter-spacing: normal`로 승인 HTML과 맞췄다.
+- Spacing and layout rhythm: 섹션 전체 높이, 좌우 여백, 고정 헤더, 히어로, M2 고정 장면, M5 카드 스택, 요금 카드, 푸터 치수가 같다.
+- Colors and visual tokens: 승인 HTML의 CSS 토큰과 그라디언트, 불투명도, 테두리, 그림자 값을 그대로 사용한다.
+- Image quality and asset fidelity: 승인 HTML 안의 제품 장면과 장식 SVG를 별도 근사 자산으로 다시 그리지 않고 원본 마크업을 그대로 사용한다. 따라서 대상 대비 누락·크롭·압축 차이가 없다.
+- Copy and content: M0~M9의 모든 문구, 후기 4개, 잠정 플랜 4개, FAQ 14개, 돈의 경계 문구가 동일하다. 실제 존재하는 공개 경로만 링크 대상으로 바꿨다.
+- Accessibility: H1 1개, 중복 ID 0개, skip link, 탭 역할/선택 상태, details/summary, 모바일 메뉴 확장 상태, reduced-motion 분기를 확인했다.
 
-**Passed for the approved first implementation.** No blocking layout, interaction or console issue remains. The temporary festival background and later real product/media synchronization are explicit follow-up work.
+## Findings
+
+- P0: 없음.
+- P1: 없음.
+- P2: 없음.
+- P3: 개발 서버에서만 Next.js 개발 도구 아이콘이 설계 노트 버튼 옆에 보인다. 프로덕션 빌드에는 포함되지 않아 수정하지 않는다.
+
+## Comparison history
+
+1. 이전 구현 비교
+   - [P1] 별도 React/CSS 구현이 승인 HTML의 전체 화면 구조, 타이포, 제품 장면과 달랐다.
+   - Fix: 근사 구현 파일을 제거하고 `app/page.tsx`가 승인 HTML의 CSS·마크업·런타임을 직접 사용하는 단일 기준 구조로 변경했다.
+   - Post-fix evidence: 1440/834/375 세 뷰포트의 문서 치수와 화면 캡처, 주요 섹션 computed style가 일치했다.
+2. 첫 정합 비교
+   - [P2] Tailwind 전역 초기화 때문에 버튼 글자 자간이 승인 HTML의 `normal`이 아니라 `-0.16px`로 상속되어 설계 노트 버튼 폭이 129.42px 대신 128.14px였다.
+   - Fix: 홈 주입 스타일 끝에 `button{letter-spacing:normal}`을 추가했다.
+   - Post-fix evidence: 16개 주요 셀렉터의 박스와 핵심 computed style 비교가 전부 동일해졌다.
+
+## Open Questions
+
+- 없음. 실제 정책 화면과 가격 확정은 이 홈 정합 구현과 분리된 후속 작업이다.
+
+## Implementation Checklist
+
+- [x] 승인 HTML을 화면 단일 기준으로 연결
+- [x] 실제 존재하는 CTA 경로 연결
+- [x] 데스크톱·태블릿·모바일 전체 치수 비교
+- [x] M2, M4, M6, M8 집중 비교
+- [x] 모바일 메뉴·설계 노트·CTA 이동 검증
+- [x] 콘솔 warning/error 확인
+- [x] `npm run verify`
+- [x] `npm run build -- --webpack`
+
+## Follow-up Polish
+
+- 실제 현장 사진, 확정 가격, 정책 화면이 준비되면 승인 HTML부터 갱신하고 같은 QA를 반복한다.
+
+final result: passed
