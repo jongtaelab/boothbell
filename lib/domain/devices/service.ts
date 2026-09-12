@@ -24,7 +24,8 @@ export async function issuePairing(
         if (!row) throw new Error("연결 코드를 만들지 못했습니다.");
         await writeAudit(tx, {
           actor: boothContext(session), action: "kiosk.pairing_issued", targetType: "kiosk", targetId: row.id,
-          after: { name: value.name, mode: value.mode }, meta,
+          before: { pendingDeviceIds: row.replacedIds },
+          after: { name: value.name, mode: value.mode, replacedDeviceIds: row.replacedIds }, meta,
         });
         return { ...row, code };
       });
@@ -38,11 +39,12 @@ export async function issuePairing(
 export async function changeDeviceMode(session: ResolvedSession, id: string, mode: "order" | "display", meta?: ClientMeta) {
   assertAuthorized(accountAccess(session), "device.manage");
   return withBooth(boothContext(session), async (tx) => {
+    const before = await kiosk.getForUpdate(tx, id);
     const row = await kiosk.updateMode(tx, id, mode);
     if (!row) throw new ConflictError("기기를 찾을 수 없습니다.");
     await writeAudit(tx, {
       actor: boothContext(session), action: "kiosk.mode_changed", targetType: "kiosk", targetId: id,
-      after: { mode }, meta,
+      before: { mode: before.mode }, after: { mode }, meta,
     });
     return row;
   });
@@ -55,7 +57,7 @@ export async function revokeDevice(session: ResolvedSession, id: string, meta?: 
     if (!row) throw new ConflictError("이미 해제된 기기입니다.");
     await writeAudit(tx, {
       actor: boothContext(session), action: "kiosk.revoked", targetType: "kiosk", targetId: id,
-      after: { revoked: true }, meta,
+      before: { revoked: false }, after: { revoked: true }, meta,
     });
     return row;
   });

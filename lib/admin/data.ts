@@ -1,6 +1,7 @@
-import { and, count, desc, eq, gte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
 import { account, auditLog, booth, businessDay, kiosk, order, orderItem, subscription } from "@/lib/db/schema";
 import type { Tx } from "@/lib/db/tx";
+import { AUDIT_PAGE_SIZE, auditDateRange, auditQuery, type AuditQuery } from "@/lib/audit/query";
 
 export async function dashboard(tx: Tx) {
   const booths = await tx.select({ id: booth.id, name: booth.name, status: booth.status, createdAt: booth.createdAt }).from(booth).orderBy(desc(booth.createdAt));
@@ -27,7 +28,15 @@ export async function boothDetail(tx: Tx, id: string) {
   return { info, accounts, kiosks, subscriptions, orders, items };
 }
 
-export async function audit(tx: Tx, action?: string) {
-  return tx.select({ id: auditLog.id, createdAt: auditLog.createdAt, actorType: auditLog.actorType, actorId: auditLog.actorId, boothId: auditLog.boothId, action: auditLog.action, targetType: auditLog.targetType, targetId: auditLog.targetId, reason: auditLog.reason, ip: auditLog.ip }).from(auditLog)
-    .where(action ? eq(auditLog.action, action) : undefined).orderBy(desc(auditLog.createdAt)).limit(200);
+export async function audit(tx: Tx, raw: AuditQuery) {
+  const query = auditQuery.parse(raw);
+  const range = auditDateRange(query);
+  const rows = await tx.select({ id: auditLog.id, createdAt: auditLog.createdAt, actorType: auditLog.actorType, actorId: auditLog.actorId, boothId: auditLog.boothId, action: auditLog.action, targetType: auditLog.targetType, targetId: auditLog.targetId, reason: auditLog.reason, ip: auditLog.ip, before: auditLog.before, after: auditLog.after }).from(auditLog)
+    .where(and(query.action ? eq(auditLog.action, query.action) : undefined,
+      query.boothId ? eq(auditLog.boothId, query.boothId) : undefined,
+      query.at ? lte(auditLog.createdAt, new Date(query.at)) : undefined,
+      range.from ? gte(auditLog.createdAt, range.from) : undefined,
+      range.until ? lt(auditLog.createdAt, range.until) : undefined))
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id)).limit(AUDIT_PAGE_SIZE + 1).offset((query.page - 1) * AUDIT_PAGE_SIZE);
+  return { rows: rows.slice(0, AUDIT_PAGE_SIZE), hasNext: rows.length > AUDIT_PAGE_SIZE };
 }

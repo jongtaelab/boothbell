@@ -3,6 +3,12 @@ import { account, session, teamInvite } from "../schema";
 import type { Tx } from "../tx";
 import { ConflictError } from "../context";
 
+export async function getRoleForUpdate(tx: Tx, id: string) {
+  const [row] = await tx.select({ role: account.role }).from(account).where(eq(account.id, id)).for("update").limit(1);
+  if (!row) throw new ConflictError("팀원을 찾을 수 없습니다.");
+  return row.role;
+}
+
 export async function listAccounts(tx: Tx) {
   return tx.select({ id: account.id, email: account.email, name: account.name, role: account.role, lastLoginAt: account.lastLoginAt, createdAt: account.createdAt })
     .from(account).orderBy(asc(account.createdAt));

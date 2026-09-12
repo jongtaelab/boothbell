@@ -1,6 +1,14 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { kiosk } from "../schema";
 import type { Tx } from "../tx";
+import { ConflictError } from "../context";
+
+export async function getForUpdate(tx: Tx, id: string) {
+  const [row] = await tx.select({ id: kiosk.id, mode: kiosk.mode }).from(kiosk)
+    .where(and(eq(kiosk.id, id), isNull(kiosk.revokedAt))).for("update").limit(1);
+  if (!row) throw new ConflictError("기기를 찾을 수 없습니다.");
+  return row;
+}
 
 export async function listForAdmin(tx: Tx) {
   return tx.select({
@@ -23,9 +31,9 @@ export async function createPairing(tx: Tx, values: {
 }) {
   // 한 부스에서 유효한 연결 코드는 하나만 둔다. 동시 발급도 직렬화한다.
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:pair:' || current_setting('app.booth_id', true), 0))`);
-  await tx.update(kiosk).set({
+  const replaced = await tx.update(kiosk).set({
     revokedAt: sql`now()`, pairingCode: null, pairingExpires: null,
-  }).where(and(isNull(kiosk.revokedAt), isNull(kiosk.pairedAt), isNull(kiosk.tokenHash)));
+  }).where(and(isNull(kiosk.revokedAt), isNull(kiosk.pairedAt), isNull(kiosk.tokenHash))).returning({ id: kiosk.id });
   const [row] = await tx.insert(kiosk).values({
     boothId: sql`current_setting('app.booth_id', true)::uuid`,
     name: values.name,
@@ -33,7 +41,7 @@ export async function createPairing(tx: Tx, values: {
     pairingCode: values.code,
     pairingExpires: values.expiresAt,
   }).returning({ id: kiosk.id });
-  return row ?? null;
+  return row ? { ...row, replacedIds: replaced.map((item) => item.id) } : null;
 }
 
 export async function updateMode(tx: Tx, id: string, mode: "order" | "display") {

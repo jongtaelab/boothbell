@@ -13,12 +13,15 @@ type MenuValue = { id?: string; name: string; price: number; description?: strin
 export async function saveMenu(session: ResolvedSession, value: MenuValue, meta?: ClientMeta) {
   assertAuthorized(accountAccess(session), "menu.write");
   return withBooth(boothContext(session), async (tx) => {
+    await menu.lockMenu(tx);
+    const before = value.id ? await menu.getForUpdate(tx, value.id) : null;
     const row = value.id ? await menu.update(tx, value.id, value) : await menu.create(tx, value);
     if (!row) throw new ConflictError("메뉴를 찾을 수 없습니다.");
     await writeAudit(tx, {
       actor: boothContext(session), action: value.id ? "menu.updated" : "menu.created",
       targetType: "menu_item", targetId: row.id,
-      after: { name: row.name, price: row.price, isSoldOut: row.isSoldOut }, meta,
+      before: before ? { name: before.name, price: before.price, description: before.description, isSoldOut: before.isSoldOut } : undefined,
+      after: { name: row.name, price: row.price, description: row.description, isSoldOut: row.isSoldOut }, meta,
     });
     return row;
   });
@@ -27,11 +30,13 @@ export async function saveMenu(session: ResolvedSession, value: MenuValue, meta?
 export async function setSoldOut(session: ResolvedSession, id: string, isSoldOut: boolean, meta?: ClientMeta) {
   assertAuthorized(accountAccess(session), "menu.write");
   return withBooth(boothContext(session), async (tx) => {
+    await menu.lockMenu(tx);
+    const before = await menu.getForUpdate(tx, id);
     const row = await menu.toggleSoldOut(tx, id, isSoldOut);
     if (!row) throw new ConflictError("메뉴를 찾을 수 없습니다.");
     await writeAudit(tx, {
       actor: boothContext(session), action: "menu.sold_out_changed", targetType: "menu_item", targetId: row.id,
-      after: { isSoldOut: row.isSoldOut }, meta,
+      before: { isSoldOut: before.isSoldOut }, after: { isSoldOut: row.isSoldOut }, meta,
     });
     return row;
   });
@@ -40,10 +45,13 @@ export async function setSoldOut(session: ResolvedSession, id: string, isSoldOut
 export async function reorderMenu(session: ResolvedSession, ids: string[], meta?: ClientMeta) {
   assertAuthorized(accountAccess(session), "menu.write");
   return withBooth(boothContext(session), async (tx) => {
+    await menu.lockMenu(tx);
+    const before = await menu.listForAdmin(tx);
     await menu.reorder(tx, ids);
     await writeAudit(tx, {
       actor: boothContext(session), action: "menu.reordered", targetType: "menu_item",
-      after: { itemCount: ids.length }, meta,
+      before: { orderedIds: before.map((row) => row.id) },
+      after: { orderedIds: ids }, meta,
     });
   });
 }
@@ -51,11 +59,13 @@ export async function reorderMenu(session: ResolvedSession, ids: string[], meta?
 export async function archiveMenu(session: ResolvedSession, id: string, meta?: ClientMeta) {
   assertAuthorized(accountAccess(session), "menu.archive");
   return withBooth(boothContext(session), async (tx) => {
+    await menu.lockMenu(tx);
+    const before = await menu.getForUpdate(tx, id);
     const row = await menu.archive(tx, id);
     if (!row) throw new ConflictError("메뉴를 찾을 수 없습니다.");
     await writeAudit(tx, {
       actor: boothContext(session), action: "menu.archived", targetType: "menu_item", targetId: id,
-      after: { isActive: false }, meta,
+      before: { isActive: before.isActive, name: before.name, price: before.price }, after: { isActive: false }, meta,
     });
   });
 }

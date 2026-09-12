@@ -3,6 +3,16 @@ import { menuItem } from "../schema";
 import type { Tx } from "../tx";
 import { ConflictError } from "../context";
 
+export async function lockMenu(tx: Tx) {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:menu:' || current_setting('app.booth_id', true), 0))`);
+}
+
+export async function getForUpdate(tx: Tx, id: string) {
+  const [row] = await tx.select().from(menuItem).where(and(eq(menuItem.id, id), eq(menuItem.isActive, true))).for("update").limit(1);
+  if (!row) throw new ConflictError("메뉴를 찾을 수 없습니다.");
+  return row;
+}
+
 /** 손님 화면 (K1) — 판매중인 것만. 품절도 보여주되 회색으로 처리한다. */
 export async function listForKiosk(tx: Tx) {
   return tx.select().from(menuItem)
@@ -14,7 +24,7 @@ export async function listForKiosk(tx: Tx) {
 export async function listForAdmin(tx: Tx) {
   return tx.select().from(menuItem)
     .where(eq(menuItem.isActive, true))
-    .orderBy(asc(menuItem.sortOrder));
+    .orderBy(asc(menuItem.sortOrder), asc(menuItem.id));
 }
 
 /** 품절 토글 — 누르는 즉시 반영. 저장 버튼이 없다. */
