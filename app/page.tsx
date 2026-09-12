@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 const previewPath = join(
   process.cwd(),
-  "claude/in-progress/2026-09-11_공개화면_디자인_리뉴얼/preview/home.html",
+  "claude/done/2026-09/2026-W37_(09.07-09.13)/2026-09-12_공개화면_디자인_리뉴얼/preview/home.html",
 );
 const previewSource = readFileSync(previewPath, "utf8");
 
