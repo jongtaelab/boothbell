@@ -1,5 +1,7 @@
 "use client";
 
+import { useOperationDialog } from "@/components/app/operation-dialog";
+
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ImageIcon, Pencil, Plus, Trash2, Utensils } from "lucide-react";
@@ -22,6 +24,7 @@ export function MenuManager({ initialItems, isOwner, readOnly }: { initialItems:
   const [items, setItems] = useState(initialItems);
   const [editing, setEditing] = useState<Item | null | undefined>(undefined);
   const [pending, startTransition] = useTransition();
+  const { confirmOperation, operationDialog } = useOperationDialog(readOnly || pending);
   useEffect(() => setItems(initialItems), [initialItems]);
 
   const toggle = (item: Item, soldOut: boolean) => {
@@ -48,8 +51,8 @@ export function MenuManager({ initialItems, isOwner, readOnly }: { initialItems:
     });
   };
 
-  const remove = (item: Item) => {
-    if (!window.confirm(`「${item.name}」을 메뉴에서 지울까요? 과거 주문 기록은 남습니다.`)) return;
+  const remove = async (item: Item) => {
+    if (!await confirmOperation(`「${item.name}」을 메뉴에서 지울까요? 과거 주문 기록은 남습니다.`)) return;
     startTransition(async () => {
       const result = await archiveMenuAction(item.id);
       if (!result.ok) toast.error(result.error);
@@ -60,6 +63,7 @@ export function MenuManager({ initialItems, isOwner, readOnly }: { initialItems:
 
   return (
     <>
+      {operationDialog}
       <div className="mb-4 flex justify-end">
         <Button type="button" onClick={() => setEditing(null)} disabled={readOnly}><Plus size={19} aria-hidden /> 메뉴 추가</Button>
       </div>
@@ -98,7 +102,7 @@ export function MenuManager({ initialItems, isOwner, readOnly }: { initialItems:
 function MenuDialog({ item, onClose, onSaved }: { item: Item | null | undefined; onClose: () => void; onSaved: () => void }) {
   const [pending, startTransition] = useTransition();
   const open = item !== undefined;
-  const submit = (data: FormData) => {
+  const submit = async (data: FormData) => {
     startTransition(async () => {
       const result = await saveMenuAction({
         id: item?.id,

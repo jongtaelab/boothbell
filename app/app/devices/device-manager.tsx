@@ -1,5 +1,7 @@
 "use client";
 
+import { useOperationDialog } from "@/components/app/operation-dialog";
+
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Monitor, Plus, Smartphone, Trash2 } from "lucide-react";
@@ -25,6 +27,7 @@ export function DeviceManager({ devices, readOnly }: { devices: Device[]; readOn
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [pending, startTransition] = useTransition();
+  const { confirmOperation, operationDialog } = useOperationDialog(readOnly || pending);
 
   const changeMode = (id: string, mode: string) => startTransition(async () => {
     const result = await changeDeviceModeAction(id, mode);
@@ -32,8 +35,8 @@ export function DeviceManager({ devices, readOnly }: { devices: Device[]; readOn
     else { toast.success("기기 용도를 바꿨습니다"); router.refresh(); }
   });
 
-  const revoke = (device: Device) => {
-    if (!window.confirm(`「${device.name}」 연결을 해제할까요? 이 기기는 즉시 사용할 수 없게 됩니다.`)) return;
+  const revoke = async (device: Device) => {
+    if (!await confirmOperation(`「${device.name}」 연결을 해제할까요? 이 기기는 즉시 사용할 수 없게 됩니다.`)) return;
     startTransition(async () => {
       const result = await revokeDeviceAction(device.id);
       if (!result.ok) toast.error(result.error);
@@ -43,6 +46,7 @@ export function DeviceManager({ devices, readOnly }: { devices: Device[]; readOn
 
   return (
     <>
+      {operationDialog}
       <div className="mb-4 flex justify-end"><Button type="button" onClick={() => setAdding(true)} disabled={readOnly}><Plus size={19} /> 기기 연결</Button></div>
       {devices.length === 0 ? (
         <Card><EmptyState icon={Smartphone} title="연결된 기기가 없어요" description="손님 주문용 태블릿이나 주문 현황판을 연결해 주세요." action={<Button type="button" onClick={() => setAdding(true)} disabled={readOnly}>첫 기기 연결</Button>} /></Card>
@@ -85,7 +89,7 @@ function AddDeviceDialog({ open, onClose }: { open: boolean; onClose: () => void
   const router = useRouter();
   const [mode, setMode] = useState<"order" | "display">("order");
   const [pending, startTransition] = useTransition();
-  const submit = (data: FormData) => startTransition(async () => {
+  const submit = async (data: FormData) => startTransition(async () => {
     const result = await createDeviceAction({ name: data.get("name"), mode });
     if (!result.ok) toast.error(result.error);
     else { toast.success("5분짜리 연결 코드를 만들었습니다"); onClose(); router.refresh(); }

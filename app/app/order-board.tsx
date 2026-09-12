@@ -1,5 +1,7 @@
 "use client";
 
+import { useOperationDialog } from "@/components/app/operation-dialog";
+
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Banknote, MoreHorizontal, Phone, ReceiptText, RotateCcw } from "lucide-react";
@@ -65,6 +67,7 @@ export function OrderBoard({ orders, orderSteps, listMode, pageSize, readOnly }:
 function OperationCard({ order, orderSteps, view, readOnly }: { order: OperationOrder; orderSteps: OrderSteps; view: WindowKey; readOnly: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const { confirmOperation, promptOperation, operationDialog } = useOperationDialog(readOnly || pending);
   const run = (input: Parameters<typeof changeOrderStatusAction>[0], success: string) => startTransition(async () => {
     const result = await changeOrderStatusAction(input);
     if (!result.ok) toast.error(result.error);
@@ -84,30 +87,30 @@ function OperationCard({ order, orderSteps, view, readOnly }: { order: Operation
     } else toast.success(success);
     router.refresh();
   });
-  const pay = () => {
+  const pay = async () => {
     const to = paidTarget(orderSteps);
     if (order.paymentMethod === "cash") {
-      const raw = window.prompt(`주문 금액 ${formatWon(order.totalAmount)} · 받은 현금을 숫자로 입력하세요`, String(order.totalAmount));
+      const raw = await promptOperation(`주문 금액 ${formatWon(order.totalAmount)} · 받은 현금을 숫자로 입력하세요`, String(order.totalAmount));
       if (raw == null) return;
       const cashReceived = Number(raw.replace(/\D/g, ""));
       if (cashReceived < order.totalAmount) return toast.error("주문 금액보다 적어요");
       run({ orderId: order.id, from: "PENDING", to, cashReceived }, `거스름돈 ${formatWon(cashReceived - order.totalAmount)}`);
     } else run({ orderId: order.id, from: "PENDING", to }, orderSteps === 1 ? "결제를 확인하고 완료했습니다" : "입금을 확인했습니다");
   };
-  const cancel = () => {
-    const reason = window.prompt(`주문 ${order.queueNumber}번 취소 사유를 적어 주세요${order.status !== "PENDING" ? `\n손님에게 ${formatWon(order.totalAmount)}을 직접 환불해야 합니다.` : ""}`);
+  const cancel = async () => {
+    const reason = await promptOperation(`주문 ${order.queueNumber}번 취소 사유를 적어 주세요${order.status !== "PENDING" ? `\n손님에게 ${formatWon(order.totalAmount)}을 직접 환불해야 합니다.` : ""}`);
     if (!reason?.trim()) return;
     run({ orderId: order.id, from: order.status, to: "CANCELLED", reason }, "주문을 취소했습니다");
   };
-  const refundDone = () => { if (!window.confirm("부스에서 손님에게 직접 환불을 마쳤나요?")) return; startTransition(async () => { const result = await markRefundDoneAction(order.id); if (!result.ok) toast.error(result.error); else toast.success("환불 완료로 표시했습니다"); router.refresh(); }); };
-  const changePayment = () => {
+  const refundDone = async () => { if (!await confirmOperation("부스에서 손님에게 직접 환불을 마쳤나요?")) return; startTransition(async () => { const result = await markRefundDoneAction(order.id); if (!result.ok) toast.error(result.error); else toast.success("환불 완료로 표시했습니다"); router.refresh(); }); };
+  const changePayment = async () => {
     const to = order.paymentMethod === "cash" ? "transfer" : "cash";
-    if (!window.confirm(`${order.paymentMethod === "cash" ? "현금" : "이체"}에서 ${to === "cash" ? "현금" : "이체"}로 바꿀까요?`)) return;
+    if (!await confirmOperation(`${order.paymentMethod === "cash" ? "현금" : "이체"}에서 ${to === "cash" ? "현금" : "이체"}로 바꿀까요?`)) return;
     let cashReceived: number | undefined;
-    if (to === "cash" && order.status !== "PENDING") { const raw = window.prompt("이미 결제 확인된 주문입니다. 받은 현금을 입력하세요", String(order.totalAmount)); if (raw == null) return; cashReceived = Number(raw.replace(/\D/g, "")); }
+    if (to === "cash" && order.status !== "PENDING") { const raw = await promptOperation("이미 결제 확인된 주문입니다. 받은 현금을 입력하세요", String(order.totalAmount)); if (raw == null) return; cashReceived = Number(raw.replace(/\D/g, "")); }
     startTransition(async () => { const result = await changePaymentAction({ orderId: order.id, to, cashReceived }); if (!result.ok) toast.error(result.error); else toast.success("결제 방법을 바꿨습니다"); router.refresh(); });
   };
-  return <Card className="p-4"><div className="flex items-start gap-4"><div className="tnum min-w-14 text-4xl font-black text-ink-900">{order.queueNumber}</div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><Badge>{order.paymentMethod === "cash" ? "현금" : "이체"}</Badge><strong className="tnum text-lg text-ink-900">{formatWon(order.totalAmount)}</strong></div><p className="mt-2 line-clamp-2 text-sm text-ink-700">{order.items.map((item) => `${item.name} ${item.quantity}`).join(", ") || "주문 항목"}</p><p className="mt-1 text-xs text-ink-500">접수 {formatTime(order.createdAt)}</p>{order.phone && <a href={`tel:${order.phone.replace(/\D/g, "")}`} className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><Phone size={15} /> {order.phone}</a>}</div><button type="button" className="touch flex items-center justify-center text-ink-500 disabled:opacity-40" disabled={readOnly || pending || order.status === "COMPLETED" || order.status === "CANCELLED"} onClick={changePayment} aria-label="결제 방법 바꾸기"><MoreHorizontal size={22} /></button></div>
+  return <Card className="p-4">{operationDialog}<div className="flex items-start gap-4"><div className="tnum min-w-14 text-4xl font-black text-ink-900">{order.queueNumber}</div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><Badge>{order.paymentMethod === "cash" ? "현금" : "이체"}</Badge><strong className="tnum text-lg text-ink-900">{formatWon(order.totalAmount)}</strong></div><p className="mt-2 line-clamp-2 text-sm text-ink-700">{order.items.map((item) => `${item.name} ${item.quantity}`).join(", ") || "주문 항목"}</p><p className="mt-1 text-xs text-ink-500">접수 {formatTime(order.createdAt)}</p>{order.phone && <a href={`tel:${order.phone.replace(/\D/g, "")}`} className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-brand-700"><Phone size={15} /> {order.phone}</a>}</div><button type="button" className="touch flex items-center justify-center text-ink-500 disabled:opacity-40" disabled={readOnly || pending || order.status === "COMPLETED" || order.status === "CANCELLED"} onClick={changePayment} aria-label="결제 방법 바꾸기"><MoreHorizontal size={22} /></button></div>
     {view === "pending" && <div className="mt-4 flex gap-2"><Button type="button" className="flex-1" onClick={pay} loading={pending} disabled={readOnly}>{order.paymentMethod === "cash" ? <><Banknote size={18} /> 현금 받음</> : "입금 확인"}</Button><Button type="button" variant="ghost" onClick={cancel} disabled={readOnly || pending}>취소</Button></div>}
     {view === "refund" && <div className="mt-4 rounded-md bg-danger-bg p-3"><p className="text-sm font-semibold text-danger">직접 환불할 금액 {formatWon(order.refundAmount ?? 0)}</p><p className="mt-1 text-sm text-ink-600">{order.cancelReason}</p><Button type="button" variant="outline" className="mt-3 w-full" onClick={refundDone} loading={pending} disabled={readOnly}><RotateCcw size={17} /> 환불 완료</Button></div>}
     {view === "cancelled" && <div className="mt-4 border-t border-ink-100 pt-3 text-sm text-ink-600"><p>취소 {formatTime(order.cancelledAt)}</p><p className="mt-1">{order.cancelReason}</p>{order.refundAmount && <p className="mt-1 font-semibold">환불 {order.refundDone ? "완료" : "필요"} · {formatWon(order.refundAmount)}</p>}</div>}
