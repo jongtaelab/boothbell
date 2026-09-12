@@ -25,15 +25,27 @@ export async function withBooth<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   return getDb().transaction(async (tx) => {
-    await tx.execute(sql`SELECT set_config('app.actor_type', ${ctx.type}, true)`);
-    await tx.execute(sql`SELECT set_config('app.booth_id', ${ctx.boothId}, true)`);
-    if (ctx.type === "account") {
-      await tx.execute(sql`SELECT set_config('app.account_id', ${ctx.accountId}, true)`);
-      await tx.execute(sql`SELECT set_config('app.account_role', ${ctx.role}, true)`);
-    }
     if (ctx.type === "kiosk") {
-      await tx.execute(sql`SELECT set_config('app.kiosk_mode', ${ctx.mode}, true)`);
-      await tx.execute(sql`SELECT set_config('app.kiosk_id', ${ctx.kioskId}, true)`);
+      // 자주 호출되는 구매자 상태 조회는 컨텍스트 4개를 한 번의 왕복으로 설정한다.
+      // true는 모두 transaction-local. 풀러의 다음 요청에 남지 않는다.
+      await tx.execute(sql`SELECT
+        set_config('app.actor_type', ${ctx.type}, true),
+        set_config('app.booth_id', ${ctx.boothId}, true),
+        set_config('app.kiosk_mode', ${ctx.mode}, true),
+        set_config('app.kiosk_id', ${ctx.kioskId}, true)`);
+    } else {
+      await tx.execute(
+        sql`SELECT set_config('app.actor_type', ${ctx.type}, true)`,
+      );
+      await tx.execute(
+        sql`SELECT set_config('app.booth_id', ${ctx.boothId}, true)`,
+      );
+      await tx.execute(
+        sql`SELECT set_config('app.account_id', ${ctx.accountId}, true)`,
+      );
+      await tx.execute(
+        sql`SELECT set_config('app.account_role', ${ctx.role}, true)`,
+      );
     }
     return fn(tx);
   });
@@ -52,8 +64,12 @@ export async function withSuperadmin<T>(
     throw new Error("슈퍼어드민 조회에는 사유가 필요합니다.");
   }
   return getDb().transaction(async (tx) => {
-    await tx.execute(sql`SELECT set_config('app.actor_type', 'superadmin', true)`);
-    await tx.execute(sql`SELECT set_config('app.superadmin_id', ${ctx.superadminId}, true)`);
+    await tx.execute(
+      sql`SELECT set_config('app.actor_type', 'superadmin', true)`,
+    );
+    await tx.execute(
+      sql`SELECT set_config('app.superadmin_id', ${ctx.superadminId}, true)`,
+    );
     return fn(tx);
   });
 }

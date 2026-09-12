@@ -1,0 +1,19 @@
+{
+  "created": "2026-09-12",
+  "method": "imagegen, original assets",
+  "food_style": "Soft gouache editorial illustration, transparent background",
+  "originals": {
+    "brand": "exec-3bb487b8-0a2b-43de-bd43-810007ca757e.png",
+    "tteokbokki": "exec-d2ed8653-ae22-4708-8d2d-006acbdca7ae.png",
+    "sundae": "exec-fc401f34-f115-40fb-94c0-7834bd1ad51b.png",
+    "eomuk": "exec-ab0cba6c-fbea-4dcb-991c-a5a2ba94d3f1.png",
+    "cola": "exec-139b7856-6478-4552-8feb-68f20434c243.png",
+    "cider": "exec-4301d179-ab21-496d-8b7a-b3163620f69c.png",
+    "skewer": "exec-cffd7934-8ee0-4fe5-9788-95163b1daead.png"
+  },
+  "published": {
+    "brand": "public/brand/boothbell.png",
+    "food": "public/illustrations/food/*.webp"
+  },
+  "note": "Original generated images retained in the Codex generated_images folder; only optimized delivery assets are deployed."
+}

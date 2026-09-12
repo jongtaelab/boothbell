@@ -25,7 +25,7 @@ export function hasRealDatabase(): boolean {
   const url = process.env.DATABASE_URL;
   if (!url) return false;
   // Explicit opt-in for an isolated local PostgreSQL, never a CI placeholder.
-  if (process.env.TEST_LOCAL_DATABASE === "true") {
+  if (["true", "1"].includes(process.env.TEST_LOCAL_DATABASE ?? "")) {
     try {
       const parsed = new URL(url);
       if (["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname) && parsed.pathname !== "/ci") return true;

@@ -1,0 +1,94 @@
+{
+  "html": {
+    "scrollWidth": 1280,
+    "sections": [
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 1011,
+        "id": "top"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 1213,
+        "id": "features"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 896,
+        "id": "money"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 2023,
+        "id": "setup"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 966,
+        "id": "reviews"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 820,
+        "id": "pricing"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 1442,
+        "id": "faq"
+      },
+      {
+        "background": "rgb(18, 55, 42)",
+        "height": 258,
+        "id": "close-v2"
+      }
+    ],
+    "width": 1280
+  },
+  "react": {
+    "scrollWidth": 1280,
+    "sections": [
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 1011,
+        "id": "top"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 1213,
+        "id": "features"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 896,
+        "id": "money"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 2023,
+        "id": "setup"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 966,
+        "id": "reviews"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 820,
+        "id": "pricing"
+      },
+      {
+        "background": "rgb(252, 252, 250)",
+        "height": 1442,
+        "id": "faq"
+      },
+      {
+        "background": "rgb(18, 55, 42)",
+        "height": 258,
+        "id": "close-v2"
+      }
+    ],
+    "width": 1280
+  }
+}
