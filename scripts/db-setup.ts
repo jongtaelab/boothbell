@@ -37,10 +37,10 @@ if (!url) {
  *   grep -c "^CREATE POLICY" drizzle/0001_rls.sql
  * 정책을 추가·삭제하면 이 숫자도 같이 고친다. → docs/08-architecture.md §13.3
  */
-const EXPECTED_POLICIES = 70;
+const EXPECTED_POLICIES = 78;
 
 /** 정책보다 먼저 돌리는 DDL. 정책이 붙을 테이블이 먼저 있어야 한다. */
-const DDL_FILES = ["0003_auth.sql", "0004_withdrawal.sql", "0005_kiosk_pairing.sql", "0006_team_invite.sql", "0007_backend_hardening.sql", "0008_email_verification.sql", "0009_notification_outbox.sql"];
+const DDL_FILES = ["0003_auth.sql", "0004_withdrawal.sql", "0005_kiosk_pairing.sql", "0006_team_invite.sql", "0007_backend_hardening.sql", "0008_email_verification.sql", "0009_notification_outbox.sql", "0010_superadmin.sql"];
 
 const read = (name: string) => readFileSync(join(process.cwd(), "drizzle", name), "utf8");
 const script = read("0001_rls.sql");
@@ -100,7 +100,7 @@ async function main() {
       console.error(`FORCE RLS 가 빠진 테이블: ${notForced.map((r) => r.relname).join(", ")}`);
       process.exitCode = 1;
     }
-    console.log("이제 'npm test' 로 격리가 실제로 막히는지 확인하세요.");
+    console.log("이제 'npm run db:role' 로 앱 역할 권한을 적용한 뒤 'npm run verify' 로 격리를 확인하세요.");
   } catch (e) {
     console.error("적용 실패:", e instanceof Error ? e.message : e);
     process.exitCode = 1;

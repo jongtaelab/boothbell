@@ -41,7 +41,7 @@ export async function withBooth<T>(
 
 /**
  * 슈퍼어드민 트랜잭션.
- * 조회만 한다. 계좌·비밀번호·전화번호를 바꾸는 경로는 만들지 않는다.
+ * 전용 gateway가 세션을 재검증하고 조회·제한된 command를 수행한다. 계좌·비밀번호·전화번호를 수정하지 않는다.
  * 모든 호출이 사유와 함께 감사 로그에 남는다.
  */
 export async function withSuperadmin<T>(
