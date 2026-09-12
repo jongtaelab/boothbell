@@ -1,7 +1,7 @@
 import { auditLog } from "@/lib/db/schema";
 import type { ActorContext } from "@/lib/db/context";
 import type { Tx } from "@/lib/db/tx";
-import { assertSafeAuditPayload, safeAuditReason, type AuditAction, type AuditPayload } from "./events";
+import { safeAuditPayload, safeAuditReason, type AuditAction, type AuditPayload } from "./events";
 
 export type AuditMeta = { ip?: string | null; userAgent?: string | null };
 
@@ -18,8 +18,8 @@ export async function writeAudit(
     meta?: AuditMeta;
   },
 ): Promise<void> {
-  assertSafeAuditPayload(entry.before);
-  assertSafeAuditPayload(entry.after);
+  const before = safeAuditPayload(entry.before);
+  const after = safeAuditPayload(entry.after);
   const boothId = "boothId" in entry.actor ? entry.actor.boothId : null;
   const actorId = entry.actor.type === "account"
     ? entry.actor.accountId
@@ -36,8 +36,8 @@ export async function writeAudit(
     action: entry.action,
     targetType: entry.targetType,
     targetId: entry.targetId ?? null,
-    before: entry.before,
-    after: entry.after,
+    before,
+    after,
     reason: safeAuditReason(entry.reason),
     ip: entry.meta?.ip ?? null,
     userAgent: entry.meta?.userAgent?.slice(0, 300) ?? null,

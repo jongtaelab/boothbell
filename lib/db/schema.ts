@@ -39,6 +39,7 @@ export const booth = pgTable("booth", {
   name: text("name").notNull(),
   slug: text("slug").notNull(),
   status: boothStatus("status").notNull().default("setup"),
+  suspendedFrom: boothStatus("suspended_from"),
   isDemo:        boolean("is_demo").notNull().default(false),
   demoExpiresAt: timestamp("demo_expires_at", { withTimezone: true }),
 
@@ -139,6 +140,38 @@ export const emailVerification = pgTable("email_verification", {
   uniqueIndex("email_verify_token_uq").on(t.tokenHash),
   index("email_verify_account_idx").on(t.accountId, t.createdAt),
 ]);
+
+/* Internal operators never share the booth account/session tables. */
+export const superAdmin = pgTable("super_admin", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  totpSecretEnc: text("totp_secret_enc").notNull(),
+  lastTotpStep: integer("last_totp_step").notNull().default(-1),
+  disabledAt: timestamp("disabled_at", { withTimezone: true }),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("super_admin_email_uq").on(t.email)]);
+
+export const adminSession = pgTable("admin_session", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  adminId: uuid("admin_id").notNull().references(() => superAdmin.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  recovered: boolean("recovered").notNull().default(false),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("admin_session_token_uq").on(t.tokenHash), index("admin_session_admin_idx").on(t.adminId)]);
+
+export const adminRecoveryCode = pgTable("admin_recovery_code", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  adminId: uuid("admin_id").notNull().references(() => superAdmin.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("admin_recovery_hash_uq").on(t.codeHash), index("admin_recovery_admin_idx").on(t.adminId)]);
 
 /* ── TeamInvite : owner가 만드는 24시간 1회용 staff 초대 ───── */
 export const teamInvite = pgTable("team_invite", {
@@ -395,4 +428,5 @@ export const webhookEvent = pgTable("webhook_event", {
 export const schema = {
   booth, account, session, passwordReset, emailVerification, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, notificationOutbox, auditLog, webhookEvent,
+  superAdmin, adminSession, adminRecoveryCode,
 };

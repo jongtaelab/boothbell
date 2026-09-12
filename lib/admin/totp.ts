@@ -19,8 +19,13 @@ function codeAt(secret: Buffer, step: number) {
 }
 
 export function verifyTotp(input: string, encodedSecret: string): boolean {
-  if (!/^\d{6}$/.test(input)) return false;
-  const secret = decodeBase32(encodedSecret); if (!secret.length) return false;
-  const now = Math.floor(Date.now() / 30_000);
-  return [-1, 0, 1].some((delta) => timingSafeEqual(Buffer.from(input), Buffer.from(codeAt(secret, now + delta))));
+  return matchingTotpStep(input, encodedSecret) !== null;
+}
+
+export function matchingTotpStep(input: string, encodedSecret: string, lastStep = -1, nowMs = Date.now()): number | null {
+  if (!/^\d{6}$/.test(input)) return null;
+  if (!/^[A-Z2-7]{16,128}=*$/i.test(encodedSecret)) return null;
+  const secret = decodeBase32(encodedSecret); if (!secret.length) return null;
+  const now = Math.floor(nowMs / 30_000);
+  return [-1, 0, 1].map((delta) => now + delta).find((step) => step >= 0 && step > lastStep && timingSafeEqual(Buffer.from(input), Buffer.from(codeAt(secret, step)))) ?? null;
 }

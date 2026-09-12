@@ -23,7 +23,7 @@ export async function saveBoothSettings(session: ResolvedSession, value: BoothSe
   assertAuthorized(accountAccess(session), "booth.settings.write");
   assertAuthorized(accountAccess(session), "booth.payment.write");
   return withBooth(boothContext(session), async (tx) => {
-    const current = await booth.settings(tx);
+    const current = await booth.settings(tx, true);
     if (!current) throw new Error("부스를 찾을 수 없습니다.");
     const updated = await booth.updateSettings(tx, current.id, {
       name: value.name,

@@ -130,10 +130,10 @@ describe("부스 격리 — 소스 규칙", () => {
     expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["acceptInvite", "resolveInvite"]);
   });
 
-  it("관리자 system 예외는 로그인 제한과 감사 두 개뿐이다", () => {
+  it("관리자 system 예외는 DB 인증·세션·복구의 다섯 개뿐이다", () => {
     const src = readFileSync(join(ROOT, "lib/admin/system.ts"), "utf8");
     const list = src.match(/ADMIN_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
-    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["loginAudit", "loginRate"]);
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["authenticate", "loginCandidate", "logout", "resolveSession", "rotateRecovery"]);
   });
 
   it("문자 system 예외는 claim과 완료 두 개뿐이다", () => {

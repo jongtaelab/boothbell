@@ -54,10 +54,12 @@ export type AccessContext = {
   actor: ActorContext | { type: "guest" };
   boothStatus?: "setup" | "active" | "closed" | "suspended" | "deleting";
   entitlement?: EntitlementStatus;
+  emailVerified?: boolean;
 };
 
 export const DENIAL_CODES = [
   "UNAUTHENTICATED",
+  "EMAIL_UNVERIFIED",
   "FORBIDDEN",
   "READ_ONLY",
   "BOOTH_INACTIVE",

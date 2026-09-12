@@ -90,10 +90,11 @@ export async function changeTeamRole(session: ResolvedSession, id: string, role:
   assertAuthorized(accountAccess(session), "team.manage");
   return withBooth(boothContext(session), async (tx) => {
     if (id === session.accountId && role === "staff") throw new ConflictError("내 주인 권한은 다른 주인이 변경해야 합니다.");
+    const beforeRole = await team.getRoleForUpdate(tx, id);
     const row = await team.changeRole(tx, id, role);
     await writeAudit(tx, {
       actor: boothContext(session), action: "team.role_changed", targetType: "account", targetId: id,
-      after: { role, sessionsRevoked: true }, meta,
+      before: { role: beforeRole }, after: { role, sessionsRevoked: true }, meta,
     });
     return row;
   });
@@ -103,10 +104,11 @@ export async function removeTeamMember(session: ResolvedSession, id: string, met
   assertAuthorized(accountAccess(session), "team.manage");
   if (id === session.accountId) throw new ConflictError("내 계정은 내 계정 화면에서 탈퇴해 주세요.");
   return withBooth(boothContext(session), async (tx) => {
+    const beforeRole = await team.getRoleForUpdate(tx, id);
     const row = await team.removeAccount(tx, id);
     await writeAudit(tx, {
       actor: boothContext(session), action: "team.removed", targetType: "account", targetId: id,
-      after: { removed: true }, meta,
+      before: { removed: false, role: beforeRole }, after: { removed: true }, meta,
     });
     return row;
   });
@@ -119,7 +121,7 @@ export async function revokeTeamInvite(session: ResolvedSession, id: string, met
     if (!row) throw new ConflictError("초대를 찾을 수 없습니다.");
     await writeAudit(tx, {
       actor: boothContext(session), action: "team.invite_revoked", targetType: "team_invite", targetId: id,
-      after: { revoked: true }, meta,
+      before: { revoked: false }, after: { revoked: true }, meta,
     });
     return row;
   });

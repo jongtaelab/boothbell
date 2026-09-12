@@ -3,6 +3,7 @@ import { authorize, assertAuthorized, CAPABILITIES, type AccessContext, type Cap
 
 const account = (role: "owner" | "staff", overrides: Partial<AccessContext> = {}): AccessContext => ({
   actor: { type: "account", boothId: "booth", accountId: role, role },
+  emailVerified: true,
   boothStatus: "active",
   entitlement: "active",
   ...overrides,
@@ -18,6 +19,15 @@ const kiosk = (mode: "order" | "display", overrides: Partial<AccessContext> = {}
 const allowed = (ctx: AccessContext, capability: Capability) => authorize(ctx, capability).allowed;
 
 describe("중앙 capability 정책", () => {
+  it("owner·staff의 미인증 및 인증 상태 누락은 모든 부스 권한에서 거부한다", () => {
+    for (const role of ["owner", "staff"] as const) {
+      for (const emailVerified of [false, undefined]) {
+        for (const capability of CAPABILITIES) {
+          expect(authorize(account(role, { emailVerified }), capability)).toMatchObject({ allowed: false, code: "EMAIL_UNVERIFIED" });
+        }
+      }
+    }
+  });
   it("목록에 없는 조합은 기본 거부한다", () => {
     for (const capability of CAPABILITIES) {
       expect(typeof allowed({ actor: { type: "guest" } }, capability)).toBe("boolean");
