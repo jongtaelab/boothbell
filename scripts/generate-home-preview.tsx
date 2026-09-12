@@ -6,9 +6,12 @@ import { transpileModule, ScriptTarget, ModuleKind } from 'typescript';
 import { HomeContent } from '../components/marketing/home/home-content';
 const preview = resolve('claude/in-progress/2026-09-12_메인화면_디자인_재설계/preview');
 const css = readFileSync('components/marketing/home/home.css', 'utf8').replaceAll('/fonts/', 'assets/v3/fonts/');
-const runtime = transpileModule(readFileSync('components/marketing/home/motion.ts', 'utf8'), {
+const scrollRuntime = transpileModule(readFileSync('components/marketing/home/setup-scroll.ts', 'utf8'), {
   compilerOptions: { target: ScriptTarget.ES2022, module: ModuleKind.ES2022 },
 }).outputText.replace(/^export /gm, '');
+const runtime = scrollRuntime + '\n' + transpileModule(readFileSync('components/marketing/home/motion.ts', 'utf8'), {
+  compilerOptions: { target: ScriptTarget.ES2022, module: ModuleKind.ES2022 },
+}).outputText.replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
 const markup = renderToStaticMarkup(<div className="boothbell-home no-js"><HomeContent /></div>)
   .replaceAll('/brand/', 'assets/v3/brand/').replaceAll('/illustrations/food/', 'assets/v3/food/')
   .replace(/href="\/(login|signup|pricing)([^"]*)"/g, 'href="http://127.0.0.1:3004/$1$2"');

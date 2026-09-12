@@ -44,7 +44,7 @@ export function Faq() {
     <summary>{"부스벨 이용료는 어떻게 내나요?"}<span className={"pm"}>
     </span>
     </summary>
-    <p>{"현재 첫 축제 파트너 선정 팀에는 무료로 제공합니다. 정식 유료 요금과 결제 방식은 현장 검증 뒤 별도로 안내하며, 손님 주문대금과는 구분됩니다."}</p>
+    <p>{"현재 공개된 3개 플랜은 임시 구성안입니다. 가격과 이용 조건, 결제 방식은 확정 후 안내합니다. 부스벨 이용료는 손님이 부스에 내는 주문대금과 별개입니다."}</p>
     </details>
     </div>
     <div className={"faq-group"} id={"faq-start"}>

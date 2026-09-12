@@ -1,3 +1,5 @@
+import { nextSetupScroll, setupExitProgress, type SetupScrollState } from './setup-scroll';
+
 /** Shared progressive enhancement. Every observer, listener and timer has a teardown. */
 export function mountHome(root: HTMLElement): () => void {
     const one = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
@@ -8,17 +10,32 @@ export function mountHome(root: HTMLElement): () => void {
     const desktop = window.matchMedia('(min-width:1024px) and (min-height:680px)');
     const observers: IntersectionObserver[] = [];
     const cards = all('.stack-card');
+    const setup = one('#setup');
+    const header = one('.site-header');
+    let setupState: SetupScrollState = {
+        phase: setup.getBoundingClientRect().top >= header.offsetHeight ? 'forward' : 'reading',
+        furthestY: window.scrollY,
+    };
+    const enteredCards = new Set<HTMLElement>();
     let frame = 0;
     root.classList.remove('no-js');
     root.classList.add('enhanced');
     function updateScroll() {
         frame = 0;
-        one('.site-header').classList.toggle('scrolled', window.scrollY > 8);
-        cards.forEach((card, i) => {
-            const next = cards[i + 1];
-            const distance = next ? next.getBoundingClientRect().top - card.getBoundingClientRect().top : 0;
-            const progress = desktop.matches && !reduced.matches && next ? Math.max(0, Math.min(1, 1 - distance / card.offsetHeight)) : 0;
-            card.style.setProperty('--p', progress.toFixed(3));
+        header.classList.toggle('scrolled', window.scrollY > 8);
+        const beforeSection = setup.getBoundingClientRect().top >= header.offsetHeight + 12;
+        setupState = nextSetupScroll(setupState, window.scrollY, beforeSection);
+        const forward = desktop.matches && !reduced.matches && setupState.phase === 'forward';
+        setup.dataset.scrollMode = forward ? 'forward' : 'reading';
+        if (beforeSection) enteredCards.clear();
+        cards.forEach(card => {
+            const rect = card.getBoundingClientRect();
+            const progress = forward ? setupExitProgress(rect.bottom, header.offsetHeight, rect.height) : 0;
+            card.style.setProperty('--setup-exit', progress.toFixed(3));
+            if (forward && !beforeSection && rect.top < window.innerHeight * .8 && rect.bottom > header.offsetHeight) {
+                enteredCards.add(card);
+            }
+            card.classList.toggle('setup-entered', forward && enteredCards.has(card));
         });
     }
     function queueScroll() { if (!frame)
@@ -33,7 +50,7 @@ export function mountHome(root: HTMLElement): () => void {
                 reveal.unobserve(e.target);
             }
     }, { threshold: .12 });
-    all('.reveal, .stack-card').forEach(e => reveal.observe(e));
+    all('.reveal').forEach(e => reveal.observe(e));
     observers.push(reveal);
     const menu = one<HTMLButtonElement>('.menu-btn');
     const nav = one('#mnav');
@@ -149,6 +166,7 @@ export function mountHome(root: HTMLElement): () => void {
         root.classList.remove('enhanced', 'motion', 'static-motion');
         root.classList.add('no-js');
         panels.forEach(p => { p.hidden = false; });
-        cards.forEach(c => c.style.removeProperty('--p'));
+        delete setup.dataset.scrollMode;
+        cards.forEach(c => { c.style.removeProperty('--setup-exit'); c.classList.remove('setup-entered'); });
     };
 }
