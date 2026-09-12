@@ -12,8 +12,7 @@
 ```bash
 cp .env.example .env.local     # 값을 채우세요
 npm install
-npx drizzle-kit push --force && npm run db:setup   # 빈 DB 에 처음 한 번만 — 두 명령을 붙여서
-npm run db:setup               # 추가 테이블 + RLS 정책  ★ 빠뜨리면 부스 격리가 없습니다
+npm run db:setup               # 수동 마이그레이션 + RLS 정책  ★ db:push는 절대 사용 금지
 npm run db:role                # 앱 전용 DB 역할         ★ 빠뜨리면 정책이 무시됩니다
 npm run verify                 # 타입 검사 + 테스트
 npm run dev
@@ -68,7 +67,7 @@ Supabase 커넥션 풀러(transaction mode)에서는 커넥션이 요청마다 �
 
 ### 3. 전화번호는 마감 후 7일에 지운다
 
-운영자(staff·owner)만 주문 카드에서 봅니다. 키오스크·슈퍼어드민은 못 봅니다.
+운영자(staff·owner)만 보존기한 안의 전체 번호를 주문 카드에서 봅니다. 키오스크는 보지 못하고, 슈퍼어드민 목록에는 마스킹된 값만 표시합니다.
 `business_day.phone_purge_at` 이 지나면 `purgePhones()` 가 지웁니다.
 로그·오류 메시지에는 남기지 않습니다 — `console.log` 에 번호를 넣지 마세요. 테스트가 막습니다.
 
@@ -95,7 +94,7 @@ RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 | `npm run dev` | 개발 서버 |
 | `npm run verify` | 타입 검사 + 테스트 (커밋 전에 돌리세요) |
 | ~~`npm run db:push`~~ | 🔴 **막혀 있습니다.** RLS 가 걸린 DB 에 쓰면 정책이 전부 지워집니다 → `08` §13.1.4 |
-| `npm run db:setup` | 추가 테이블(`drizzle/0003_auth.sql`) → RLS 정책(42개) 적용 · 검사 |
+| `npm run db:setup` | 수동 마이그레이션(`drizzle/0003`~`0009`) → RLS 정책(70개) 적용 · 검사 |
 | `npm run db:role` | 앱 전용 DB 역할 · 컬럼 권한 |
 | `npm run db:studio` | DB 내용 브라우저로 보기 |
 

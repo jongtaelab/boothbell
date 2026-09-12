@@ -2,14 +2,15 @@
 import { redirect } from "next/navigation";
 import { businessDay, orders } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
-import { getKioskSession, kioskContext } from "@/lib/kiosk";
+import { getKioskSession, kioskAccess, kioskContext } from "@/lib/kiosk";
+import { authorize } from "@/lib/policy";
 import { DisplayBoard } from "./display-board";
 
 export default async function Page() {
   const session = await getKioskSession();
   if (!session) redirect("/k/pair");
   if (session.mode !== "display") redirect("/k/menu");
-  if (session.boothStatus === "deleting" || session.boothStatus === "suspended") {
+  if (!authorize(kioskAccess(session), "order.read-display").allowed) {
     return <main className="flex min-h-dvh items-center justify-center bg-ink-900 px-6 text-center text-3xl font-bold text-white">현재 주문 현황을 표시할 수 없습니다</main>;
   }
   const result = await withBooth(kioskContext(session), async (tx) => {

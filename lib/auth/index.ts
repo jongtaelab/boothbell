@@ -10,7 +10,12 @@ export {
   type PendingResetMail, type ResetResult,
 } from "./reset";
 export { revokeSession, type ResolvedSession } from "./session";
-export { getSession, requireAccount, requireOwner, boothContext } from "./current";
+export { getSession, requireAccount, requireOwner, boothContext, accountAccess } from "./current";
 export { setSessionCookie, clearSessionCookie } from "./cookie";
 export { clientMeta } from "./request";
+export { type ClientMeta } from "./audit";
 export { firstError, resetRequestInput, safeNextPath } from "./validate";
+export {
+  EMAIL_VERIFY_INVALID, EMAIL_VERIFY_MINUTES, requestEmailVerification, verifyEmail,
+  type PendingVerificationMail,
+} from "./email-verification";

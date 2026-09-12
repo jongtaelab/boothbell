@@ -64,7 +64,7 @@ export async function setupReadiness(tx: Tx): Promise<SetupReadiness> {
   const [devices] = await tx.select({ n: count() }).from(kiosk)
     .where(and(eq(kiosk.mode, "order"), isNotNull(kiosk.pairedAt), isNull(kiosk.revokedAt)));
   return {
-    payment: Boolean(info?.accountHolder && info.bankName && (info.accountNumberEnc || info.qrImageUrl)),
+    payment: Boolean(info?.accountHolder && info.bankName && info.accountNumberEnc),
     menu: Number(menus?.n ?? 0) > 0,
     orderDevice: Number(devices?.n ?? 0) > 0,
   };

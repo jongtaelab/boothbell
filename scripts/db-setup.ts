@@ -1,7 +1,7 @@
 /**
  * DB 설정 — 추가 테이블(DDL)을 만들고 RLS 정책을 넣는다.
  *
- *   npm run db:setup     0003_auth.sql(테이블) → 0001_rls.sql(정책)   ← 이 스크립트
+ *   npm run db:setup     0003~0009 수동 DDL → 0001_rls.sql(정책)   ← 이 스크립트
  *   npm run db:role      0002_app_role.sql(앱 역할 · 권한)
  *
  * ★ db:push(drizzle-kit)는 막아뒀다. RLS 가 걸린 DB 에 push 하면 drizzle-kit 이
@@ -16,9 +16,14 @@
  * 0001_rls.sql 은 각 CREATE POLICY 앞에 DROP POLICY IF EXISTS 를 둬서
  * 몇 번을 돌려도 같은 결과가 되게 해놨다. 정책을 고치고 다시 돌려도 된다.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
+
+// Next.js 밖에서 실행되는 tsx 스크립트는 .env.local 을 자동으로 읽지 않는다.
+// 이미 주입된 환경 변수는 Node가 덮어쓰지 않으므로 CI/운영 실행도 그대로 유지된다.
+const localEnv = join(process.cwd(), ".env.local");
+if (existsSync(localEnv)) process.loadEnvFile(localEnv);
 
 // `??` 가 아니라 `||` 다. DIRECT_URL 이 빈 문자열이면 폴백이 안 걸린다.
 const url = process.env.DIRECT_URL || process.env.DATABASE_URL;
@@ -32,10 +37,10 @@ if (!url) {
  *   grep -c "^CREATE POLICY" drizzle/0001_rls.sql
  * 정책을 추가·삭제하면 이 숫자도 같이 고친다. → docs/08-architecture.md §13.3
  */
-const EXPECTED_POLICIES = 56;
+const EXPECTED_POLICIES = 70;
 
 /** 정책보다 먼저 돌리는 DDL. 정책이 붙을 테이블이 먼저 있어야 한다. */
-const DDL_FILES = ["0003_auth.sql", "0004_withdrawal.sql", "0005_kiosk_pairing.sql", "0006_team_invite.sql"];
+const DDL_FILES = ["0003_auth.sql", "0004_withdrawal.sql", "0005_kiosk_pairing.sql", "0006_team_invite.sql", "0007_backend_hardening.sql", "0008_email_verification.sql", "0009_notification_outbox.sql"];
 
 const read = (name: string) => readFileSync(join(process.cwd(), "drizzle", name), "utf8");
 const script = read("0001_rls.sql");

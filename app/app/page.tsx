@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { PageHeader, PageShell } from "@/components/app";
 import { Banner } from "@/components/ui";
-import { boothContext, requireAccount } from "@/lib/auth";
+import { accountAccess, boothContext, requireAccount } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
 import { booth, businessDay, orders } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { formatPhone, formatTime, todaySeoul } from "@/lib/format";
 import type { OrderSteps } from "@/lib/order-status";
+import { authorize } from "@/lib/policy";
 import { OrderBoard } from "./order-board";
 import { StartBusinessDay } from "./start-business-day";
 import { SetupChecklist } from "./setup-checklist";
@@ -24,7 +25,8 @@ export default async function Page() {
   if (!data.info) return null;
   if (data.info.status === "setup" && data.readiness) return <SetupChecklist boothName={data.info.name} readiness={data.readiness} owner={session.role === "owner"} />;
   if (data.info.status !== "active" && !data.day) return <PageShell><PageHeader eyebrow="B1" title="주문" description="현재 이 부스에서는 영업을 시작할 수 없습니다." /><Banner tone="warn">부스 상태가 바뀔 때까지 기록 조회만 할 수 있습니다.</Banner></PageShell>;
-  if (!data.day) return <StartBusinessDay boothName={data.info.name} today={todaySeoul()} />;
+  if (!data.day && authorize(accountAccess(session), "business-day.open").allowed) return <StartBusinessDay boothName={data.info.name} today={todaySeoul()} />;
+  if (!data.day) return <PageShell><PageHeader eyebrow="B1" title="주문" description="현재 영업 중인 날짜가 없습니다." /><Banner tone="warn">유효한 이용권과 활성 부스 상태가 있어야 영업을 시작할 수 있습니다.</Banner></PageShell>;
   const operationOrders = data.rows.map((row) => ({
     id: row.id,
     queueNumber: row.queueNumber,
@@ -40,7 +42,7 @@ export default async function Page() {
     phone: row.phoneEnc ? formatPhone(decrypt(row.phoneEnc)) : null,
     items: data.items.filter((item) => item.orderId === row.id).map((item) => ({ name: item.name, quantity: item.quantity })),
   }));
-  const readOnly = session.boothStatus !== "active";
+  const readOnly = !authorize(accountAccess(session), "order.transition").allowed;
   return (
     <PageShell wide>
       <PageHeader eyebrow="B1" title="주문" description={`영업 중 · ${formatTime(data.day.openedAt)} 시작`} action={<Link href="/app/close" className="inline-flex h-12 items-center rounded-md border border-ink-200 bg-white px-4 font-semibold text-ink-700">마감</Link>} />

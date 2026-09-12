@@ -9,12 +9,17 @@
  * 그래서 BYPASSRLS 없는 별도 역할을 만들어 앱만 그걸로 붙게 한다.
  *   → drizzle/0002_app_role.sql · docs/08-architecture.md §13.2.1
  *
- * 실행 순서 : db:push → db:setup → db:role
+ * 실행 순서 : db:setup → db:role
  * 접속은 DIRECT_URL(소유자 postgres)로 한다. 역할 생성에 권한이 필요하다.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
+
+// Next.js 밖에서 실행되는 tsx 스크립트는 .env.local 을 자동으로 읽지 않는다.
+// 이미 주입된 환경 변수는 Node가 덮어쓰지 않으므로 CI/운영 실행도 그대로 유지된다.
+const localEnv = join(process.cwd(), ".env.local");
+if (existsSync(localEnv)) process.loadEnvFile(localEnv);
 
 // `??` 가 아니라 `||` 다. DIRECT_URL 이 빈 문자열이면 폴백이 안 걸린다.
 const url = process.env.DIRECT_URL || process.env.DATABASE_URL;
@@ -32,8 +37,24 @@ if (!rawPassword || rawPassword.length < 24) {
   process.exit(1);
 }
 const password: string = rawPassword;
-
 const ROLE = "boothbell_app";
+
+// 역할 암호만 바꾸고 앱 URL을 갱신하지 않아 서비스 연결을 끊는 실수를 막는다.
+const appUrl = process.env.DATABASE_URL;
+if (appUrl) {
+  try {
+    const parsed = new URL(appUrl);
+    const appUser = decodeURIComponent(parsed.username).split(".")[0];
+    if (appUser === ROLE && decodeURIComponent(parsed.password) !== password) {
+      console.error("DATABASE_URL의 boothbell_app 비밀번호와 APP_DB_PASSWORD가 다릅니다. 변경을 중단합니다.");
+      process.exit(1);
+    }
+  } catch {
+    console.error("DATABASE_URL 형식이 올바르지 않습니다. 변경을 중단합니다.");
+    process.exit(1);
+  }
+}
+
 const sql = postgres(url, { max: 1, prepare: false });
 
 async function main() {

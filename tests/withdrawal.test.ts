@@ -6,7 +6,7 @@ import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
 loadEnvLocal();
 const HAS_DB = hasRealDatabase();
 
-const fakeSession = { sessionId: "s", boothId: "00000000-0000-0000-0000-000000000001", accountId: "00000000-0000-0000-0000-000000000002", role: "staff", boothStatus: "active" } as const;
+const fakeSession = { sessionId: "s", boothId: "00000000-0000-0000-0000-000000000001", accountId: "00000000-0000-0000-0000-000000000002", role: "staff", emailVerified: true, boothStatus: "active", entitlement: "active" } as const;
 
 describe("회원 탈퇴 입력 경계", () => {
   it("정확한 확인 문구가 아니면 DB에 접근하기 전에 거부한다", async () => {
@@ -51,7 +51,7 @@ describe.skipIf(!HAS_DB)("회원 탈퇴 — 실 DB", () => {
 
   it("7일 유예 요청은 세션을 끊고 복구하면 계정 표시를 되돌린다", async () => {
     const ids = await seed();
-    const s = { sessionId: "unused", boothId: ids.boothId, accountId: ids.accountA, role: "owner", boothStatus: "setup" } as const;
+    const s = { sessionId: "unused", boothId: ids.boothId, accountId: ids.accountA, role: "owner", emailVerified: true, boothStatus: "setup", entitlement: "none" } as const;
     const requested = await requestWithdrawal(s, { password: "withdrawal-pass-123!", scope: "account", mode: "grace", confirmation: "탈퇴" });
     expect(requested.ok).toBe(true);
     if (!requested.ok || !requested.recoveryToken) throw new Error("복구 토큰 없음");
@@ -64,7 +64,7 @@ describe.skipIf(!HAS_DB)("회원 탈퇴 — 실 DB", () => {
 
   it("즉시 계정 탈퇴는 다른 owner를 남기고 요청 계정만 영구 삭제한다", async () => {
     const ids = await seed();
-    const s = { sessionId: "unused", boothId: ids.boothId, accountId: ids.accountA, role: "owner", boothStatus: "setup" } as const;
+    const s = { sessionId: "unused", boothId: ids.boothId, accountId: ids.accountA, role: "owner", emailVerified: true, boothStatus: "setup", entitlement: "none" } as const;
     const result = await requestWithdrawal(s, { password: "withdrawal-pass-123!", scope: "account", mode: "immediate", confirmation: "탈퇴" });
     expect(result.ok).toBe(true);
     const { withSystem } = await import("@/lib/db/tx");
@@ -77,7 +77,7 @@ describe.skipIf(!HAS_DB)("회원 탈퇴 — 실 DB", () => {
     const { withSystem } = await import("@/lib/db/tx");
     await withSystem((tx) => tx.execute(sql`INSERT INTO subscription(booth_id,plan,status,period_start,period_end,provider_ref) VALUES
       (${ids.boothId},'day','active',now(),now()+interval '1 day','linked-test')`));
-    const s = { sessionId: "unused", boothId: ids.boothId, accountId: ids.accountA, role: "owner", boothStatus: "setup" } as const;
+    const s = { sessionId: "unused", boothId: ids.boothId, accountId: ids.accountA, role: "owner", emailVerified: true, boothStatus: "setup", entitlement: "none" } as const;
     const result = await requestWithdrawal(s, { password: "withdrawal-pass-123!", scope: "booth", mode: "grace", confirmation: "탈퇴", boothName: "탈퇴검증부스" });
     expect(result).toMatchObject({ ok: false, code: "LINKED_SUBSCRIPTION" });
   });

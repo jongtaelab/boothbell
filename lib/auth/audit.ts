@@ -16,7 +16,9 @@ export type AuthAction =
   | "auth.login_failed"
   | "auth.logout"
   | "auth.reset_requested"
-  | "auth.password_reset";
+  | "auth.password_reset"
+  | "auth.email_verification_requested"
+  | "auth.email_verified";
 
 export type ClientMeta = { ip: string | null; userAgent: string | null };
 

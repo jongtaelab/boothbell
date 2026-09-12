@@ -1,6 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { menuItem } from "../schema";
 import type { Tx } from "../tx";
+import { ConflictError } from "../context";
 
 /** 손님 화면 (K1) — 판매중인 것만. 품절도 보여주되 회색으로 처리한다. */
 export async function listForKiosk(tx: Tx) {
@@ -45,6 +46,12 @@ export async function update(tx: Tx, id: string, values: { name: string; price: 
 }
 
 export async function reorder(tx: Tx, orderedIds: string[]) {
+  const current = await tx.select({ id: menuItem.id }).from(menuItem)
+    .where(eq(menuItem.isActive, true));
+  const expected = new Set(current.map((row) => row.id));
+  if (expected.size !== orderedIds.length || orderedIds.some((id) => !expected.has(id))) {
+    throw new ConflictError("메뉴 목록이 바뀌었습니다. 새로고침한 뒤 다시 정렬해 주세요.");
+  }
   for (const [sortOrder, id] of orderedIds.entries()) {
     await tx.update(menuItem).set({ sortOrder }).where(and(eq(menuItem.id, id), eq(menuItem.isActive, true)));
   }
@@ -52,6 +59,8 @@ export async function reorder(tx: Tx, orderedIds: string[]) {
 
 /** 소프트 삭제 — 과거 주문이 참조하므로 하드 삭제하지 않는다 */
 export async function archive(tx: Tx, id: string) {
-  await tx.update(menuItem).set({ isActive: false })
-    .where(and(eq(menuItem.id, id)));
+  const [row] = await tx.update(menuItem).set({ isActive: false })
+    .where(and(eq(menuItem.id, id), eq(menuItem.isActive, true)))
+    .returning({ id: menuItem.id });
+  return row ?? null;
 }

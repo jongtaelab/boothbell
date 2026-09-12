@@ -6,7 +6,8 @@
  * RLS 가 강제한다. 여기서 또 받으면 "다른 부스 id 를 넘기는" 실수가 가능해진다.
  */
 import { and, desc, eq, gt, gte, inArray, lte, or, sql } from "drizzle-orm";
-import { order, orderItem, menuItem } from "../schema";
+import { getTableColumns } from "drizzle-orm";
+import { businessDay, order, orderItem, menuItem } from "../schema";
 import type { Tx } from "../tx";
 import { ConflictError } from "../context";
 import {
@@ -28,7 +29,15 @@ export async function listForQueue(tx: Tx, serviceDate: string) {
 
 /** B1/B2 — 열린 영업일의 모든 주문. 화면에서 상태별 창으로 나눈다. */
 export async function listForDay(tx: Tx, serviceDate: string) {
-  return tx.select().from(order).where(eq(order.serviceDate, serviceDate)).orderBy(order.createdAt);
+  return tx.select({
+    ...getTableColumns(order),
+    phoneEnc: sql<string | null>`case
+      when ${businessDay.closedAt} is null or ${businessDay.phonePurgeAt} > now() then ${order.phoneEnc}
+      else null end`,
+  }).from(order).innerJoin(businessDay, and(
+    eq(businessDay.boothId, order.boothId),
+    eq(businessDay.serviceDate, order.serviceDate),
+  )).where(eq(order.serviceDate, serviceDate)).orderBy(order.createdAt);
 }
 
 export async function listItemsForDay(tx: Tx, serviceDate: string) {
@@ -43,9 +52,18 @@ export async function listItemsForDay(tx: Tx, serviceDate: string) {
     .where(eq(order.serviceDate, serviceDate)).orderBy(orderItem.id);
 }
 
-export async function listForDateRange(tx: Tx, from: string, to: string) {
-  return tx.select().from(order).where(and(gte(order.serviceDate, from), lte(order.serviceDate, to)))
-    .orderBy(desc(order.serviceDate), desc(order.createdAt));
+export async function listForDateRange(tx: Tx, from: string, to: string, limit?: number) {
+  return tx.select({
+    ...getTableColumns(order),
+    phoneEnc: sql<string | null>`case
+      when ${businessDay.closedAt} is null or ${businessDay.phonePurgeAt} > now() then ${order.phoneEnc}
+      else null end`,
+  }).from(order).innerJoin(businessDay, and(
+    eq(businessDay.boothId, order.boothId),
+    eq(businessDay.serviceDate, order.serviceDate),
+  )).where(and(gte(order.serviceDate, from), lte(order.serviceDate, to)))
+    .orderBy(desc(order.serviceDate), desc(order.createdAt))
+    .limit(limit ?? 100_000);
 }
 
 export async function listItemsForDateRange(tx: Tx, from: string, to: string) {
@@ -78,6 +96,21 @@ export async function getOwnOrder(tx: Tx, id: string) {
     notifyConsent: order.notifyConsent,
     createdAt: order.createdAt,
   }).from(order).where(eq(order.id, id)).limit(1);
+  return row ?? null;
+}
+
+/** mutation 직전 현재 상태를 잠그고 최소 필드만 읽는다. */
+export async function getForUpdate(tx: Tx, id: string) {
+  const [row] = await tx.select({
+    id: order.id,
+    status: order.status,
+    paymentMethod: order.paymentMethod,
+    totalAmount: order.totalAmount,
+    refundAmount: order.refundAmount,
+    refundDone: order.refundDone,
+    cashReceived: order.cashReceived,
+    changeAmount: order.changeAmount,
+  }).from(order).where(eq(order.id, id)).for("update").limit(1);
   return row ?? null;
 }
 
@@ -139,7 +172,7 @@ export async function setKioskContact(tx: Tx, orderId: string, phoneEnc: string)
 export async function createOrder(
   tx: Tx,
   args: {
-    boothId: string; kioskId: string; serviceDate: string;
+    serviceDate: string;
     lines: NewOrderLine[]; idempotencyKey: string;
     paymentMethod: PaymentMethod;
     phoneEnc?: string; notifyConsent?: boolean;
@@ -147,10 +180,29 @@ export async function createOrder(
 ) {
   if (args.lines.length === 0) throw new Error("주문할 메뉴가 없습니다.");
 
-  // 1) 멱등 — 이미 만든 주문이면 그대로 돌려준다
+  // 1) 같은 부스·멱등키를 트랜잭션 동안 직렬화한다. 동시 재시도도 주문·대기번호를 하나만 만든다.
+  await tx.execute(sql`
+    SELECT pg_advisory_xact_lock(
+      hashtextextended(current_setting('app.booth_id', true) || ':' || ${args.idempotencyKey}, 0)
+    )
+  `);
   const [dup] = await tx.select().from(order)
     .where(eq(order.idempotencyKey, args.idempotencyKey)).limit(1);
   if (dup) return { order: dup, deduped: true as const };
+
+  // 탈취·오작동한 한 기기가 임의 멱등키로 주문을 쏟아내지 못하게 한다.
+  // 같은 키 재시도는 위에서 기존 주문을 먼저 반환하므로 제한에 걸리지 않는다.
+  await tx.execute(sql`
+    SELECT pg_advisory_xact_lock(hashtextextended(
+      'boothbell:order-rate:' || current_setting('app.kiosk_id', true) || ':' || date_trunc('minute', now())::text,
+      0
+    ))
+  `);
+  const [recent] = await tx.select({ n: sql<number>`count(*)::int` }).from(order).where(and(
+    eq(order.kioskId, sql`nullif(current_setting('app.kiosk_id', true), '')::uuid`),
+    gt(order.createdAt, sql`now() - interval '1 minute'`),
+  ));
+  if (Number(recent?.n ?? 0) >= 30) throw new ConflictError("주문 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
 
   // 2) 가격을 DB 에서 다시 읽는다. 화면이 보낸 금액을 믿지 않는다.
   const ids = args.lines.map((l) => l.menuItemId);
@@ -174,12 +226,14 @@ export async function createOrder(
     };
   });
   const total = items.reduce((s, i) => s + i.subtotal, 0);
+  if (!Number.isSafeInteger(total) || total > 100_000_000) throw new ConflictError("한 주문의 총액은 1억원을 넘을 수 없습니다.");
 
   // 3) 대기번호 — 원자적 UPSERT. 동시 주문에도 중복이 없다.
-  const queueNumber = await nextQueueNumber(tx, args.boothId, args.serviceDate);
+  const queueNumber = await nextQueueNumber(tx, args.serviceDate);
 
   const [created] = await tx.insert(order).values({
-    boothId: args.boothId, kioskId: args.kioskId,
+    boothId: sql`current_setting('app.booth_id', true)::uuid`,
+    kioskId: sql`nullif(current_setting('app.kiosk_id', true), '')::uuid`,
     serviceDate: args.serviceDate, queueNumber, totalAmount: total,
     status: "PENDING",
     paymentMethod: args.paymentMethod,
@@ -191,7 +245,11 @@ export async function createOrder(
   if (!created) throw new Error("주문 생성에 실패했습니다.");
 
   await tx.insert(orderItem).values(
-    items.map((i) => ({ ...i, boothId: args.boothId, orderId: created.id })),
+    items.map((i) => ({
+      ...i,
+      boothId: sql`current_setting('app.booth_id', true)::uuid`,
+      orderId: created.id,
+    })),
   );
   return { order: created, deduped: false as const };
 }
@@ -290,7 +348,7 @@ export async function changePaymentMethod(
 export async function markRefundDone(tx: Tx, orderId: string) {
   const updated = await tx.update(order).set({ refundDone: true })
     .where(and(eq(order.id, orderId), eq(order.status, "CANCELLED"),
-               sql`${order.refundAmount} IS NOT NULL`))
+               eq(order.refundDone, false), sql`${order.refundAmount} IS NOT NULL`))
     .returning();
   if (updated.length === 0) throw new ConflictError("환불할 주문이 아닙니다.");
   return updated[0]!;
@@ -308,6 +366,13 @@ export async function cancelPendingForClose(tx: Tx, serviceDate: string) {
 export async function countPreparing(tx: Tx, serviceDate: string): Promise<number> {
   const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(order)
     .where(and(eq(order.serviceDate, serviceDate), eq(order.status, "PREPARING")));
+  return row?.n ?? 0;
+}
+
+/** 마감 전 완료·취소해야 하는 결제 확인 이후 주문(PAID/PREPARING). */
+export async function countBlockingForClose(tx: Tx, serviceDate: string): Promise<number> {
+  const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(order)
+    .where(and(eq(order.serviceDate, serviceDate), inArray(order.status, ["PAID", "PREPARING"])));
   return row?.n ?? 0;
 }
 

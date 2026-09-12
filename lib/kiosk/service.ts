@@ -6,6 +6,8 @@ import { hashToken, isTokenShape, newToken } from "@/lib/auth/token";
 import type { ClientMeta } from "@/lib/auth/audit";
 import { readKioskToken } from "./cookie";
 import { kioskSystem } from "./system";
+import { entitlementForBooth } from "@/lib/subscription";
+import type { EntitlementStatus } from "@/lib/policy";
 
 export type KioskSession = {
   kioskId: string;
@@ -13,6 +15,7 @@ export type KioskSession = {
   boothName: string;
   boothStatus: "setup" | "active" | "closed" | "suspended" | "deleting";
   mode: "order" | "display";
+  entitlement: EntitlementStatus;
 };
 
 type PairResult =
@@ -83,7 +86,8 @@ export async function pairKiosk(code: string, meta: ClientMeta): Promise<PairRes
       ip: ipKey(meta),
       userAgent: meta.userAgent?.slice(0, 300) ?? null,
     });
-    return { ok: true, token, kiosk: { ...row, kioskId: row.kioskId } };
+    const entitlement = await entitlementForBooth(tx, row.boothId);
+    return { ok: true, token, kiosk: { ...row, kioskId: row.kioskId, entitlement } };
   });
 }
 
@@ -100,8 +104,9 @@ export async function resolveKioskToken(token: unknown): Promise<KioskSession | 
       eq(kiosk.tokenHash, hashToken(token)),
       isNull(kiosk.revokedAt),
     )).limit(1);
-    if (row) await tx.update(kiosk).set({ lastSeen: sql`now()` }).where(eq(kiosk.id, row.kioskId));
-    return row ?? null;
+    if (!row) return null;
+    await tx.update(kiosk).set({ lastSeen: sql`now()` }).where(eq(kiosk.id, row.kioskId));
+    return { ...row, entitlement: await entitlementForBooth(tx, row.boothId) };
   });
 }
 
@@ -115,4 +120,8 @@ export async function requireKiosk(mode?: "order" | "display"): Promise<KioskSes
 
 export function kioskContext(session: KioskSession): Extract<BoothContext, { type: "kiosk" }> {
   return { type: "kiosk", boothId: session.boothId, kioskId: session.kioskId, mode: session.mode };
+}
+
+export function kioskAccess(session: KioskSession): import("@/lib/policy").AccessContext {
+  return { actor: kioskContext(session), boothStatus: session.boothStatus, entitlement: session.entitlement };
 }

@@ -79,10 +79,12 @@ describe("부스 격리 — 소스 규칙", () => {
     // 인증은 lib/auth/system.ts 의 authSystem() 한 곳을 지난다. → in-progress/2026-09-10_인증_세션_기반/02 §4
     const allowed = new Set([
       "lib/db/tx.ts",                        // 정의
-      "lib/auth/system.ts",                  // 인증 예외 5개의 관문
+      "lib/auth/system.ts",                  // 인증 예외 7개의 관문
       "lib/kiosk/system.ts",                // 페어링 코드·기기 토큰으로 부스를 찾는 관문
       "lib/team/system.ts",                 // 가입 전 팀 초대 토큰 확인·수락 관문
       "lib/withdrawal/system.ts",            // 탈퇴 복구·만료 처리 전용 관문
+      "lib/admin/system.ts",                 // 관리자 로그인 제한·감사 전용 관문
+      "lib/notify/system.ts",                // 문자 outbox claim·완료 전용 관문
       "app/api/health/route.ts",             // DB 생존 확인
       "app/api/cron/purge-phones/route.ts",  // 전화번호 파기
       "app/api/cron/integrity/route.ts",     // 정합성 점검
@@ -101,12 +103,12 @@ describe("부스 격리 — 소스 규칙", () => {
     expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["processDue", "restore"]);
   });
 
-  it("인증의 격리 예외는 정확히 다섯 개다", () => {
+  it("인증의 격리 예외는 문서화된 일곱 개뿐이다", () => {
     const src = readFileSync(join(ROOT, "lib/auth/system.ts"), "utf8");
     const list = src.match(/AUTH_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
     const names = [...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
     // 여기를 고쳐야 한다면 먼저 02_설계.md §4 에 withBooth 로 안 되는 이유를 쓴다
-    expect(names).toEqual(["logIn", "requestPasswordReset", "resetPassword", "resolveSession", "signUp"]);
+    expect(names).toEqual(["logIn", "requestEmailVerification", "requestPasswordReset", "resetPassword", "resolveSession", "signUp", "verifyEmail"]);
 
     // authSystem 은 lib/auth 밖에서 쓰지 않는다
     const outside = files
@@ -128,6 +130,18 @@ describe("부스 격리 — 소스 규칙", () => {
     expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["acceptInvite", "resolveInvite"]);
   });
 
+  it("관리자 system 예외는 로그인 제한과 감사 두 개뿐이다", () => {
+    const src = readFileSync(join(ROOT, "lib/admin/system.ts"), "utf8");
+    const list = src.match(/ADMIN_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["loginAudit", "loginRate"]);
+  });
+
+  it("문자 system 예외는 claim과 완료 두 개뿐이다", () => {
+    const src = readFileSync(join(ROOT, "lib/notify/system.ts"), "utf8");
+    const list = src.match(/NOTIFICATION_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["claim", "finish"]);
+  });
+
   it("화면·API 는 lib/auth 의 입구(index)로만 들어온다", () => {
     // 내부 파일(session·system·password…)을 직접 가져오면 DAL 을 우회할 수 있다.
     // proxy.ts 는 import 가 없어야 해서 cookie-name 만 예외다.
@@ -136,6 +150,19 @@ describe("부스 격리 — 소스 규칙", () => {
       .filter((rel) => !rel.startsWith("lib/"))
       .filter((rel) => /from\s+["']@\/lib\/auth\/(?!cookie-name["'])/.test(readFileSync(join(ROOT, rel), "utf8")));
     expect(offenders).toEqual([]);
+  });
+
+  it("Server Action은 저장소나 부스 트랜잭션을 직접 호출하지 않는다", () => {
+    // 쓰기 진입점은 domain service를 거쳐 정책·감사·트랜잭션을 한 덩어리로 적용한다.
+    const actionFiles = files.filter((file) => /\/actions\.tsx?$/.test(file));
+    const offenders = actionFiles
+      .map((file) => relative(ROOT, file))
+      .filter((rel) => {
+        const src = readFileSync(join(ROOT, rel), "utf8");
+        return /from\s+["']@\/lib\/db\/repo(?:\/|["'])/.test(src)
+          || /\bwithBooth\s*\(/.test(codeLines(src).join("\n"));
+      });
+    expect(offenders, `Server Action이 domain 계층을 우회합니다:\n  ${offenders.join("\n  ")}`).toEqual([]);
   });
 
   it("비밀번호·토큰을 로그에 남기지 않는다", () => {

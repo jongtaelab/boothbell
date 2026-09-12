@@ -11,6 +11,7 @@ import { redirect } from "next/navigation";
 import type { BoothContext } from "@/lib/db/context";
 import { readSessionToken } from "./cookie";
 import { resolveSession, type ResolvedSession } from "./session";
+import type { AccessContext } from "@/lib/policy";
 
 /** 한 요청에서 여러 번 불러도 DB 는 한 번만 본다 */
 export const getSession = cache(async (): Promise<ResolvedSession | null> => {
@@ -34,4 +35,8 @@ export async function requireOwner(): Promise<ResolvedSession> {
 /** 세션 → withBooth 에 넘길 컨텍스트. 여기서부터 RLS 가 booth_id 를 강제한다 */
 export function boothContext(s: ResolvedSession): Extract<BoothContext, { type: "account" }> {
   return { type: "account", boothId: s.boothId, accountId: s.accountId, role: s.role };
+}
+
+export function accountAccess(s: ResolvedSession): AccessContext {
+  return { actor: boothContext(s), boothStatus: s.boothStatus, entitlement: s.entitlement };
 }

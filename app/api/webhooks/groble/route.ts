@@ -13,33 +13,44 @@
  *    지금은 docs/03-pricing.md 에 적힌 대로 구현했고 미검증이다.
  *    검증 로직 자체(원본 bytes · 타이밍 안전 비교)는 헤더 이름과 무관하게 맞다.
  */
-import { createHmac } from "node:crypto";
 import { withSystem } from "@/lib/db/tx";
 import { webhooks } from "@/lib/db/repo";
-import { safeEqual } from "@/lib/api/guard";
+import { verifyGrobleWebhook, WEBHOOK_MAX_BYTES } from "@/lib/billing/webhook-security";
 
 export const dynamic = "force-dynamic";
 
 const SIGNATURE_HEADER = "x-groble-signature";
+const PREVIOUS_SIGNATURE_HEADER = "x-groble-signature-previous";
+const TIMESTAMP_HEADER = "x-groble-timestamp";
 const IDEMPOTENCY_HEADER = "x-groble-idempotency-key";
 const PROVIDER = "groble";
 
 export async function POST(req: Request): Promise<Response> {
-  const secret = process.env.GROBLE_WEBHOOK_SECRET;
-  if (!secret) {
+  const secrets = [process.env.GROBLE_WEBHOOK_SECRET, process.env.GROBLE_WEBHOOK_SECRET_PREVIOUS];
+  if (!secrets.some(Boolean)) {
     // 200 을 주면 "검증 없이 받아들였다" 가 된다.
     // 503 은 재시도 대상이라 시크릿을 넣은 뒤 다시 들어온다. (03 §5.5)
     return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
   }
 
+  const declaredLength = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > WEBHOOK_MAX_BYTES) {
+    return Response.json({ ok: false, error: "payload too large" }, { status: 413 });
+  }
   // ★ 규칙 1 — 파싱하기 전에 원본을 읽는다
   const raw = await req.text();
+  if (Buffer.byteLength(raw, "utf8") > WEBHOOK_MAX_BYTES) {
+    return Response.json({ ok: false, error: "payload too large" }, { status: 413 });
+  }
 
-  const expected = createHmac("sha256", secret).update(raw, "utf8").digest("hex");
-  const received = (req.headers.get(SIGNATURE_HEADER) ?? "").replace(/^sha256=/, "");
-  if (!received || !safeEqual(received, expected)) {
+  if (!verifyGrobleWebhook({
+    raw,
+    signatures: [req.headers.get(SIGNATURE_HEADER), req.headers.get(PREVIOUS_SIGNATURE_HEADER)],
+    secrets,
+    timestamp: req.headers.get(TIMESTAMP_HEADER),
+  })) {
     // 401 은 최종 실패다. 서명이 틀린 요청은 우리 것이 아니므로 재시도할 이유가 없다.
-    return Response.json({ ok: false, error: "invalid signature" }, { status: 401 });
+    return Response.json({ ok: false, error: "invalid signature or timestamp" }, { status: 401 });
   }
 
   let payload: unknown;
@@ -55,11 +66,12 @@ export async function POST(req: Request): Promise<Response> {
     req.headers.get(IDEMPOTENCY_HEADER) ??
     (typeof body.eventId === "string" ? body.eventId : null) ??
     (typeof body.merchantUid === "string" ? body.merchantUid : null);
-  if (!eventId) {
+  if (!eventId || eventId.length > 200) {
     return Response.json({ ok: false, error: "missing event id" }, { status: 400 });
   }
   const eventType = typeof body.type === "string" ? body.type
     : typeof body.eventType === "string" ? body.eventType : "unknown";
+  if (eventType.length > 100) return Response.json({ ok: false, error: "invalid event type" }, { status: 400 });
 
   try {
     // ★ 규칙 3 — 저장까지만. 구독 반영은 별건이다.

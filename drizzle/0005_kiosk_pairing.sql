@@ -18,6 +18,9 @@ BEGIN
      OR current_setting('app.kiosk_mode', true) <> 'order' THEN
     RAISE EXCEPTION 'kiosk order context required';
   END IF;
+  IF char_length(p_phone_enc) NOT BETWEEN 40 AND 512 THEN
+    RAISE EXCEPTION 'invalid encrypted contact';
+  END IF;
 
   UPDATE "order"
      SET phone_enc = p_phone_enc,

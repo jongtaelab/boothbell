@@ -10,9 +10,10 @@ import { redirect } from "next/navigation";
 import {
   clearSessionCookie, clientMeta, firstError, getSession, logIn, requestPasswordReset,
   resetPassword, resetRequestInput, RESET_REQUESTED, revokeSession, safeNextPath,
-  setSessionCookie, signUp,
+  setSessionCookie, signUp, requestEmailVerification, verifyEmail,
 } from "@/lib/auth";
 import { sendPasswordResetMail } from "@/lib/mail/password-reset";
+import { sendEmailVerificationMail } from "@/lib/mail/email-verification";
 
 export type FormState = {
   error?: string;
@@ -35,7 +36,7 @@ export async function signUpAction(_: FormState, fd: FormData): Promise<FormStat
   );
   if (!r.ok) return { error: r.error, field: r.field, email: text(fd, "email"), boothName: text(fd, "boothName") };
   await setSessionCookie(r.token, r.expiresAt);
-  redirect("/app");
+  redirect("/verify");
 }
 
 export async function logInAction(_: FormState, fd: FormData): Promise<FormState> {
@@ -85,4 +86,27 @@ export async function resetAction(_: FormState, fd: FormData): Promise<FormState
   const r = await resetPassword({ token: text(fd, "token"), password: text(fd, "password") }, await clientMeta());
   if (!r.ok) return { error: r.error, field: r.field };
   redirect("/login?reset=1");
+}
+
+export async function requestVerificationAction(_: FormState, _fd: FormData): Promise<FormState> {
+  const s = await getSession();
+  if (!s) redirect("/login?next=/verify");
+  if (s.emailVerified) redirect("/app");
+  const pending = await requestEmailVerification(s, await clientMeta());
+  if (pending) {
+    after(async () => {
+      try {
+        await sendEmailVerificationMail(pending);
+      } catch (e) {
+        console.error("[mail] 인증 메일을 보내지 못했습니다", e instanceof Error ? e.message : "unknown");
+      }
+    });
+  }
+  return { done: "인증 메일을 요청했습니다. 메일함과 스팸함을 확인해 주세요." };
+}
+
+export async function verifyEmailAction(_: FormState, fd: FormData): Promise<FormState> {
+  const result = await verifyEmail(text(fd, "token"), await clientMeta());
+  if (!result.ok) return { error: result.error };
+  redirect("/app?verified=1");
 }

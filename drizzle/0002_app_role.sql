@@ -38,6 +38,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
 TO boothbell_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON "withdrawal_request", "legal_billing_record" TO boothbell_app;
+GRANT SELECT, INSERT, UPDATE ON "notification_outbox" TO boothbell_app;
+REVOKE DELETE ON "notification_outbox" FROM boothbell_app;
 GRANT EXECUTE ON FUNCTION redact_withdrawal_audit(uuid, uuid, boolean) TO boothbell_app;
 
 -- 인증 테이블 : UPDATE 는 컬럼 단위로만 (2026.09.10) --------------------
@@ -50,6 +52,9 @@ GRANT SELECT, INSERT, DELETE ON "session", "password_reset" TO boothbell_app;
 REVOKE UPDATE ON "session", "password_reset" FROM boothbell_app;
 GRANT UPDATE ("revoked_at", "last_seen_at") ON "session"        TO boothbell_app;
 GRANT UPDATE ("used_at")                    ON "password_reset" TO boothbell_app;
+GRANT SELECT, INSERT, DELETE ON "email_verification" TO boothbell_app;
+REVOKE UPDATE ON "email_verification" FROM boothbell_app;
+GRANT UPDATE ("used_at") ON "email_verification" TO boothbell_app;
 
 -- 감사 로그 : 쓰고 읽을 수만 있다. 고치거나 지울 수 없다 ------------------
 -- 책임 추적이 목적이라 사후 조작 경로를 아예 만들지 않는다. (04 §5)

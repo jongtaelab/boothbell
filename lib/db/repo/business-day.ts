@@ -19,7 +19,7 @@ import * as orders from "./orders";
 export class PreparingOrdersRemainError extends ConflictError {
   readonly preparingCount: number;
   constructor(count: number) {
-    super(`조리 중 ${count}건을 완료·취소한 뒤 마감해 주세요.`);
+    super(`결제 확인된 진행 주문 ${count}건을 완료·취소한 뒤 마감해 주세요.`);
     this.name = "PreparingOrdersRemainError";
     this.preparingCount = count;
   }
@@ -110,7 +110,7 @@ export async function closeBusinessDay(
   const day = await requireOpenBusinessDay(tx);
 
   // (a)
-  const preparing = await orders.countPreparing(tx, day.serviceDate);
+  const preparing = await orders.countBlockingForClose(tx, day.serviceDate);
   if (preparing > 0) throw new PreparingOrdersRemainError(preparing);
 
   // (b)

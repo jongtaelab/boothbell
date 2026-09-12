@@ -1,6 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { clearSessionCookie, requireAccount } from "@/lib/auth";
+import { clientMeta } from "@/lib/auth";
+import { revokeOwnOtherSessions } from "@/lib/domain/team";
 import { requestWithdrawal, setRecoveryCookie } from "@/lib/withdrawal";
 
 export type WithdrawalFormState = { error?: string; code?: string };
@@ -19,4 +21,10 @@ export async function requestWithdrawalAction(_: WithdrawalFormState, fd: FormDa
   if (result.recoveryToken) await setRecoveryCookie(result.recoveryToken, result.purgeAt);
   await clearSessionCookie();
   redirect(result.recoveryToken ? "/account/restore?requested=1" : "/login?withdrawn=1");
+}
+
+export async function revokeOtherSessionsAction(): Promise<void> {
+  const s = await requireAccount();
+  await revokeOwnOtherSessions(s, await clientMeta());
+  redirect("/app/account?sessions=revoked");
 }
