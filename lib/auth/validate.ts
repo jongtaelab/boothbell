@@ -38,7 +38,7 @@ export const logInInput = z.object({
   password: z.string().max(128),
 });
 
-export const resetRequestInput = z.object({ email: z.string().trim().toLowerCase().max(254) });
+export const resetRequestInput = z.object({ email });
 
 export const resetInput = z.object({ token: z.string().max(64), password: newPassword });
 

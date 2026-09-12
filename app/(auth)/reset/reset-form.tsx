@@ -8,6 +8,7 @@
  *   읽자마자 주소창에서 지운다 — 화면 공유·방문 기록에 남지 않게.
  */
 import { useActionState, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Banner, Button } from "@/components/ui";
 import { requestResetAction, resetAction, type FormState } from "../actions";
 import { Field } from "../_components/field";
@@ -37,13 +38,46 @@ export function ResetForm() {
 
 function RequestForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(requestResetAction, {});
-  if (state.done) return <Banner tone="info">{state.done}</Banner>;
+  if (state.done && state.email) {
+    return (
+      <div className="space-y-4">
+        <Banner tone="info">
+          <p>{state.done}</p>
+          <p className="mt-2 text-xs text-brand-700">입력한 이메일</p>
+          <p className="break-all font-semibold text-ink-900">{state.email}</p>
+        </Banner>
+        <p className="text-sm leading-relaxed text-ink-600">
+          메일이 오지 않으면 위 주소의 철자와 스팸함을 확인해 주세요.
+          주소가 다르면 다시 입력하고, 아직 가입하지 않았다면 새로 가입할 수 있습니다.
+        </p>
+        <form action={action}>
+          <input type="hidden" name="email" value={state.email} />
+          <Button type="submit" size="lg" variant="outline" className="w-full"
+            loading={pending} loadingText="다시 보내는 중">
+            같은 주소로 다시 보내기
+          </Button>
+        </form>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <a href="/reset"
+            className="inline-flex h-12 items-center justify-center rounded-md border border-ink-200 bg-white px-4 text-[15px] font-semibold text-ink-800 transition-colors hover:border-ink-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">
+            이메일 다시 입력
+          </a>
+          <Link href="/signup"
+            className="inline-flex h-12 items-center justify-center rounded-md border border-ink-200 bg-white px-4 text-[15px] font-semibold text-brand-700 transition-colors hover:border-brand-200 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">
+            회원가입하기
+          </Link>
+        </div>
+      </div>
+    );
+  }
   return (
     <form action={action} className="space-y-4" noValidate>
       <p className="text-sm leading-relaxed text-ink-600">
         가입한 이메일을 적어 주세요. 새 비밀번호를 정할 수 있는 링크를 보내드립니다.
       </p>
-      <Field label="이메일" name="email" type="email" required autoComplete="email" inputMode="email" />
+      <Field label="이메일" name="email" type="email" defaultValue={state.email}
+        error={state.field === "email" ? state.error : undefined}
+        required autoComplete="email" inputMode="email" />
       <Button type="submit" size="lg" className="w-full" loading={pending} loadingText="보내는 중">
         재설정 링크 받기
       </Button>

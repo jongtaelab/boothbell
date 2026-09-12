@@ -8,8 +8,9 @@
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import {
-  clearSessionCookie, clientMeta, getSession, logIn, requestPasswordReset, resetPassword,
-  RESET_REQUESTED, revokeSession, safeNextPath, setSessionCookie, signUp,
+  clearSessionCookie, clientMeta, firstError, getSession, logIn, requestPasswordReset,
+  resetPassword, resetRequestInput, RESET_REQUESTED, revokeSession, safeNextPath,
+  setSessionCookie, signUp,
 } from "@/lib/auth";
 import { sendPasswordResetMail } from "@/lib/mail/password-reset";
 
@@ -57,7 +58,14 @@ export async function logOutAction(): Promise<void> {
  * 응답 전에 보내면 응답 시간으로 가입 여부가 샌다.
  */
 export async function requestResetAction(_: FormState, fd: FormData): Promise<FormState> {
-  const pending = await requestPasswordReset({ email: text(fd, "email") }, await clientMeta());
+  const rawEmail = text(fd, "email");
+  const parsed = resetRequestInput.safeParse({ email: rawEmail });
+  if (!parsed.success) {
+    return { error: firstError(parsed.error), field: "email", email: rawEmail };
+  }
+
+  const email = parsed.data.email;
+  const pending = await requestPasswordReset({ email }, await clientMeta());
   if (pending) {
     after(async () => {
       try {
@@ -68,7 +76,9 @@ export async function requestResetAction(_: FormState, fd: FormData): Promise<Fo
       }
     });
   }
-  return { done: RESET_REQUESTED };
+  // DB 에 저장된 이메일이 아니라 사용자가 제출하고 검증한 값만 돌려준다.
+  // 계정 존재 여부는 반환값·화면 양쪽에서 계속 숨긴다.
+  return { done: RESET_REQUESTED, email };
 }
 
 export async function resetAction(_: FormState, fd: FormData): Promise<FormState> {

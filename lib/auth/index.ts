@@ -13,4 +13,4 @@ export { revokeSession, type ResolvedSession } from "./session";
 export { getSession, requireAccount, requireOwner, boothContext } from "./current";
 export { setSessionCookie, clearSessionCookie } from "./cookie";
 export { clientMeta } from "./request";
-export { safeNextPath } from "./validate";
+export { firstError, resetRequestInput, safeNextPath } from "./validate";
