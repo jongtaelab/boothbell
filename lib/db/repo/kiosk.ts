@@ -21,6 +21,11 @@ export async function createPairing(tx: Tx, values: {
   code: string;
   expiresAt: Date;
 }) {
+  // 한 부스에서 유효한 연결 코드는 하나만 둔다. 동시 발급도 직렬화한다.
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:pair:' || current_setting('app.booth_id', true), 0))`);
+  await tx.update(kiosk).set({
+    revokedAt: sql`now()`, pairingCode: null, pairingExpires: null,
+  }).where(and(isNull(kiosk.revokedAt), isNull(kiosk.pairedAt), isNull(kiosk.tokenHash)));
   const [row] = await tx.insert(kiosk).values({
     boothId: sql`current_setting('app.booth_id', true)::uuid`,
     name: values.name,

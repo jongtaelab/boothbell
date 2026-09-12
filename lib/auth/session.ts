@@ -13,6 +13,8 @@ import { withBooth, type Tx } from "@/lib/db/tx";
 import { writeAuthAudit, type ClientMeta } from "./audit";
 import { authSystem } from "./system";
 import { hashToken, isTokenShape, newToken } from "./token";
+import { entitlementForBooth } from "@/lib/subscription";
+import type { EntitlementStatus } from "@/lib/policy";
 
 export const SESSION_DAYS = 30;
 /** 폴링마다 쓰기가 생기지 않게 5분에 한 번만 갱신한다 */
@@ -23,7 +25,9 @@ export type ResolvedSession = {
   boothId: string;
   accountId: string;
   role: "owner" | "staff";
+  emailVerified: boolean;
   boothStatus: "setup" | "active" | "closed" | "suspended" | "deleting";
+  entitlement: EntitlementStatus;
 };
 
 /** 로그인·가입 트랜잭션 안에서 부른다 (system). 쿠키에 넣을 원문을 돌려준다. */
@@ -62,6 +66,7 @@ export async function resolveSession(token: unknown): Promise<ResolvedSession | 
         accountId: session.accountId,
         lastSeenAt: session.lastSeenAt,
         role: account.role,
+        emailVerified: account.emailVerified,
         accountBoothId: account.boothId,
         boothStatus: booth.status,
         deletionRequestedAt: account.deletionRequestedAt,
@@ -83,6 +88,7 @@ export async function resolveSession(token: unknown): Promise<ResolvedSession | 
     if (row.deletionRequestedAt || row.boothStatus === "deleting") return null;
     // 04 §3 — suspended 는 staff 를 막고 owner 는 자기 데이터를 회수하러 들어올 수 있다
     if (row.boothStatus === "suspended" && row.role !== "owner") return null;
+    const entitlement = await entitlementForBooth(tx, row.boothId);
 
     if (Date.now() - new Date(row.lastSeenAt).getTime() > TOUCH_AFTER_MS) {
       await tx.update(session).set({ lastSeenAt: sql`now()` }).where(eq(session.id, row.sessionId));
@@ -93,7 +99,9 @@ export async function resolveSession(token: unknown): Promise<ResolvedSession | 
       boothId: row.boothId,
       accountId: row.accountId,
       role: row.role,
+      emailVerified: row.emailVerified,
       boothStatus: row.boothStatus,
+      entitlement,
     };
   });
 }

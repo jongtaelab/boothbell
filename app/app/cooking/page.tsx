@@ -2,11 +2,12 @@
 import { redirect } from "next/navigation";
 import { PageHeader, PageShell } from "@/components/app";
 import { Banner } from "@/components/ui";
-import { boothContext, requireAccount } from "@/lib/auth";
+import { accountAccess, boothContext, requireAccount } from "@/lib/auth";
 import { booth, businessDay, orders } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { formatTime } from "@/lib/format";
 import { showsCookingTab } from "@/lib/order-status";
+import { authorize } from "@/lib/policy";
 import { CookingBoard } from "./cooking-board";
 
 export default async function Page() {
@@ -29,11 +30,12 @@ export default async function Page() {
     summary.set(item.name, current);
   }
   const cookingOrders = data.rows.map((row) => ({ id: row.id, queueNumber: row.queueNumber, totalAmount: row.totalAmount, status: row.status, paymentMethod: row.paymentMethod, createdAt: row.createdAt, items: data.items.filter((item) => item.orderId === row.id).map((item) => ({ name: item.name, quantity: item.quantity })) }));
+  const readOnly = !authorize(accountAccess(session), "order.transition").allowed;
   return (
     <PageShell wide>
       <PageHeader eyebrow="B2" title="조리" description={`영업 중 · ${formatTime(data.day.openedAt)} 시작`} />
-      {session.boothStatus !== "setup" && session.boothStatus !== "active" && <Banner tone="warn" className="mb-4">현재 부스는 읽기 전용입니다.</Banner>}
-      <CookingBoard orders={cookingOrders} summary={[...summary.values()]} orderSteps={data.info.orderSteps} listMode={data.info.listMode} pageSize={data.info.pageSize} readOnly={session.boothStatus !== "setup" && session.boothStatus !== "active"} />
+      {readOnly && <Banner tone="warn" className="mb-4">현재 부스는 읽기 전용입니다.</Banner>}
+      <CookingBoard orders={cookingOrders} summary={[...summary.values()]} orderSteps={data.info.orderSteps} listMode={data.info.listMode} pageSize={data.info.pageSize} readOnly={readOnly} />
     </PageShell>
   );
 }

@@ -125,6 +125,21 @@ export const passwordReset = pgTable("password_reset", {
   index("pwreset_account_idx").on(t.accountId),
 ]);
 
+/* ── EmailVerification : 30분 1회용 인증 링크 ─────────────── */
+export const emailVerification = pgTable("email_verification", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  accountId: uuid("account_id").notNull().references(() => account.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  requestedIp: text("requested_ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("email_verify_token_uq").on(t.tokenHash),
+  index("email_verify_account_idx").on(t.accountId, t.createdAt),
+]);
+
 /* ── TeamInvite : owner가 만드는 24시간 1회용 staff 초대 ───── */
 export const teamInvite = pgTable("team_invite", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -317,6 +332,24 @@ export const notifyCounter = pgTable("notify_counter", {
   sentCount:   integer("sent_count").notNull().default(0),
 }, (t) => [uniqueIndex("notify_counter_pk").on(t.boothId, t.serviceDate)]);
 
+/* ── NotificationOutbox : 주문 커밋과 문자 발송을 분리 ─────── */
+export const notificationOutbox = pgTable("notification_outbox", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  orderId: uuid("order_id").notNull().references(() => order.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  providerMessageId: text("provider_message_id"),
+  lastErrorCode: text("last_error_code"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("notification_order_uq").on(t.orderId),
+  index("notification_pending_idx").on(t.status, t.nextAttemptAt),
+]);
+
 /* ── AuditLog : append-only. 수정·삭제 경로를 만들지 않는다 ──── */
 export const auditLog = pgTable("audit_log", {
   id:      uuid("id").primaryKey().defaultRandom(),
@@ -360,6 +393,6 @@ export const webhookEvent = pgTable("webhook_event", {
 ]);
 
 export const schema = {
-  booth, account, session, passwordReset, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
-  businessDay, queueCounter, notifyCounter, auditLog, webhookEvent,
+  booth, account, session, passwordReset, emailVerification, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
+  businessDay, queueCounter, notifyCounter, notificationOutbox, auditLog, webhookEvent,
 };

@@ -1,10 +1,11 @@
 /** B5. 기기 관리 — owner 전용. */
 import { PageHeader, PageShell } from "@/components/app";
 import { Banner, Card } from "@/components/ui";
-import { boothContext, requireOwner } from "@/lib/auth";
+import { accountAccess, boothContext, requireOwner } from "@/lib/auth";
 import { booth, kiosk } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { smsDeliveryConfigured } from "@/lib/notify/config";
+import { authorize } from "@/lib/policy";
 import { DeviceManager } from "./device-manager";
 
 export default async function Page() {
@@ -15,7 +16,7 @@ export default async function Page() {
     pairingCode: device.pairingExpires && device.pairingExpires.getTime() > Date.now() ? device.pairingCode : null,
     pairingExpires: device.pairingExpires && device.pairingExpires.getTime() > Date.now() ? device.pairingExpires : null,
   }));
-  const readOnly = session.boothStatus !== "setup" && session.boothStatus !== "active";
+  const readOnly = !authorize(accountAccess(session), "device.manage").allowed;
   return (
     <PageShell>
       <PageHeader eyebrow="B5" title="기기 관리" description="손님 주문 태블릿과 주문 현황판을 연결하고 용도를 관리해요." />

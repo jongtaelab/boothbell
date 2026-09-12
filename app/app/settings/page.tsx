@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Smartphone, UserRoundCog, UserX } from "lucide-react";
 import { PageHeader, PageShell } from "@/components/app";
-import { boothContext, requireOwner } from "@/lib/auth";
+import { accountAccess, boothContext, requireOwner } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
 import { booth } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
+import { authorize } from "@/lib/policy";
 import { SettingsForm } from "./settings-form";
 
 export default async function Page() {
@@ -24,7 +25,7 @@ export default async function Page() {
         <SettingsLink href="/app/account" icon={UserX} label="내 계정" />
       </div>
       <SettingsForm
-        readOnly={session.boothStatus !== "setup" && session.boothStatus !== "active"}
+        readOnly={!authorize(accountAccess(session), "booth.settings.write").allowed}
         values={{
           name: settings.name,
           accountHolder: settings.accountHolder ?? "",

@@ -1,11 +1,10 @@
 "use server";
 
-import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { boothContext, requireOwner } from "@/lib/auth";
-import { kiosk } from "@/lib/db/repo";
-import { withBooth } from "@/lib/db/tx";
+import { clientMeta, requireOwner } from "@/lib/auth";
+import * as deviceDomain from "@/lib/domain/devices";
+import { actionError } from "@/lib/action-error";
 
 export type DeviceActionResult = { ok: true } | { ok: false; error: string };
 
@@ -25,21 +24,8 @@ export async function createDeviceAction(input: unknown): Promise<DeviceActionRe
   const parsed = deviceSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요" };
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-    try {
-      await withBooth(boothContext(session), (tx) => kiosk.createPairing(tx, {
-        ...parsed.data,
-        code,
-        expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-      }));
-      revalidatePath("/app/devices");
-      return { ok: true };
-    } catch (error) {
-      if (attempt === 2) throw error;
-    }
-  }
-  return { ok: false, error: "연결 코드를 만들지 못했습니다" };
+  try { await deviceDomain.issuePairing(session, parsed.data, await clientMeta()); revalidatePath("/app/devices"); return { ok: true }; }
+  catch (error) { return { ok: false, error: actionError(error, "연결 코드를 만들지 못했습니다") }; }
 }
 
 export async function changeDeviceModeAction(id: string, mode: string): Promise<DeviceActionResult> {
@@ -48,10 +34,8 @@ export async function changeDeviceModeAction(id: string, mode: string): Promise<
   if (blocked) return blocked;
   const parsed = z.object({ id: z.string().uuid(), mode: z.enum(["order", "display"]) }).safeParse({ id, mode });
   if (!parsed.success) return { ok: false, error: "기기 정보를 다시 확인해 주세요" };
-  const row = await withBooth(boothContext(session), (tx) => kiosk.updateMode(tx, parsed.data.id, parsed.data.mode));
-  if (!row) return { ok: false, error: "기기를 찾을 수 없습니다" };
-  revalidatePath("/app/devices");
-  return { ok: true };
+  try { await deviceDomain.changeDeviceMode(session, parsed.data.id, parsed.data.mode, await clientMeta()); revalidatePath("/app/devices"); return { ok: true }; }
+  catch (error) { return { ok: false, error: actionError(error, "기기 모드를 바꾸지 못했습니다") }; }
 }
 
 export async function revokeDeviceAction(id: string): Promise<DeviceActionResult> {
@@ -60,8 +44,6 @@ export async function revokeDeviceAction(id: string): Promise<DeviceActionResult
   if (blocked) return blocked;
   const parsed = z.string().uuid().safeParse(id);
   if (!parsed.success) return { ok: false, error: "기기를 찾을 수 없습니다" };
-  const row = await withBooth(boothContext(session), (tx) => kiosk.revoke(tx, parsed.data));
-  if (!row) return { ok: false, error: "이미 해제된 기기입니다" };
-  revalidatePath("/app/devices");
-  return { ok: true };
+  try { await deviceDomain.revokeDevice(session, parsed.data, await clientMeta()); revalidatePath("/app/devices"); return { ok: true }; }
+  catch (error) { return { ok: false, error: actionError(error, "기기를 해제하지 못했습니다") }; }
 }

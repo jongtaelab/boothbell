@@ -23,6 +23,9 @@ CREATE OR REPLACE FUNCTION app_booth() RETURNS uuid
 CREATE OR REPLACE FUNCTION app_kiosk_mode() RETURNS text
   LANGUAGE sql STABLE AS $$ SELECT current_setting('app.kiosk_mode', true) $$;
 
+CREATE OR REPLACE FUNCTION app_kiosk() RETURNS uuid
+  LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.kiosk_id', true), '')::uuid $$;
+
 CREATE OR REPLACE FUNCTION app_account() RETURNS uuid
   LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.account_id', true), '')::uuid $$;
 CREATE OR REPLACE FUNCTION app_account_role() RETURNS text
@@ -75,11 +78,18 @@ CREATE POLICY account_booth_read ON "account" FOR SELECT
 DROP POLICY IF EXISTS account_self_update ON "account";
 CREATE POLICY account_self_update ON "account" FOR UPDATE
   USING (app_actor() = 'account' AND id = app_account() AND is_my_booth(booth_id))
-  WITH CHECK (app_actor() = 'account' AND id = app_account() AND is_my_booth(booth_id));
+  WITH CHECK (
+    app_actor() = 'account' AND id = app_account() AND is_my_booth(booth_id)
+    AND role::text = app_account_role()
+  );
 DROP POLICY IF EXISTS account_owner_manage ON "account";
-CREATE POLICY account_owner_manage ON "account" FOR ALL
+DROP POLICY IF EXISTS account_owner_update ON "account";
+CREATE POLICY account_owner_update ON "account" FOR UPDATE
   USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS account_owner_delete ON "account";
+CREATE POLICY account_owner_delete ON "account" FOR DELETE
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
 
 -- 슈퍼어드민은 계정의 존재만 본다. 비밀번호 해시 변경 경로는 만들지 않는다.
 DROP POLICY IF EXISTS account_superadmin_read ON "account";
@@ -101,12 +111,21 @@ ALTER TABLE "session" FORCE  ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS session_account_select ON "session";
 CREATE POLICY session_account_select ON "session" FOR SELECT
-  USING (app_actor() = 'account' AND is_my_booth(booth_id));
+  USING (
+    app_actor() = 'account' AND is_my_booth(booth_id)
+    AND (account_id = app_account() OR app_account_role() = 'owner')
+  );
 DROP POLICY IF EXISTS session_account_update ON "session";
 CREATE POLICY session_account_update ON "session" FOR UPDATE
-  USING (app_actor() = 'account' AND is_my_booth(booth_id))
-  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
--- 로그인·세션 조회는 부스를 모르는 채 시작한다 → lib/auth/ 의 예외 5개만
+  USING (
+    app_actor() = 'account' AND is_my_booth(booth_id)
+    AND (account_id = app_account() OR app_account_role() = 'owner')
+  )
+  WITH CHECK (
+    app_actor() = 'account' AND is_my_booth(booth_id)
+    AND (account_id = app_account() OR app_account_role() = 'owner')
+  );
+-- 로그인·세션·이메일 인증은 부스를 모르는 채 시작한다 → lib/auth/system.ts 허용 목록만
 DROP POLICY IF EXISTS session_system ON "session";
 CREATE POLICY session_system ON "session" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
@@ -123,16 +142,27 @@ DROP POLICY IF EXISTS pwreset_account_delete ON "password_reset";
 CREATE POLICY pwreset_account_delete ON "password_reset" FOR DELETE
   USING (app_actor() = 'account' AND account_id = app_account() AND is_my_booth(booth_id));
 DROP POLICY IF EXISTS pwreset_owner_delete ON "password_reset";
-CREATE POLICY pwreset_owner_delete ON "password_reset" FOR DELETE
-  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
+
+-- ── email_verification : 제한된 인증 system 경로만 ─────────────────────
+ALTER TABLE "email_verification" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "email_verification" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS email_verify_system ON "email_verification";
+CREATE POLICY email_verify_system ON "email_verification" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 
 -- ── team_invite : owner 관리 · 가입 전 token 확인은 제한 system 경로 ───
 ALTER TABLE "team_invite" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "team_invite" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS team_invite_owner ON "team_invite";
-CREATE POLICY team_invite_owner ON "team_invite" FOR ALL
-  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id))
+DROP POLICY IF EXISTS team_invite_owner_read ON "team_invite";
+CREATE POLICY team_invite_owner_read ON "team_invite" FOR SELECT
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS team_invite_owner_insert ON "team_invite";
+CREATE POLICY team_invite_owner_insert ON "team_invite" FOR INSERT
   WITH CHECK (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS team_invite_owner_delete ON "team_invite";
+CREATE POLICY team_invite_owner_delete ON "team_invite" FOR DELETE
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
 DROP POLICY IF EXISTS team_invite_system ON "team_invite";
 CREATE POLICY team_invite_system ON "team_invite" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
@@ -160,12 +190,19 @@ ALTER TABLE "kiosk" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "kiosk" FORCE  ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS kiosk_account ON "kiosk";
-CREATE POLICY kiosk_account ON "kiosk" FOR ALL
-  USING (app_actor() = 'account' AND is_my_booth(booth_id))
-  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS kiosk_owner_read ON "kiosk";
+CREATE POLICY kiosk_owner_read ON "kiosk" FOR SELECT
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS kiosk_owner_insert ON "kiosk";
+CREATE POLICY kiosk_owner_insert ON "kiosk" FOR INSERT
+  WITH CHECK (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS kiosk_owner_update ON "kiosk";
+CREATE POLICY kiosk_owner_update ON "kiosk" FOR UPDATE
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
 DROP POLICY IF EXISTS kiosk_self_read ON "kiosk";
 CREATE POLICY kiosk_self_read ON "kiosk" FOR SELECT
-  USING (app_actor() = 'kiosk' AND is_my_booth(booth_id));
+  USING (app_actor() = 'kiosk' AND id = app_kiosk() AND is_my_booth(booth_id));
 DROP POLICY IF EXISTS kiosk_superadmin_read ON "kiosk";
 CREATE POLICY kiosk_superadmin_read ON "kiosk" FOR SELECT
   USING (app_actor() = 'superadmin');
@@ -178,9 +215,25 @@ ALTER TABLE "menu_item" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "menu_item" FORCE  ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS menu_account ON "menu_item";
-CREATE POLICY menu_account ON "menu_item" FOR ALL
-  USING (app_actor() = 'account' AND is_my_booth(booth_id))
-  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS menu_account_read ON "menu_item";
+DROP POLICY IF EXISTS menu_account_insert ON "menu_item";
+DROP POLICY IF EXISTS menu_account_update ON "menu_item";
+DROP POLICY IF EXISTS menu_owner_delete ON "menu_item";
+CREATE POLICY menu_account_read ON "menu_item" FOR SELECT
+  USING (app_actor() = 'account' AND is_my_booth(booth_id));
+CREATE POLICY menu_account_insert ON "menu_item" FOR INSERT
+  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id) AND is_active = true);
+CREATE POLICY menu_account_update ON "menu_item" FOR UPDATE
+  USING (
+    app_actor() = 'account' AND is_my_booth(booth_id)
+    AND (app_account_role() = 'owner' OR is_active = true)
+  )
+  WITH CHECK (
+    app_actor() = 'account' AND is_my_booth(booth_id)
+    AND (app_account_role() = 'owner' OR is_active = true)
+  );
+CREATE POLICY menu_owner_delete ON "menu_item" FOR DELETE
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
 -- 주문용 키오스크는 판매중 메뉴만 읽는다
 DROP POLICY IF EXISTS menu_kiosk_read ON "menu_item";
 CREATE POLICY menu_kiosk_read ON "menu_item" FOR SELECT
@@ -199,7 +252,11 @@ ALTER TABLE "order" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "order" FORCE  ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS order_account ON "order";
-CREATE POLICY order_account ON "order" FOR ALL
+DROP POLICY IF EXISTS order_account_read ON "order";
+CREATE POLICY order_account_read ON "order" FOR SELECT
+  USING (app_actor() = 'account' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS order_account_update ON "order";
+CREATE POLICY order_account_update ON "order" FOR UPDATE
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
 
@@ -208,6 +265,11 @@ DROP POLICY IF EXISTS order_kiosk_insert ON "order";
 CREATE POLICY order_kiosk_insert ON "order" FOR INSERT
   WITH CHECK (
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'order' AND is_my_booth(booth_id)
+    AND kiosk_id = app_kiosk()
+    AND status = 'PENDING' AND cash_received IS NULL AND change_amount IS NULL
+    AND refund_amount IS NULL AND refund_done = false AND cancel_reason IS NULL
+    AND cancelled_at IS NULL AND called_at IS NULL AND phone_enc IS NULL
+    AND notify_consent = false AND notify_status = 'none'
     AND EXISTS (SELECT 1 FROM booth b WHERE b.id = booth_id AND b.status <> 'deleting')
   );
 -- 방금 만든 자기 주문의 대기번호만 되읽는다
@@ -238,13 +300,18 @@ ALTER TABLE "order_item" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "order_item" FORCE  ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS order_item_account ON "order_item";
-CREATE POLICY order_item_account ON "order_item" FOR ALL
-  USING (app_actor() = 'account' AND is_my_booth(booth_id))
-  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
+CREATE POLICY order_item_account ON "order_item" FOR SELECT
+  USING (app_actor() = 'account' AND is_my_booth(booth_id));
 DROP POLICY IF EXISTS order_item_kiosk_insert ON "order_item";
 CREATE POLICY order_item_kiosk_insert ON "order_item" FOR INSERT
   WITH CHECK (
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'order' AND is_my_booth(booth_id)
+    AND EXISTS (
+      SELECT 1 FROM "order" o
+      WHERE o.id = "order_item".order_id
+        AND o.booth_id = "order_item".booth_id
+        AND o.kiosk_id = app_kiosk()
+    )
   );
 DROP POLICY IF EXISTS order_item_superadmin_read ON "order_item";
 CREATE POLICY order_item_superadmin_read ON "order_item" FOR SELECT
@@ -256,7 +323,14 @@ ALTER TABLE "business_day" FORCE  ROW LEVEL SECURITY;
 
 -- staff·owner 모두 영업 시작·마감·시재 입력을 한다 (역할 구분은 API 에서)
 DROP POLICY IF EXISTS business_day_account ON "business_day";
-CREATE POLICY business_day_account ON "business_day" FOR ALL
+DROP POLICY IF EXISTS business_day_account_read ON "business_day";
+CREATE POLICY business_day_account_read ON "business_day" FOR SELECT
+  USING (app_actor() = 'account' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS business_day_account_insert ON "business_day";
+CREATE POLICY business_day_account_insert ON "business_day" FOR INSERT
+  WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id) AND opened_by = app_account() AND closed_at IS NULL);
+DROP POLICY IF EXISTS business_day_account_update ON "business_day";
+CREATE POLICY business_day_account_update ON "business_day" FOR UPDATE
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
 -- 키오스크는 열려 있는지만 확인한다 (주문·호출 모드 모두). 시재는 컬럼 권한으로 API 에서 거른다.
@@ -276,15 +350,38 @@ ALTER TABLE "queue_counter" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "queue_counter" FORCE  ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS queue_counter_rw ON "queue_counter";
 CREATE POLICY queue_counter_rw ON "queue_counter" FOR ALL
-  USING (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id))
-  WITH CHECK (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id));
+  USING (app_actor() = 'kiosk' AND app_kiosk_mode() = 'order' AND is_my_booth(booth_id))
+  WITH CHECK (app_actor() = 'kiosk' AND app_kiosk_mode() = 'order' AND is_my_booth(booth_id));
 
 ALTER TABLE "notify_counter" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "notify_counter" FORCE  ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS notify_counter_rw ON "notify_counter";
 CREATE POLICY notify_counter_rw ON "notify_counter" FOR ALL
-  USING (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id))
-  WITH CHECK (app_actor() IN ('account','kiosk','system') AND is_my_booth(booth_id));
+  USING (app_actor() = 'system')
+  WITH CHECK (app_actor() = 'system');
+
+-- ── notification_outbox : enqueue는 account, 발송 상태는 system ─────────
+ALTER TABLE "notification_outbox" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "notification_outbox" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS notification_account_insert ON "notification_outbox";
+CREATE POLICY notification_account_insert ON "notification_outbox" FOR INSERT
+  WITH CHECK (
+    app_actor() = 'account' AND is_my_booth(booth_id)
+    AND status = 'pending' AND attempts = 0 AND next_attempt_at <= now()
+    AND claimed_at IS NULL AND sent_at IS NULL AND provider_message_id IS NULL AND last_error_code IS NULL
+    AND EXISTS (
+      SELECT 1 FROM "order" o
+      WHERE o.id = order_id AND o.booth_id = notification_outbox.booth_id
+        AND o.status = 'COMPLETED' AND o.notify_consent = true
+        AND o.phone_enc IS NOT NULL AND o.notify_status = 'pending'
+    )
+  );
+DROP POLICY IF EXISTS notification_system ON "notification_outbox";
+CREATE POLICY notification_system ON "notification_outbox" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS notification_superadmin_read ON "notification_outbox";
+CREATE POLICY notification_superadmin_read ON "notification_outbox" FOR SELECT
+  USING (app_actor() = 'superadmin');
 
 -- ── audit_log : append-only ─────────────────────────────────────────────
 ALTER TABLE "audit_log" ENABLE ROW LEVEL SECURITY;
@@ -292,10 +389,18 @@ ALTER TABLE "audit_log" FORCE  ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS audit_insert ON "audit_log";
 CREATE POLICY audit_insert ON "audit_log" FOR INSERT
-  WITH CHECK (app_actor() IN ('account','kiosk','superadmin','system'));
+  WITH CHECK (
+    (app_actor() = 'account' AND actor_type = 'account' AND actor_id = app_account() AND booth_id = app_booth())
+    OR (app_actor() = 'kiosk' AND actor_type = 'kiosk' AND actor_id = app_kiosk() AND booth_id = app_booth())
+    OR (
+      app_actor() = 'superadmin' AND actor_type = 'superadmin'
+      AND actor_id::text = current_setting('app.superadmin_id', true)
+    )
+    OR (app_actor() = 'system' AND actor_type = 'system' AND actor_id IS NULL)
+  );
 DROP POLICY IF EXISTS audit_account_read ON "audit_log";
 CREATE POLICY audit_account_read ON "audit_log" FOR SELECT
-  USING (app_actor() = 'account' AND is_my_booth(booth_id));
+  USING (false);
 DROP POLICY IF EXISTS audit_superadmin_read ON "audit_log";
 CREATE POLICY audit_superadmin_read ON "audit_log" FOR SELECT
   USING (app_actor() = 'superadmin');
@@ -305,7 +410,7 @@ CREATE POLICY audit_superadmin_read ON "audit_log" FOR SELECT
 -- system 은 인증·기기 인증 제한 기록만 읽는다 — 다른 부스의 운영 기록은 보이지 않는다.
 DROP POLICY IF EXISTS audit_system_auth_read ON "audit_log";
 CREATE POLICY audit_system_auth_read ON "audit_log" FOR SELECT
-  USING (app_actor() = 'system' AND (action LIKE 'auth.%' OR action = 'kiosk.pair_failed'));
+  USING (app_actor() = 'system' AND (action LIKE 'auth.%' OR action LIKE 'admin.login%' OR action = 'kiosk.pair_failed'));
 
 -- UPDATE / DELETE 정책을 만들지 않는다.
 -- RLS 가 켜진 테이블에 해당 정책이 없으면 그 동작은 전부 거부된다.

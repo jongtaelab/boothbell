@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
-import { account, auditLog, booth, kiosk, order, orderItem, subscription } from "@/lib/db/schema";
+import { account, auditLog, booth, businessDay, kiosk, order, orderItem, subscription } from "@/lib/db/schema";
 import type { Tx } from "@/lib/db/tx";
 
 export async function dashboard(tx: Tx) {
@@ -16,7 +16,13 @@ export async function boothDetail(tx: Tx, id: string) {
   const accounts = await tx.select({ id: account.id, email: account.email, name: account.name, role: account.role, lastLoginAt: account.lastLoginAt }).from(account).where(eq(account.boothId, id));
   const kiosks = await tx.select({ id: kiosk.id, name: kiosk.name, mode: kiosk.mode, lastSeen: kiosk.lastSeen, revokedAt: kiosk.revokedAt }).from(kiosk).where(eq(kiosk.boothId, id));
   const subscriptions = await tx.select().from(subscription).where(eq(subscription.boothId, id)).orderBy(desc(subscription.createdAt));
-  const orders = await tx.select().from(order).where(eq(order.boothId, id)).orderBy(desc(order.createdAt)).limit(100);
+  const orders = await tx.select({
+    id: order.id, queueNumber: order.queueNumber, status: order.status,
+    paymentMethod: order.paymentMethod, totalAmount: order.totalAmount, createdAt: order.createdAt,
+    phoneEnc: sql<string | null>`case when ${businessDay.closedAt} is null or ${businessDay.phonePurgeAt} > now() then ${order.phoneEnc} else null end`,
+  }).from(order).innerJoin(businessDay, and(
+    eq(businessDay.boothId, order.boothId), eq(businessDay.serviceDate, order.serviceDate),
+  )).where(eq(order.boothId, id)).orderBy(desc(order.createdAt)).limit(100);
   const items = await tx.select({ orderId: orderItem.orderId, name: orderItem.nameSnapshot, quantity: orderItem.quantity }).from(orderItem).where(eq(orderItem.boothId, id));
   return { info, accounts, kiosks, subscriptions, orders, items };
 }

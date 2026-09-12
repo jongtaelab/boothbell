@@ -19,11 +19,11 @@ export const QUEUE_MAX = 999;
  * @param serviceDate 열린 영업일의 service_date (YYYY-MM-DD). business_day 에서 가져온다.
  */
 export async function nextQueueNumber(
-  tx: Tx, boothId: string, serviceDate: string,
+  tx: Tx, serviceDate: string,
 ): Promise<number> {
   const rows = await tx.execute<{ last_number: number }>(sql`
     INSERT INTO queue_counter (booth_id, service_date, last_number)
-    VALUES (${boothId}, ${serviceDate}, 1)
+    VALUES (current_setting('app.booth_id', true)::uuid, ${serviceDate}, 1)
     ON CONFLICT (booth_id, service_date)
     DO UPDATE SET last_number =
       CASE WHEN queue_counter.last_number >= ${QUEUE_MAX}

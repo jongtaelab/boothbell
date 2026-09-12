@@ -7,7 +7,7 @@
  *
  * 가두는 방법
  *  1. lib/auth/ 에서 withSystem 을 부르는 곳은 이 파일뿐이다
- *  2. 예외는 아래 다섯 함수뿐이다 — 이름을 타입으로 고정했다
+ *  2. 예외는 아래 일곱 함수뿐이다 — 이름을 타입으로 고정했다
  *  3. 예외 구간은 필요한 값만 들고 나온다 (resolveSession 은 id·역할·상태만)
  *  4. tests/no-raw-db.test.ts 가 1·2 를 소스에서 강제한다
  *
@@ -22,6 +22,8 @@ export const AUTH_EXCEPTIONS = [
   "resolveSession",
   "requestPasswordReset",
   "resetPassword",
+  "requestEmailVerification",
+  "verifyEmail",
 ] as const;
 
 export type AuthException = (typeof AUTH_EXCEPTIONS)[number];

@@ -85,6 +85,7 @@ export async function requestWithdrawal(
         action: "withdrawal.requested", targetType: input.scope, targetId: input.scope === "account" ? s.accountId : s.boothId,
         after: { requestId: created.id, mode: input.mode, purgeAt: purgeAt.toISOString() },
       });
+      await tx.execute(sql`SELECT set_config('app.account_withdrawal', 'on', true)`);
       await tx.update(account).set({ deletionRequestedAt: sql`now()`, deletionScheduledAt: purgeAt })
         .where(input.scope === "booth" ? eq(account.boothId, s.boothId) : eq(account.id, s.accountId));
       if (input.scope === "booth") await tx.update(booth).set({ status: "deleting" }).where(eq(booth.id, s.boothId));

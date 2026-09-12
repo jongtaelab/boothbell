@@ -1,15 +1,16 @@
 /** B3. 메뉴 관리 — staff+ 편집, 삭제만 owner. */
 import { PageHeader, PageShell } from "@/components/app";
 import { Banner } from "@/components/ui";
-import { boothContext, requireAccount } from "@/lib/auth";
+import { accountAccess, boothContext, requireAccount } from "@/lib/auth";
 import { menu } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
+import { authorize } from "@/lib/policy";
 import { MenuManager } from "./menu-manager";
 
 export default async function Page() {
   const session = await requireAccount();
   const items = await withBooth(boothContext(session), (tx) => menu.listForAdmin(tx));
-  const readOnly = session.boothStatus !== "setup" && session.boothStatus !== "active";
+  const readOnly = !authorize(accountAccess(session), "menu.write").allowed;
   return (
     <PageShell>
       <PageHeader eyebrow="B3" title="메뉴 관리" description="품절은 저장 버튼 없이 바로 손님 화면에 반영돼요." />

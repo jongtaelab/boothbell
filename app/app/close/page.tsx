@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { PageHeader, PageShell } from "@/components/app";
 import { Card } from "@/components/ui";
-import { boothContext, requireAccount } from "@/lib/auth";
+import { accountAccess, boothContext, requireAccount } from "@/lib/auth";
 import { businessDay, orders } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { formatDate, formatWon } from "@/lib/format";
+import { authorize } from "@/lib/policy";
 import { CloseForm } from "./close-form";
 
 export default async function Page() {
@@ -33,7 +34,7 @@ export default async function Page() {
   return (
     <PageShell>
       <PageHeader eyebrow="B9" title="영업 마감" description={`${data.day.serviceDate} 주문과 현금을 확인하고 하루를 닫아요.`} />
-      <CloseForm openingCash={data.day.openingCash} cashSales={data.cash?.cashSales ?? 0} cashRefunds={data.cash?.cashRefunds ?? 0} pendingCount={pendingCount} preparingCount={preparingCount} summary={summary} readOnly={session.boothStatus !== "active"} />
+      <CloseForm openingCash={data.day.openingCash} cashSales={data.cash?.cashSales ?? 0} cashRefunds={data.cash?.cashRefunds ?? 0} pendingCount={pendingCount} preparingCount={preparingCount} summary={summary} readOnly={!authorize(accountAccess(session), "business-day.close").allowed} />
     </PageShell>
   );
 }

@@ -11,6 +11,7 @@ import { booth, orders } from "@/lib/db/repo";
 import { showsCookingTab, type OrderSteps } from "@/lib/order-status";
 import { AppNav, ConnectionBanner } from "@/components/app";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { logOutAction } from "../(auth)/actions";
 
 const STATUS: Record<string, string> = {
@@ -19,6 +20,7 @@ const STATUS: Record<string, string> = {
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const s = await requireAccount();
+  if (!s.emailVerified) redirect("/verify");
   const data = await withBooth(boothContext(s), async (tx) => ({
     info: await booth.current(tx),
     activeCookingCount: await orders.countActiveCooking(tx),
@@ -47,6 +49,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <p className="border-b border-danger-line bg-danger-bg px-4 py-2 text-sm text-danger">
           이 부스는 이용이 정지되었습니다. 기록 조회만 할 수 있습니다.
         </p>
+      )}
+      {s.entitlement === "none" && (
+        <p className="border-b border-brand-200 bg-brand-50 px-4 py-2 text-sm text-brand-800">
+          운영을 시작하려면 플랜을 선택해야 합니다. {s.role === "owner" ? <Link href="/pricing" className="font-bold underline">플랜 보기</Link> : "주인 계정에 플랜 선택을 요청해 주세요."}
+        </p>
+      )}
+      {s.entitlement === "expired" && (
+        <p className="border-b border-danger-line bg-danger-bg px-4 py-2 text-sm text-danger">이용 기간이 끝나 읽기 전용입니다. 새 플랜을 선택하면 운영을 다시 시작할 수 있습니다.</p>
+      )}
+      {s.entitlement === "grace" && (
+        <p className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">결제 갱신을 확인해 주세요. 유예 기간에는 운영이 계속됩니다.</p>
       )}
       <AppNav role={s.role} showCooking={showsCookingTab((info?.orderSteps ?? 3) as OrderSteps, data.activeCookingCount)} />
       {children}
