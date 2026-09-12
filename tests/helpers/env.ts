@@ -24,5 +24,9 @@ export function loadEnvLocal(): void {
 export function hasRealDatabase(): boolean {
   const url = process.env.DATABASE_URL;
   if (!url) return false;
+  if (process.env.TEST_LOCAL_DATABASE === "1") {
+    const host = new URL(url).hostname;
+    if (host === "127.0.0.1" || host === "localhost") return true;
+  }
   return !/localhost|127\.0\.0\.1|@ci\b/.test(url);
 }

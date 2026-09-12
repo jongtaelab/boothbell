@@ -3,29 +3,29 @@ import "server-only";
 import type { ClientMeta } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { encrypt } from "@/lib/crypto";
-import { booth, businessDay, orders } from "@/lib/db/repo";
+import { booth, orders } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import type { KioskSession } from "@/lib/kiosk";
 import { kioskAccess, kioskContext } from "@/lib/kiosk";
 import { assertAuthorized } from "@/lib/policy";
+import { orderInputSchema, type OrderInput } from "@/lib/kiosk/order-input";
 import { smsDeliveryConfigured } from "@/lib/notify/config";
 
 export async function createKioskOrder(
   session: KioskSession,
-  value: {
-    paymentMethod: "transfer" | "cash";
-    idempotencyKey: string;
-    lines: Array<{ menuItemId: string; quantity: number }>;
-  },
+  value: OrderInput,
   meta?: ClientMeta,
 ) {
   assertAuthorized(kioskAccess(session), "order.create");
   return withBooth(kioskContext(session), async (tx) => {
-    const day = await businessDay.requireOpenBusinessDay(tx);
-    const created = await orders.createOrder(tx, { serviceDate: day.serviceDate, ...value });
+    const input = orderInputSchema.parse(value);
+    const created = await orders.createOrder(tx, input);
     if (!created.deduped) {
       await writeAudit(tx, {
-        actor: kioskContext(session), action: "order.created", targetType: "order", targetId: created.order.id,
+        actor: kioskContext(session),
+        action: "order.created",
+        targetType: "order",
+        targetId: created.order.id,
         after: {
           queueNumber: created.order.queueNumber,
           totalAmount: created.order.totalAmount,
