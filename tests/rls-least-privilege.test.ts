@@ -32,7 +32,7 @@ async function cleanup(): Promise<void> {
 
 async function seed(): Promise<Seed> {
   await cleanup();
-  return system(async (tx) => {
+  const base = await system(async (tx) => {
     const [b] = await tx.execute(sql`INSERT INTO booth (name, slug, status) VALUES ('최소권한', ${SLUG}, 'active') RETURNING id`) as unknown as { id: string }[];
     if (!b) throw new Error("seed booth failed");
     const accounts = await tx.execute(sql`
@@ -55,7 +55,6 @@ async function seed(): Promise<Seed> {
         (${b.id}, 'B', 'order', 'least-kiosk-b', now())
       RETURNING id, name
     `) as unknown as { id: string; name: string }[];
-    const [menu] = await tx.execute(sql`INSERT INTO menu_item (booth_id, name, price) VALUES (${b.id}, '메뉴', 1000) RETURNING id`) as unknown as { id: string }[];
     const kioskB = kiosks.find((k) => k.name === "B")!.id;
     const [orderB] = await tx.execute(sql`
       INSERT INTO "order" (booth_id, kiosk_id, service_date, queue_number, total_amount, idempotency_key)
@@ -69,10 +68,20 @@ async function seed(): Promise<Seed> {
       staffSession: sessions.find((s) => s.account_id === staff)!.id,
       kioskA: kiosks.find((k) => k.name === "A")!.id,
       kioskB,
-      menu: menu!.id,
       orderB: orderB!.id,
     };
   });
+  const { withBooth } = await import("@/lib/db/tx");
+  const [menu] = await withBooth(
+    { type: "account", boothId: base.booth, accountId: base.owner, role: "owner" },
+    (tx) => tx.execute(sql`
+      INSERT INTO menu_item (booth_id, name, price)
+      VALUES (${base.booth}, '메뉴', 1000)
+      RETURNING id
+    `),
+  ) as unknown as { id: string }[];
+  if (!menu) throw new Error("seed menu failed");
+  return { ...base, menu: menu.id };
 }
 
 const accountCtx = (s: Seed, role: "owner" | "staff") => ({
@@ -128,9 +137,11 @@ describe.skipIf(!HAS_DB)("RLS — 같은 부스 최소권한", () => {
     const kioskRows = await withBooth(accountCtx(s, "staff"), (tx) =>
       tx.execute(sql`UPDATE kiosk SET revoked_at=now() WHERE id=${s.kioskA} RETURNING id`)) as unknown as unknown[];
     expect(kioskRows).toHaveLength(0);
-    const menuRows = await withBooth(accountCtx(s, "staff"), (tx) =>
-      tx.execute(sql`UPDATE menu_item SET is_active=false WHERE id=${s.menu} RETURNING id`)) as unknown as unknown[];
-    expect(menuRows).toHaveLength(0);
+    await expect(withBooth(accountCtx(s, "staff"), (tx) =>
+      tx.execute(sql`UPDATE menu_item SET is_active=false WHERE id=${s.menu} RETURNING id`))).rejects.toThrow();
+    const [menu] = await withBooth(accountCtx(s, "owner"), (tx) =>
+      tx.execute(sql`SELECT is_active FROM menu_item WHERE id=${s.menu}`)) as unknown as { is_active: boolean }[];
+    expect(menu?.is_active).toBe(true);
   });
 
   it("kiosk는 자기 기기 행만 보고 다른 kiosk 주문에 항목을 붙이지 못한다", async () => {

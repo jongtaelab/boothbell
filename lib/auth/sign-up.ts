@@ -12,7 +12,7 @@ import { writeAuthAudit, type ClientMeta } from "./audit";
 import { isUniqueViolation } from "./errors";
 import { hashPassword } from "./password";
 import { createSession } from "./session";
-import { authSystem } from "./system";
+import { assumeAuthenticatedAccount, authSystem } from "./system";
 import { signUpBlocked } from "./throttle";
 import { firstError, signUpInput } from "./validate";
 
@@ -50,6 +50,7 @@ export async function signUp(raw: unknown, meta: ClientMeta): Promise<AuthResult
       if (!a) throw new Error("계정을 만들지 못했습니다.");
 
       const s = await createSession(tx, { boothId: b.id, accountId: a.id, meta });
+      await assumeAuthenticatedAccount(tx, { boothId: b.id, accountId: a.id });
       await writeAuthAudit(tx, { action: "auth.signup", meta, boothId: b.id, accountId: a.id, byAccount: true });
       return { ok: true, ...s } as const;
     });

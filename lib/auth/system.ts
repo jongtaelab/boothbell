@@ -14,6 +14,7 @@
  * 예외를 하나 더 만들어야 한다면 — 먼저 withBooth 로 안 되는 이유를 문서에 쓴다.
  * → in-progress/2026-09-10_인증_세션_기반/02_설계.md §4
  */
+import { sql } from "drizzle-orm";
 import { withSystem, type Tx } from "@/lib/db/tx";
 
 export const AUTH_EXCEPTIONS = [
@@ -32,4 +33,17 @@ export type AuthException = (typeof AUTH_EXCEPTIONS)[number];
 export function authSystem<T>(who: AuthException, fn: (tx: Tx) => Promise<T>): Promise<T> {
   void who;
   return withSystem(fn);
+}
+
+/**
+ * 가입·로그인 성공 뒤에는 행위자가 확정된다. 성공 감사를 account로 남기기 직전에만
+ * 같은 트랜잭션의 RLS 컨텍스트를 전환한다. 호출 뒤에는 다른 DB 작업을 하지 않는다.
+ */
+export async function assumeAuthenticatedAccount(
+  tx: Tx,
+  identity: { boothId: string; accountId: string },
+): Promise<void> {
+  await tx.execute(sql`SELECT set_config('app.actor_type', 'account', true)`);
+  await tx.execute(sql`SELECT set_config('app.booth_id', ${identity.boothId}, true)`);
+  await tx.execute(sql`SELECT set_config('app.account_id', ${identity.accountId}, true)`);
 }

@@ -16,9 +16,14 @@
  * 0001_rls.sql 은 각 CREATE POLICY 앞에 DROP POLICY IF EXISTS 를 둬서
  * 몇 번을 돌려도 같은 결과가 되게 해놨다. 정책을 고치고 다시 돌려도 된다.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
+
+// Next.js 밖에서 실행되는 tsx 스크립트는 .env.local 을 자동으로 읽지 않는다.
+// 이미 주입된 환경 변수는 Node가 덮어쓰지 않으므로 CI/운영 실행도 그대로 유지된다.
+const localEnv = join(process.cwd(), ".env.local");
+if (existsSync(localEnv)) process.loadEnvFile(localEnv);
 
 // `??` 가 아니라 `||` 다. DIRECT_URL 이 빈 문자열이면 폴백이 안 걸린다.
 const url = process.env.DIRECT_URL || process.env.DATABASE_URL;

@@ -18,7 +18,7 @@ import { writeAuthAudit, type ClientMeta } from "./audit";
 import { hashPassword, needsRehash, verifyDummy, verifyPassword } from "./password";
 import { createSession } from "./session";
 import type { AuthResult } from "./sign-up";
-import { authSystem } from "./system";
+import { assumeAuthenticatedAccount, authSystem } from "./system";
 import { loginRetryAfter } from "./throttle";
 import { logInInput } from "./validate";
 
@@ -79,6 +79,7 @@ export async function logIn(raw: unknown, meta: ClientMeta): Promise<AuthResult>
       .set({ lastLoginAt: sql`now()`, ...(rehash ? { passwordHash: rehash } : {}) })
       .where(eq(account.id, acc.id));
     const s = await createSession(tx, { boothId: acc.boothId, accountId: acc.id, meta });
+    await assumeAuthenticatedAccount(tx, { boothId: acc.boothId, accountId: acc.id });
     await writeAuthAudit(tx, { action: "auth.login", meta, boothId: acc.boothId, accountId: acc.id, byAccount: true });
     return { ok: true, ...s } as const;
   });
