@@ -105,7 +105,7 @@ function OperationCard({ order, orderSteps, view, readOnly }: { order: Operation
   const refundDone = async () => { if (!await confirmOperation("부스에서 손님에게 직접 환불을 마쳤나요?")) return; startTransition(async () => { const result = await markRefundDoneAction(order.id); if (!result.ok) toast.error(result.error); else toast.success("환불 완료로 표시했습니다"); router.refresh(); }); };
   const changePayment = async () => {
     const to = order.paymentMethod === "cash" ? "transfer" : "cash";
-    if (!await confirmOperation(`${order.paymentMethod === "cash" ? "현금" : "이체"}에서 ${to === "cash" ? "현금" : "이체"}로 바꿀까요?`)) return;
+    if (!await confirmOperation(`${order.paymentMethod === "cash" ? "현금" : "이체"}에서 ${to === "cash" ? "현금으로" : "이체로"} 바꿀까요?`)) return;
     let cashReceived: number | undefined;
     if (to === "cash" && order.status !== "PENDING") { const raw = await promptOperation("이미 결제 확인된 주문입니다. 받은 현금을 입력하세요", String(order.totalAmount)); if (raw == null) return; cashReceived = Number(raw.replace(/\D/g, "")); }
     startTransition(async () => { const result = await changePaymentAction({ orderId: order.id, to, cashReceived }); if (!result.ok) toast.error(result.error); else toast.success("결제 방법을 바꿨습니다"); router.refresh(); });

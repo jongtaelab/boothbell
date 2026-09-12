@@ -142,4 +142,18 @@ describe.skipIf(!hasRealDatabase())("관리자 DB 인증·고권한 경계",{tim
     expect(JSON.stringify(logs)).not.toContain(codes![0]);
   });
 
+  it("일반 계정·키오스크는 관리자 자료와 명령에 접근하지 못한다",async()=>{
+    const accountCtx={type:"account",boothId,accountId,role:"owner"} as const;
+    const hidden=await tx.withBooth(accountCtx,async t=>{
+      const [row]=await t.execute(sql`SELECT (SELECT count(*) FROM super_admin)::int AS admins,(SELECT count(*) FROM admin_session)::int AS sessions,(SELECT count(*) FROM admin_recovery_code)::int AS codes`) as unknown as {admins:number;sessions:number;codes:number}[];
+      return row;
+    });
+    expect(hidden).toEqual({admins:0,sessions:0,codes:0});
+    await expect(tx.withBooth({type:"kiosk",boothId,kioskId:randomUUID(),mode:"order"},t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,true,'키오스크 권한 거부',NULL)`))).rejects.toThrow();
+    await expect(tx.withSuperadmin({...ctx,superadminId:randomUUID()},t=>t.execute(sql`SELECT require_live_admin(${liveId}::uuid)`))).rejects.toThrow();
+    const changed=await tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE booth SET status='closed' WHERE id=${boothId} RETURNING id`));
+    expect(changed).toHaveLength(0);
+    await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE super_admin SET password_hash='forbidden' WHERE id=${adminId}`))).rejects.toThrow();
+  });
+
 });

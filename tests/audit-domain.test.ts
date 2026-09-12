@@ -72,4 +72,27 @@ describe.skipIf(!hasRealDatabase())("운영 감사 — 실 DB", { timeout: 30000
     expect(new Set([...first.rows, ...second.rows].map((row) => row.id)).size).toBe(55);
     expect((await withSuperadmin(admin, (tx) => audit(tx, { ...query, boothId: randomUUID() }))).rows).toHaveLength(0);
   });
+  it("기기 교체·모드·폐기와 팀 역할·삭제의 이전 값을 기록한다", async () => {
+    const devices = await import("@/lib/domain/devices/service");
+    const team = await import("@/lib/domain/team/service");
+    const first = await devices.issuePairing(session, {name:"첫 기기",mode:"order"});
+    const second = await devices.issuePairing(session, {name:"새 기기",mode:"order"});
+    await devices.changeDeviceMode(session,second.id,"display");
+    await devices.revokeDevice(session,second.id);
+    const [pairing] = await owner`SELECT before,after FROM audit_log WHERE target_id=${second.id} AND action='kiosk.pairing_issued'`;
+    expect(pairing?.before.pendingDeviceIds).toEqual([first.id]);
+    const [mode] = await owner`SELECT before,after FROM audit_log WHERE target_id=${second.id} AND action='kiosk.mode_changed'`;
+    expect(mode).toMatchObject({before:{mode:"order"},after:{mode:"display"}});
+    const [revoked] = await owner`SELECT before,after FROM audit_log WHERE target_id=${second.id} AND action='kiosk.revoked'`;
+    expect(revoked).toMatchObject({before:{revoked:false},after:{revoked:true}});
+    const member = randomUUID();
+    await owner`INSERT INTO account(id,booth_id,email,password_hash,role,name,email_verified) VALUES(${member},${boothId},${`${member}@example.invalid`},'test','staff','팀원',true)`;
+    await team.changeTeamRole(session,member,"owner");
+    await team.removeTeamMember(session,member);
+    const [role] = await owner`SELECT before,after FROM audit_log WHERE target_id=${member} AND action='team.role_changed'`;
+    expect(role).toMatchObject({before:{role:"staff"},after:{role:"owner",sessionsRevoked:true}});
+    const [removed] = await owner`SELECT before,after FROM audit_log WHERE target_id=${member} AND action='team.removed'`;
+    expect(removed).toMatchObject({before:{removed:false,role:"owner"},after:{removed:true}});
+  });
+
 });
