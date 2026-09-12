@@ -110,6 +110,7 @@ const deny = (code: Exclude<Authorization, { allowed: true }>["code"], reason: s
  */
 export function authorize(ctx: AccessContext, capability: Capability): Authorization {
   if (ctx.actor.type === "guest") return deny("UNAUTHENTICATED", "로그인이 필요합니다.");
+  if (ctx.actor.type === "account" && ctx.emailVerified !== true) return deny("EMAIL_UNVERIFIED", "이메일 인증을 먼저 완료해 주세요.");
   if (!actorCapabilities(ctx).has(capability)) return deny("FORBIDDEN", "이 작업을 수행할 권한이 없습니다.");
 
   // 서비스 운영자와 system은 부스 상태/이용권 대신 각 전용 gateway가 target과 사유를 검사한다.

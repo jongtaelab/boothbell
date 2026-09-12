@@ -17,6 +17,7 @@ export async function requestEmailVerification(
 ): Promise<PendingVerificationMail> {
   if (session.emailVerified) return null;
   return authSystem("requestEmailVerification", async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('email-verify:' || ${session.accountId}, 0))`);
     const [rate] = await tx.select({ n: count() }).from(auditLog).where(and(
       eq(auditLog.action, "auth.email_verification_requested"),
       eq(auditLog.targetId, session.accountId),
@@ -25,7 +26,7 @@ export async function requestEmailVerification(
     if (Number(rate?.n ?? 0) >= 3) return null;
 
     const [target] = await tx.select({ email: account.email, verified: account.emailVerified })
-      .from(account).where(and(eq(account.id, session.accountId), eq(account.boothId, session.boothId))).limit(1);
+      .from(account).where(and(eq(account.id, session.accountId), eq(account.boothId, session.boothId), isNull(account.deletionRequestedAt))).limit(1);
     if (!target || target.verified) return null;
 
     await tx.update(emailVerification).set({ usedAt: sql`now()` })
@@ -50,6 +51,11 @@ export async function verifyEmail(token: unknown, meta: ClientMeta): Promise<{ o
   if (!isTokenShape(token)) return { ok: false, error: EMAIL_VERIFY_INVALID };
   const tokenHash = hashToken(token);
   return authSystem("verifyEmail", async (tx) => {
+    // Share the per-account lock with resend to avoid invalidation/verification races.
+    const [candidate] = await tx.select({ accountId: emailVerification.accountId }).from(emailVerification)
+      .where(eq(emailVerification.tokenHash, tokenHash)).limit(1);
+    if (!candidate) return { ok: false, error: EMAIL_VERIFY_INVALID } as const;
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('email-verify:' || ${candidate.accountId}, 0))`);
     const [row] = await tx.select({
       id: emailVerification.id,
       boothId: emailVerification.boothId,
@@ -57,12 +63,13 @@ export async function verifyEmail(token: unknown, meta: ClientMeta): Promise<{ o
     }).from(emailVerification).where(and(
       eq(emailVerification.tokenHash, tokenHash),
       isNull(emailVerification.usedAt),
-      gt(emailVerification.expiresAt, sql`now()`),
+      gt(emailVerification.expiresAt, sql`clock_timestamp()`),
     )).for("update").limit(1);
     if (!row) return { ok: false, error: EMAIL_VERIFY_INVALID } as const;
 
     await tx.update(emailVerification).set({ usedAt: sql`now()` }).where(eq(emailVerification.id, row.id));
-    await tx.update(account).set({ emailVerified: true }).where(eq(account.id, row.accountId));
+    const [verified] = await tx.update(account).set({ emailVerified: true }).where(and(eq(account.id, row.accountId), isNull(account.deletionRequestedAt))).returning({ id: account.id });
+    if (!verified) return { ok: false, error: EMAIL_VERIFY_INVALID } as const;
     await writeAuthAudit(tx, {
       action: "auth.email_verified", meta, boothId: row.boothId, accountId: row.accountId,
     });

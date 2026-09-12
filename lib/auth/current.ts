@@ -22,6 +22,7 @@ export const getSession = cache(async (): Promise<ResolvedSession | null> => {
 export async function requireAccount(): Promise<ResolvedSession> {
   const s = await getSession();
   if (!s) redirect("/login");
+  if (!s.emailVerified) redirect("/verify");
   return s;
 }
 
@@ -38,5 +39,5 @@ export function boothContext(s: ResolvedSession): Extract<BoothContext, { type: 
 }
 
 export function accountAccess(s: ResolvedSession): AccessContext {
-  return { actor: boothContext(s), boothStatus: s.boothStatus, entitlement: s.entitlement };
+  return { actor: boothContext(s), boothStatus: s.boothStatus, entitlement: s.entitlement, emailVerified: s.emailVerified };
 }
