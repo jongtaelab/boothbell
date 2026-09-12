@@ -71,3 +71,16 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO boothbell_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO boothbell_app;
+
+-- Administrator identity cannot be replaced by a session or booth caller.
+REVOKE ALL ON super_admin, admin_session, admin_recovery_code FROM boothbell_app;
+GRANT SELECT ON super_admin TO boothbell_app;
+GRANT UPDATE (last_totp_step,last_login_at) ON super_admin TO boothbell_app;
+GRANT SELECT,INSERT ON admin_session TO boothbell_app;
+GRANT UPDATE (revoked_at) ON admin_session TO boothbell_app;
+GRANT SELECT,INSERT ON admin_recovery_code TO boothbell_app;
+GRANT UPDATE (used_at) ON admin_recovery_code TO boothbell_app;
+GRANT EXECUTE ON FUNCTION require_live_admin(uuid) TO boothbell_app;
+GRANT EXECUTE ON FUNCTION admin_set_booth_state(uuid,uuid,boolean,text,text) TO boothbell_app;
+GRANT EXECUTE ON FUNCTION admin_adjust_subscription(uuid,uuid,uuid,timestamptz,text,text,text) TO boothbell_app;
+GRANT EXECUTE ON FUNCTION admin_reveal_contact(uuid,uuid,uuid,text,text) TO boothbell_app;

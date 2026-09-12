@@ -1,5 +1,7 @@
 "use client";
 
+import { useOperationDialog } from "@/components/app/operation-dialog";
+
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, LockKeyhole } from "lucide-react";
@@ -16,13 +18,15 @@ export function CloseForm({ openingCash, cashSales, cashRefunds, pendingCount, p
   const [counted, setCounted] = useState(String(expected));
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
+  const { confirmOperation, operationDialog } = useOperationDialog(readOnly || pending);
   const difference = useMemo(() => Number(counted || 0) - expected, [counted, expected]);
-  const submit = () => {
+  const submit = async () => {
     if (preparingCount > 0) return toast.error(`조리 중 ${preparingCount}건을 먼저 완료하거나 취소해 주세요`);
-    if (!window.confirm(`마감하면 키오스크에서 주문을 더 받을 수 없습니다.${pendingCount ? ` 결제 대기 ${pendingCount}건은 자동 취소됩니다.` : ""}`)) return;
+    if (!await confirmOperation(`마감하면 키오스크에서 주문을 더 받을 수 없습니다.${pendingCount ? ` 결제 대기 ${pendingCount}건은 자동 취소됩니다.` : ""}`)) return;
     startTransition(async () => { const result = await closeBusinessDayAction({ countedCash: counted, cashNote: note }); if (!result.ok) toast.error(result.error); else { toast.success(`마감했습니다 · 차액 ${formatWon(result.difference)}`); router.refresh(); } });
   };
   return <div className="space-y-5">
+    {operationDialog}
     {preparingCount > 0 && <Banner tone="danger"><AlertTriangle className="mr-2 inline" size={18} />조리 중 {preparingCount}건을 완료 또는 취소한 뒤 마감해 주세요.</Banner>}
     <Card className="p-5"><h2 className="text-lg font-bold text-ink-900">1. 남은 주문 정리</h2><div className="mt-3 flex items-center justify-between rounded-md bg-ink-50 p-3"><span className="text-ink-700">결제 대기</span><strong className="tnum text-lg">{pendingCount}건</strong></div>{pendingCount > 0 && <p className="mt-2 text-sm text-ink-500">마감하면 사유 ‘마감 미결제’로 모두 취소됩니다. 입금 전이라 환불은 생기지 않아요.</p>}</Card>
     <Card className="p-5"><h2 className="text-lg font-bold text-ink-900">2. 오늘 정리</h2><div className="mt-4 grid grid-cols-2 gap-3"><SummaryCell label="완료" value={`${summary.completedCount}건`} /><SummaryCell label="계좌이체" value={formatWon(summary.transferTotal)} /><SummaryCell label="현금" value={formatWon(summary.cashTotal)} /><SummaryCell label="취소" value={`${summary.cancelledCount}건`} /></div>{summary.pendingRefund > 0 && <p className="mt-3 rounded-md bg-danger-bg p-3 text-sm font-semibold text-danger">직접 환불할 금액 {formatWon(summary.pendingRefund)}이 남아 있습니다.</p>}</Card>

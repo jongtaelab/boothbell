@@ -464,3 +464,33 @@ DROP POLICY IF EXISTS legal_billing_system ON "legal_billing_record";
 CREATE POLICY legal_billing_system ON "legal_billing_record" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 DROP POLICY IF EXISTS legal_billing_superadmin_read ON "legal_billing_record";
+
+-- Internal administrator credentials and revocable sessions.
+ALTER TABLE super_admin ENABLE ROW LEVEL SECURITY;
+ALTER TABLE super_admin FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS admin_identity_read ON super_admin;
+CREATE POLICY admin_identity_read ON super_admin FOR SELECT USING (
+  app_actor()='system' OR (app_actor()='superadmin' AND id::text=current_setting('app.superadmin_id',true))
+);
+DROP POLICY IF EXISTS admin_identity_auth_update ON super_admin;
+CREATE POLICY admin_identity_auth_update ON super_admin FOR UPDATE USING (app_actor()='system') WITH CHECK (app_actor()='system');
+ALTER TABLE admin_session ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_session FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS admin_session_read ON admin_session;
+CREATE POLICY admin_session_read ON admin_session FOR SELECT USING (
+  app_actor()='system' OR (app_actor()='superadmin' AND admin_id::text=current_setting('app.superadmin_id',true))
+);
+DROP POLICY IF EXISTS admin_session_insert ON admin_session;
+CREATE POLICY admin_session_insert ON admin_session FOR INSERT WITH CHECK (app_actor()='system');
+DROP POLICY IF EXISTS admin_session_revoke ON admin_session;
+CREATE POLICY admin_session_revoke ON admin_session FOR UPDATE USING (
+  app_actor()='system' OR (app_actor()='superadmin' AND admin_id::text=current_setting('app.superadmin_id',true))
+) WITH CHECK (app_actor()='system' OR (app_actor()='superadmin' AND admin_id::text=current_setting('app.superadmin_id',true)));
+ALTER TABLE admin_recovery_code ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_recovery_code FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS admin_recovery_read ON admin_recovery_code;
+CREATE POLICY admin_recovery_read ON admin_recovery_code FOR SELECT USING (app_actor()='system');
+DROP POLICY IF EXISTS admin_recovery_insert ON admin_recovery_code;
+CREATE POLICY admin_recovery_insert ON admin_recovery_code FOR INSERT WITH CHECK (app_actor()='system');
+DROP POLICY IF EXISTS admin_recovery_consume ON admin_recovery_code;
+CREATE POLICY admin_recovery_consume ON admin_recovery_code FOR UPDATE USING (app_actor()='system') WITH CHECK (app_actor()='system');

@@ -1,0 +1,159 @@
+import { createHmac, randomUUID } from "node:crypto";
+import postgres from "postgres";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
+vi.mock("server-only",()=>({}));
+const browser=vi.hoisted(()=>({token:""}));
+vi.mock("next/headers",()=>({cookies:async()=>({get:()=>browser.token ? {value:browser.token} : undefined}),headers:async()=>({get:()=>null})}));
+loadEnvLocal();
+
+function otp(step:number) {
+  const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(step));
+  const digest=createHmac("sha1",Buffer.from("12345678901234567890")).update(counter).digest();
+  return String((digest.readUInt32BE(digest[digest.length-1]!&15)&0x7fffffff)%1000000).padStart(6,"0");
+}
+
+describe.skipIf(!hasRealDatabase())("관리자 DB 인증·고권한 경계",{timeout:30000},()=>{
+  const adminId=randomUUID(), boothId=randomUUID(), otherBooth=randomUUID(), accountId=randomUUID();
+  let owner:ReturnType<typeof postgres>;
+  let passwordHash:string;
+  const password="local-admin-test-password";
+  let auth:typeof import("@/lib/admin/auth");
+  let session:typeof import("@/lib/admin/session");
+  let token:typeof import("@/lib/admin/token");
+  let tx:typeof import("@/lib/db/tx");
+  let liveId:string;
+  const ctx={type:"superadmin",superadminId:adminId,reason:"고권한 격리 검증"} as const;
+  beforeAll(async()=>{
+    process.env.ADMIN_SESSION_SECRET ??= "isolated-admin-test-key-".repeat(3);
+    owner=postgres(process.env.DIRECT_URL!,{max:1,prepare:false,onnotice:()=>{}});
+    auth=await import("@/lib/admin/auth");session=await import("@/lib/admin/session");token=await import("@/lib/admin/token");tx=await import("@/lib/db/tx");
+    const {hashPassword}=await import("@/lib/auth/password");const {encrypt}=await import("@/lib/crypto");
+    passwordHash=await hashPassword(password);
+    await owner`INSERT INTO super_admin(id,email,password_hash,totp_secret_enc) VALUES(${adminId},${`${adminId}@example.invalid`},${passwordHash},${encrypt("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")})`;
+    for (const id of [boothId,otherBooth]) await owner`INSERT INTO booth(id,name,slug,status) VALUES(${id},'관리자 검증',${id},'active')`;
+    await owner`INSERT INTO account(id,booth_id,email,password_hash,role,name,email_verified) VALUES(${accountId},${boothId},${`${accountId}@example.invalid`},'test','owner','검증',true)`;
+  });
+  afterAll(async()=>{
+    if (!owner) return;
+    await owner.unsafe('DROP TRIGGER IF EXISTS admin_test_failure ON audit_log; DROP FUNCTION IF EXISTS admin_test_failure()');
+    await owner`DELETE FROM booth WHERE id IN (${boothId},${otherBooth})`;
+    // The immutable audit ledger intentionally survives fixture cleanup.
+    // This entire isolated database is removed after verification.
+    await owner`DELETE FROM super_admin WHERE id=${adminId}`;
+    await owner.end();
+    const {getSqlClient}=await import("@/lib/db/client");await getSqlClient().end({timeout:5});
+  });
+  async function login(input:{totp?:string;recoveryCode?:string;password?:string}) {
+    return auth.authenticateAdmin({email:`${adminId}@example.invalid`,password:input.password??password,totp:input.totp??"",recoveryCode:input.recoveryCode},{ip:`test-${randomUUID()}`,userAgent:"test"});
+  }
+  it("비밀번호·OTP를 확인하고 같은 OTP 및 이전 서명 쿠키는 거부한다",async()=>{
+    const code=otp(Math.floor(Date.now()/30000));
+    expect(await login({password:"wrong",totp:code})).toBe(false);
+    const accepted=await login({totp:code});expect(accepted).not.toBe(false);
+    if (!accepted) throw new Error("login failed");
+    const resolved=await session.resolveAdminSession(accepted.token);expect(resolved?.id).toBe(adminId);
+    expect(await login({totp:code})).toBe(false);
+    expect(await session.resolveAdminSession("old.payload.signature")).toBeNull();
+    const [stored]=await owner`SELECT token_hash FROM admin_session WHERE id=${resolved!.sessionId}`;
+    expect(stored?.token_hash).not.toBe(accepted.token);
+  });
+  it("복구 코드 동시 사용은 한 번만 성공하고 기존 세션을 모두 폐기한다",async()=>{
+    const code=token.newRecoveryCodes()[0]!;
+    await owner`INSERT INTO admin_recovery_code(admin_id,code_hash) VALUES(${adminId},${token.hashAdminSecret(token.normalizeRecovery(code),"recovery")})`;
+    const results=await Promise.all([login({recoveryCode:code}),login({recoveryCode:code})]);
+    const successes=results.filter(row=>row!==false);expect(successes).toHaveLength(1);
+    const resolved=await session.resolveAdminSession(successes[0]!.token);expect(resolved?.recovered).toBe(true);liveId=resolved!.sessionId;browser.token=successes[0]!.token;
+    const [remaining]=await owner`SELECT count(*)::int AS n FROM admin_session WHERE admin_id=${adminId} AND revoked_at IS NULL`;
+    expect(remaining?.n).toBe(1);
+    const logs=await owner`SELECT * FROM audit_log WHERE target_id=${adminId}`;
+    expect(JSON.stringify(logs)).not.toContain(code);
+  });
+  it("만료·폐기·비활성 관리자 세션을 거부한다",async()=>{
+    const raw=token.newAdminToken();const id=randomUUID();
+    await owner`INSERT INTO admin_session(id,admin_id,token_hash,expires_at) VALUES(${id},${adminId},${token.hashAdminSecret(raw,"session")},now()-interval '1 second')`;
+    expect(await session.resolveAdminSession(raw)).toBeNull();
+    await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT require_live_admin(${id}::uuid)`))).rejects.toThrow();
+    await owner`UPDATE admin_session SET expires_at=now()+interval '1 hour',revoked_at=now() WHERE id=${id}`;
+    expect(await session.resolveAdminSession(raw)).toBeNull();
+    await owner`UPDATE admin_session SET revoked_at=NULL WHERE id=${id}`;
+    await owner`UPDATE super_admin SET disabled_at=now() WHERE id=${adminId}`;
+    expect(await session.resolveAdminSession(raw)).toBeNull();
+    await owner`UPDATE super_admin SET disabled_at=NULL WHERE id=${adminId}`;
+  });
+  it("부스 정지·해제는 원래 상태로 복원하고 일반 계정과 잘못된 세션은 거부한다",async()=>{
+    const change=(suspend:boolean)=>tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,${suspend},'지원 요청 검증',NULL)`));
+    await change(true);let [row]=await owner`SELECT status,suspended_from FROM booth WHERE id=${boothId}`;
+    expect(row).toMatchObject({status:"suspended",suspended_from:"active"});
+    await change(false);[row]=await owner`SELECT status,suspended_from FROM booth WHERE id=${boothId}`;
+    expect(row).toMatchObject({status:"active",suspended_from:null});
+    await expect(tx.withBooth({type:"account",boothId,accountId,role:"owner"},t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,true,'권한 거부 검증',NULL)`))).rejects.toThrow();
+    await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_set_booth_state(${randomUUID()}::uuid,${boothId}::uuid,true,'세션 거부 검증',NULL)`))).rejects.toThrow();
+    await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,true,'',NULL)`))).rejects.toThrow();
+  });
+  it("감사 기록 실패 시 부스 변경도 롤백한다",async()=>{
+    await owner.unsafe(`CREATE FUNCTION admin_test_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.booth_id='${boothId}'::uuid AND NEW.action='admin.booth_suspended' THEN RAISE EXCEPTION 'forced failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER admin_test_failure BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION admin_test_failure()`);
+    await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,true,'원자성 테스트',NULL)`))).rejects.toThrow();
+    const [row]=await owner`SELECT status FROM booth WHERE id=${boothId}`;expect(row?.status).toBe("active");
+    await owner.unsafe('DROP TRIGGER admin_test_failure ON audit_log; DROP FUNCTION admin_test_failure()');
+  });
+  it("수동 이용권 생성과 조정은 지정한 최신 이용권에만 적용한다",async()=>{
+    const end=new Date(Date.now()+86400000).toISOString();
+    await tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_adjust_subscription(${liveId}::uuid,${boothId}::uuid,NULL,${end}::timestamptz,'active','지원 기간 부여',NULL)`));
+    const [sub]=await owner`SELECT * FROM subscription WHERE booth_id=${boothId}`;
+    expect(sub).toMatchObject({provider:"manual",plan:"support",status:"active"});
+    await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_adjust_subscription(${liveId}::uuid,${otherBooth}::uuid,${sub!.id}::uuid,${end}::timestamptz,'active','다른 부스 거부',NULL)`))).rejects.toThrow();
+    await tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_adjust_subscription(${liveId}::uuid,${boothId}::uuid,${sub!.id}::uuid,${end}::timestamptz,'cancelled','갱신 취소 조정',NULL)`));
+    const [changed]=await owner`SELECT status,provider FROM subscription WHERE id=${sub!.id}`;expect(changed).toMatchObject({status:"cancelled",provider:"manual"});
+  });
+  it("연락처는 사유·대상·보존기한을 확인하며 평문을 로그에 남기지 않는다",async()=>{
+    const {encrypt,decrypt}=await import("@/lib/crypto");
+    const id=randomUUID(), plain="01012345678", encrypted=encrypt(plain);
+    await owner`INSERT INTO business_day(booth_id,service_date,opened_by) VALUES(${boothId},'2026-09-12',${accountId})`;
+    await owner`INSERT INTO "order"(id,booth_id,service_date,queue_number,total_amount,idempotency_key,phone_enc) VALUES(${id},${boothId},'2026-09-12',1,1000,${id},${encrypted})`;
+    const read=(target:string)=>tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_reveal_contact(${liveId}::uuid,${target}::uuid,${id}::uuid,'고객 요청 처리',NULL) AS value`));
+    await expect(read(otherBooth)).rejects.toThrow();
+    const result=await read(boothId) as unknown as {value:string}[];
+    expect(decrypt(result[0]!.value)).toBe(plain);
+    const logs=await owner`SELECT * FROM audit_log WHERE target_id=${id}`;
+    expect(logs).toHaveLength(1);expect(JSON.stringify(logs)).not.toContain(plain);expect(JSON.stringify(logs)).not.toContain(encrypted);
+    await owner`UPDATE business_day SET closed_at=now()-interval '8 days',phone_purge_at=now()-interval '1 day' WHERE booth_id=${boothId}`;
+    await expect(read(boothId)).rejects.toThrow();
+    const {boothDetail}=await import("@/lib/admin/data");
+    const detail=await tx.withSuperadmin(ctx,t=>boothDetail(t,boothId));
+    expect(detail?.orders[0]?.hasContact).toBe(false);
+    expect(JSON.stringify(detail)).not.toContain(encrypted);
+    expect(JSON.stringify(detail)).not.toContain("accountNumberEnc");
+  });
+  it("복구 코드 재발급은 재인증 후 기존 코드를 전부 폐기한다",async()=>{
+    const {rotateRecoveryCodes}=await import("@/lib/admin/recovery");
+    await owner`UPDATE super_admin SET last_totp_step=-1 WHERE id=${adminId}`;
+    const old=token.newRecoveryCodes()[0]!;
+    await owner`INSERT INTO admin_recovery_code(admin_id,code_hash) VALUES(${adminId},${token.hashAdminSecret(token.normalizeRecovery(old),"recovery")})`;
+    const code=otp(Math.floor(Date.now()/30000));
+    expect(await rotateRecoveryCodes({password:"wrong",totp:code})).toBeNull();
+    const codes=await rotateRecoveryCodes({password,totp:code});expect(codes).toHaveLength(10);
+    expect(await rotateRecoveryCodes({password,totp:code})).toBeNull();
+    const [remaining]=await owner`SELECT count(*)::int AS n FROM admin_recovery_code WHERE admin_id=${adminId} AND used_at IS NULL`;
+    expect(remaining?.n).toBe(10);
+    expect(await login({recoveryCode:old})).toBe(false);
+    const logs=await owner`SELECT * FROM audit_log WHERE target_id=${adminId}`;
+    expect(JSON.stringify(logs)).not.toContain(codes![0]);
+  });
+
+  it("일반 계정·키오스크는 관리자 자료와 명령에 접근하지 못한다",async()=>{
+    const accountCtx={type:"account",boothId,accountId,role:"owner"} as const;
+    const hidden=await tx.withBooth(accountCtx,async t=>{
+      const [row]=await t.execute(sql`SELECT (SELECT count(*) FROM super_admin)::int AS admins,(SELECT count(*) FROM admin_session)::int AS sessions,(SELECT count(*) FROM admin_recovery_code)::int AS codes`) as unknown as {admins:number;sessions:number;codes:number}[];
+      return row;
+    });
+    expect(hidden).toEqual({admins:0,sessions:0,codes:0});
+    await expect(tx.withBooth({type:"kiosk",boothId,kioskId:randomUUID(),mode:"order"},t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,true,'키오스크 권한 거부',NULL)`))).rejects.toThrow();
+    await expect(tx.withSuperadmin({...ctx,superadminId:randomUUID()},t=>t.execute(sql`SELECT require_live_admin(${liveId}::uuid)`))).rejects.toThrow();
+    const changed=await tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE booth SET status='closed' WHERE id=${boothId} RETURNING id`));
+    expect(changed).toHaveLength(0);
+    await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE super_admin SET password_hash='forbidden' WHERE id=${adminId}`))).rejects.toThrow();
+  });
+
+});

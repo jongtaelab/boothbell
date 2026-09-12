@@ -10,5 +10,5 @@ export const metadata: Metadata = { title: "이메일 확인 · 부스벨" };
 export default async function Page() {
   const session = await getSession();
   if (session?.emailVerified) redirect("/app");
-  return <AuthShell code="A4" title="이메일을 확인해 주세요"><div className="text-center"><div className="mx-auto flex size-14 items-center justify-center rounded-full bg-brand-50 text-brand-700"><MailCheck size={27} /></div><p className="mt-5 leading-relaxed text-ink-600">결제와 계정 복구에 사용할 이메일인지 먼저 확인합니다. 링크는 30분 동안 한 번만 사용할 수 있어요.</p><VerifyEmail /></div></AuthShell>;
+  return <AuthShell code="A4" title="이메일을 확인해 주세요"><div className="text-center"><div className="mx-auto flex size-14 items-center justify-center rounded-full bg-brand-50 text-brand-700"><MailCheck size={27} /></div><p className="mt-5 leading-relaxed text-ink-600">부스 관리 화면을 사용하려면 주인과 운영 팀원 모두 이메일 인증이 필요합니다. 링크는 30분 동안 한 번만 사용할 수 있어요.</p><VerifyEmail signedIn={Boolean(session)} /></div></AuthShell>;
 }

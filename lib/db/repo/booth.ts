@@ -13,8 +13,8 @@ export async function current(tx: Tx) {
   return row ?? null;
 }
 
-export async function settings(tx: Tx) {
-  const [row] = await tx.select({
+export async function settings(tx: Tx, lock = false) {
+  const query = tx.select({
     id: booth.id,
     name: booth.name,
     status: booth.status,
@@ -28,6 +28,7 @@ export async function settings(tx: Tx) {
     notifyEnabled: booth.notifyEnabled,
     notifyDailyLimit: booth.notifyDailyLimit,
   }).from(booth).limit(1);
+  const [row] = await (lock ? query.for("update") : query);
   return row ?? null;
 }
 
