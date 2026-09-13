@@ -10,7 +10,8 @@ export function Setup() {
     </div>
     <p className={"lead reveal d2"}>{"부스 정보와 메뉴를 등록하고, 가진 기기를 연결하세요."}<br />{" "}{"별도 단말기나 앱 설치 없이 브라우저에서 시작합니다."}</p>
     </div>
-    <div className={"stack"}>
+    <div className={"stack"} data-scroll-scenes={"3"}>
+    <div className={"stack-stage"}>
     <article className={"stack-card"}>
     <div className={"sc-copy"}>
     <span className={"no"}>{"01 / 03"}</span>
@@ -221,6 +222,7 @@ export function Setup() {
     </div>
     </div>
     </article>
+    </div>
     </div>
     </div>
     </section>

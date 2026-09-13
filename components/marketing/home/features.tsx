@@ -10,7 +10,8 @@ export function Features() {
     </div>
     <p className={"lead reveal d2"}>{"47번 주문의 접수부터 준비 완료까지."}<br />{" "}{"손님과 운영팀이 같은 주문을 보고, 하루의 마감까지 이어갑니다."}</p>
     </div>
-    <div className={"feat-block reveal"}>
+    <div className={"feat-block reveal"} data-scroll-scenes={"5"}>
+    <div className={"feature-sticky"}>
     <div className={"tabs"} role={"tablist"} aria-label={"기능 화면"}>
     <button className={"tab on"} role={"tab"} id={"t0"} aria-controls={"p0"} aria-selected={"true"}>{"주문"}<span className={"prog"}>
     <i>
@@ -99,7 +100,7 @@ export function Features() {
     <img src={"/illustrations/food/cider.webp"} alt={""} width={"400"} height={"400"} loading={"lazy"} decoding={"async"}/>
     </div>
     <div className={"k-body"}>
-    <div className={"k-name"}>{"사이다"}</div>
+    <div className={"k-name"}>{"레몬에이드"}</div>
     <div className={"k-price"}>{"2,000원"}</div>
     </div>
     </div>
@@ -337,7 +338,7 @@ export function Features() {
     <span className={"bd"}>{"조리 대기"}</span>
     <span className={"bd"}>{"이체"}</span>
     </div>
-    <p className={"ui-items"} style={{ "fontWeight": "600" }}>{"떡볶이 1, 닭꼬치 1, 사이다 1"}</p>
+    <p className={"ui-items"} style={{ "fontWeight": "600" }}>{"떡볶이 1, 닭꼬치 1, 레몬에이드 1"}</p>
     </div>
     </div>
     <div className={"ui-act"}>
@@ -469,28 +470,7 @@ export function Features() {
     </div>
     </div>
     </div>
-    <div className={"feat-foot"}>
-    <p className={"feat-cap"}>
-    <b>{"손님이 직접 고르고, 금액은 자동으로."}</b>
-    <span>{"품절 메뉴는 바로 막히고, 결제 방법은 계좌이체와 현금 중에서 손님이 고릅니다."}</span>
-    </p>
-    <div className={"feat-nav"}>
-    <button type={"button"} className={"auto-toggle"} aria-label={"기능 화면 자동 전환 켜기"} aria-pressed={"false"}>{"자동 보기"}</button>
-    <button type={"button"} className={"prev"} aria-label={"이전 기능"}>
-    <svg className={"ic"}>
-    <use href={"#i-left"}>
-    </use>
-    </svg>
-    </button>
-    <button type={"button"} className={"next"} aria-label={"다음 기능"}>
-    <svg className={"ic"}>
-    <use href={"#i-right"}>
-    </use>
-    </svg>
-    </button>
     </div>
-    </div>
-    <p className={"sample"}>{"기능을 설명하기 위한 예시 화면입니다. 탭을 눌러 차례로 살펴보세요."}</p>
     </div>
     </div>
     </section>

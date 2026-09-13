@@ -13,7 +13,7 @@ export function Money() {
     <h3>{"돈은 바로 받고,"}<br />{" "}{"주문은 함께 확인하세요."}</h3>
     <p>{"돈이 처음부터 부스에 있으니,"}<br />{" "}{"축제 뒤 정산금을 기다릴 필요가 없습니다."}</p>
     <dl className={"m-facts"}>
-    <div>
+    <div className={"fee-zero"}>
     <dt>{"주문대금 수수료"}</dt>
     <dd>
     <b>{"0원"}</b>
@@ -77,11 +77,11 @@ export function Money() {
     <div className={"money-record"}>
     <img src={"/brand/boothbell.png"} width={"32"} height={"32"} alt={""}/>
     <div>
-    <strong>{"부스벨에는 주문 기록만"}</strong>
-    <span>{"주문 번호 · 처리 상태 · 결제 방법 · 매출"}</span>
+    <strong>{"부스벨에는 주문 기록만 남습니다"}</strong>
+    <span>{"주문 번호 · 처리 상태 · 결제 방법 · 메뉴만 함께 확인"}</span>
+    <em>{"손님 돈을 받거나 보관하지 않습니다"}</em>
     </div>
     </div>
-    <p className={"money-note"}>{"손님 돈을 받거나 보관하거나 대신 보내지 않습니다."}</p>
     </figure>
     </div>
     </div>
