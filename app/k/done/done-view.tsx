@@ -1,15 +1,17 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Check, Copy, Landmark } from "lucide-react";
+import { useActionState, useCallback, useEffect, useState } from "react";
+import { ArrowRight, Check } from "lucide-react";
 import { Button, Card, Checkbox, Input, Label } from "@/components/ui";
 import { formatWon } from "@/lib/format";
 import { saveContactAction } from "./actions";
-import { toast } from "sonner";
 import { useKioskCart } from "../cart-store";
 import { useKioskStatus } from "../use-kiosk-status";
 import type { OrderStatus } from "@/lib/order-status";
+import {
+  hideReceiptFromCustomer,
+  receiptResetSeconds,
+} from "@/lib/kiosk/receipt-flow";
 
 type DoneOrder = {
   id: string;
@@ -34,8 +36,10 @@ export function DoneView({
   order: DoneOrder;
   payment: PaymentInfo;
 }) {
-  const router = useRouter();
-  const [copied, setCopied] = useState(false);
+  const [remaining, setRemaining] = useState(() =>
+    receiptResetSeconds(order.paymentMethod),
+  );
+  const [autoResetPaused, setAutoResetPaused] = useState(false);
   const cart = useKioskCart();
   const { status, disconnected } = useKioskStatus("order", {
     orderId: order.id,
@@ -43,22 +47,35 @@ export function DoneView({
   });
   const current = status?.order ?? order;
   const awaitingPayment = current.status === "PENDING";
-  const cancelled = current.status === "CANCELLED";
-  const finish = () => {
+  const finish = useCallback(() => {
+    window.location.replace("/k/menu");
     cart.clear();
-    router.replace("/k/menu");
-  };
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(payment.accountNumber);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error("복사하지 못했습니다. 계좌번호를 길게 눌러 복사해 주세요");
+  }, [cart]);
+  useEffect(() => {
+    setRemaining(receiptResetSeconds(order.paymentMethod));
+  }, [order.id, order.paymentMethod]);
+  useEffect(() => {
+    if (hideReceiptFromCustomer(current.status)) {
+      finish();
+      return;
     }
-  };
+    if (autoResetPaused) return;
+    if (remaining <= 0) {
+      finish();
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setRemaining((value) => Math.max(0, value - 1)),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [current.status, autoResetPaused, remaining, finish]);
   if (!cart.ready) return <p role="status">주문 안내를 확인하고 있어요</p>;
-  if (status && (status.order === null || (status.reason !== "closed" && status.reason !== "not-open")))
+  if (
+    status &&
+    (status.order === null ||
+      (status.reason !== "closed" && status.reason !== "not-open"))
+  )
     return (
       <Card className="p-7 text-center">
         <h1 className="text-2xl font-bold text-ink-900">
@@ -86,6 +103,8 @@ export function DoneView({
         </Button>
       </Card>
     );
+  if (hideReceiptFromCustomer(current.status))
+    return <p role="status">다음 주문 화면을 준비하고 있어요.</p>;
   return (
     <div className="space-y-5">
       <div className="text-center">
@@ -93,11 +112,7 @@ export function DoneView({
           <Check size={27} />
         </div>
         <p className="mt-4 text-sm font-semibold text-brand-700">
-          {cancelled
-            ? "취소된 주문이에요"
-            : awaitingPayment
-              ? "주문이 들어갔어요"
-              : "부스에서 결제를 확인했어요"}
+          {awaitingPayment ? "주문이 들어갔어요" : "부스에서 결제를 확인했어요"}
         </p>
         <h1 className="tnum mt-1 text-7xl font-black tracking-tight text-ink-900 sm:text-8xl">
           {order.queueNumber}
@@ -113,16 +128,12 @@ export function DoneView({
       {!awaitingPayment ? (
         <Card className="p-7 text-center">
           <h2 className="text-xl font-bold text-ink-900">
-            {cancelled
-              ? "취소된 주문이에요. 이 주문으로 입금하지 마세요"
-              : "결제를 확인했어요. 추가로 결제하지 않아도 돼요"}
+            결제를 확인했어요. 추가로 결제하지 않아도 돼요
           </h2>
           <p className="mt-3 text-ink-600">
-            {cancelled
-              ? "이미 결제하셨다면 환불은 부스에 직접 문의해 주세요."
-              : current.status === "COMPLETED"
-                ? "주문이 준비됐어요. 부스에서 받아 주세요."
-                : "주문을 준비하고 있어요. 번호가 표시되면 받아 주세요."}
+            {current.status === "COMPLETED"
+              ? "주문이 준비됐어요. 부스에서 받아 주세요."
+              : "주문을 준비하고 있어요. 번호가 표시되면 받아 주세요."}
           </p>
         </Card>
       ) : current.paymentMethod === "transfer" ? (
@@ -148,23 +159,17 @@ export function DoneView({
             />
           )}
           <div className="mt-5 text-center">
-            <p className="text-sm text-ink-500">직접 송금할 계좌</p>
+            <p className="text-sm text-ink-600">직접 송금할 계좌</p>
             <p className="mt-1 text-lg font-bold text-ink-900">
               {payment.bankName} {payment.accountNumber}
             </p>
             <p className="mt-1 text-sm text-ink-600">
               예금주 {payment.accountHolder}
             </p>
-            <Button
-              type="button"
-              variant="ghost"
-              className="mt-3"
-              disabled={!payment.accountNumber}
-              onClick={copy}
-            >
-              {copied ? <Check size={18} /> : <Copy size={18} />}{" "}
-              {copied ? "복사했어요" : "계좌번호 복사"}
-            </Button>
+            <p className="mt-3 text-sm leading-relaxed text-ink-600">
+              옆의 결제 안내문 또는 이 화면을 보고 손님 휴대폰에서 직접 송금해
+              주세요.
+            </p>
           </div>
           <div className="mt-5 border-t border-ink-100 pt-5 text-center">
             <p className="text-sm font-semibold text-ink-600">
@@ -188,13 +193,11 @@ export function DoneView({
         </Card>
       )}
       {payment.notifyEnabled && !current.notifyConsent && awaitingPayment ? (
-        <ContactForm orderId={order.id} />
+        <ContactForm orderId={order.id} onEngagedChange={setAutoResetPaused} />
       ) : (
-        !cancelled && (
-          <p className="text-center text-sm text-ink-500">
-            번호가 준비되면 부스 앞 화면에 크게 떠요.
-          </p>
-        )
+        <p className="text-center text-sm text-ink-600">
+          번호가 준비되면 부스 앞 화면에 크게 떠요.
+        </p>
       )}
       {awaitingPayment && (
         <p className="text-center text-sm text-ink-600">
@@ -204,19 +207,49 @@ export function DoneView({
       <p className="text-center text-sm text-ink-600">
         환불·주문 문의는 부스에 직접 말씀해 주세요.
       </p>
-      <Button type="button" size="lg" className="w-full" onClick={finish}>
-        <Landmark size={19} /> 확인 · 다음 손님
-      </Button>
+      <div className="sticky bottom-3 rounded-xl bg-ink-25 pt-2">
+        <p className="mb-2 text-center text-sm font-semibold text-ink-700">
+          {autoResetPaused
+            ? "문자 알림 입력 중에는 화면을 유지해요"
+            : `${remaining}초 뒤 다음 손님 주문 화면으로 돌아가요`}
+        </p>
+        <span className="sr-only" aria-live="polite" aria-atomic="true">
+          {autoResetPaused
+            ? "문자 알림 입력 중에는 화면 자동 전환을 멈춥니다."
+            : remaining === 5
+              ? "5초 뒤 다음 손님 주문 화면으로 돌아갑니다."
+              : remaining === 1
+                ? "곧 다음 손님 주문 화면으로 돌아갑니다."
+                : ""}
+        </span>
+        <Button type="button" size="lg" className="w-full" onClick={finish}>
+          확인 · 다음 손님 <ArrowRight size={19} />
+        </Button>
+      </div>
     </div>
   );
 }
 
-function ContactForm({ orderId }: { orderId: string }) {
+function ContactForm({
+  orderId,
+  onEngagedChange,
+}: {
+  orderId: string;
+  onEngagedChange: (engaged: boolean) => void;
+}) {
   const [state, action, pending] = useActionState(saveContactAction, {});
   const { holdIdle } = useKioskCart();
-  useEffect(() => { holdIdle(pending); return () => holdIdle(false); }, [pending, holdIdle]);
   const [consent, setConsent] = useState(false);
   const [phone, setPhone] = useState("");
+  const engaged = !state.ok && (consent || phone.length > 0 || pending);
+  useEffect(() => {
+    holdIdle(engaged);
+    onEngagedChange(engaged);
+    return () => {
+      holdIdle(false);
+      onEngagedChange(false);
+    };
+  }, [engaged, holdIdle, onEngagedChange]);
   const changePhone = (value: string) => {
     const digits = value.replace(/\D/g, "").slice(0, 11);
     setPhone(

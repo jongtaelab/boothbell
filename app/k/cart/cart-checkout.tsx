@@ -205,7 +205,7 @@ export function CartCheckout({
       >
         {cart.attempt ? "같은 주문 다시 확인" : "주문하기"}
       </Button>
-      <p className="text-center text-xs leading-relaxed text-ink-500">
+      <p className="text-center text-xs leading-relaxed text-ink-600">
         부스벨은 결제를 받거나 대신 송금하지 않습니다. 결제는 부스에 직접
         해주세요.
       </p>
