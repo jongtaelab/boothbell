@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ImageIcon, Minus, Plus, ShoppingBag } from "lucide-react";
+import { Minus, Plus, ShoppingBag } from "lucide-react";
 import { Card, EmptyState } from "@/components/ui";
 import { formatWon } from "@/lib/format";
 import { CartCatalog, useKioskCart } from "../cart-store";
@@ -91,7 +91,7 @@ export function MenuGrid({
               >
                 <button
                   type="button"
-                  className="block w-full text-left disabled:cursor-not-allowed"
+                  className={`block w-full disabled:cursor-not-allowed ${item.imageUrl ? "text-left" : "text-center"}`}
                   disabled={
                     item.isSoldOut ||
                     count >= 99 ||
@@ -101,36 +101,39 @@ export function MenuGrid({
                   onClick={() => cart.setQuantity(base, count + 1)}
                   aria-label={`${item.name} 담기`}
                 >
-                  <div className="aspect-[4/3] w-full bg-ink-50">
-                    {item.imageUrl ? (
-                      <img
-                        src={item.imageUrl}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex size-full items-center justify-center text-ink-300">
-                        <ImageIcon size={32} />
+                  {item.imageUrl ? (
+                    <>
+                      <div className="aspect-[4/3] w-full bg-ink-50">
+                        <img
+                          src={item.imageUrl}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="size-full object-cover"
+                        />
                       </div>
-                    )}
-                  </div>
-                  <div className="p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="text-lg font-bold leading-snug text-ink-900 sm:text-xl">
-                        {item.name}
-                      </h2>
+                      <div className="p-3">
+                        <MenuName item={item} />
+                        <p className="tnum mt-2 text-base font-semibold text-brand-700 sm:text-lg">
+                          {formatWon(item.price)}
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex min-h-44 flex-col items-center justify-center bg-gradient-to-b from-brand-50 to-white p-5 sm:min-h-52">
                       {item.isSoldOut && (
-                        <span className="rounded bg-ink-100 px-2 py-1 text-xs font-bold text-ink-600">
+                        <span className="mb-3 rounded-full bg-ink-100 px-3 py-1 text-xs font-bold text-ink-600">
                           품절
                         </span>
                       )}
+                      <h2 className="text-2xl font-black leading-snug text-ink-900 sm:text-3xl">
+                        {item.name}
+                      </h2>
+                      <p className="tnum mt-3 text-lg font-bold text-brand-700 sm:text-xl">
+                        {formatWon(item.price)}
+                      </p>
                     </div>
-                    <p className="tnum mt-2 text-base font-semibold text-brand-700 sm:text-lg">
-                      {formatWon(item.price)}
-                    </p>
-                  </div>
+                  )}
                 </button>
                 {count > 0 && (
                   <div className="flex items-center justify-center gap-4 border-t border-brand-100 bg-brand-50 p-2">
@@ -195,5 +198,20 @@ export function MenuGrid({
         </div>
       )}
     </main>
+  );
+}
+
+function MenuName({ item }: { item: Pick<Menu, "name" | "isSoldOut"> }) {
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <h2 className="text-lg font-bold leading-snug text-ink-900 sm:text-xl">
+        {item.name}
+      </h2>
+      {item.isSoldOut && (
+        <span className="rounded bg-ink-100 px-2 py-1 text-xs font-bold text-ink-600">
+          품절
+        </span>
+      )}
+    </div>
   );
 }
