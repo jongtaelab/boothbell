@@ -13,7 +13,7 @@ export function PairForm() {
         <InputOTP id="pair-code" name="code" maxLength={6} inputMode="numeric" pattern="[0-9]*" required autoFocus aria-describedby={state.error ? "pair-error" : "pair-help"}>
           <InputOTPGroup className="w-full justify-center"><InputOTPSlot index={0} /><InputOTPSlot index={1} /><InputOTPSlot index={2} /><InputOTPSlot index={3} /><InputOTPSlot index={4} /><InputOTPSlot index={5} /></InputOTPGroup>
         </InputOTP>
-        {state.error ? <p id="pair-error" role="alert" className="text-sm font-medium text-danger">{state.error}</p> : <p id="pair-help" className="text-sm text-ink-500">부스 운영자 화면의 ‘기기 관리’에서 코드를 확인하세요.</p>}
+        {state.error ? <p id="pair-error" role="alert" className="text-sm font-medium text-danger">{state.error}</p> : <p id="pair-help" className="text-sm text-ink-600">부스 운영자 화면의 ‘기기 관리’에서 코드를 확인하세요.</p>}
       </div>
       <Button type="submit" size="lg" className="w-full" loading={pending} loadingText="연결하는 중">기기 연결</Button>
     </form>

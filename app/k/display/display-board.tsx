@@ -21,8 +21,24 @@ export function DisplayBoard({
 }) {
   const { status, disconnected } = useKioskStatus("display");
   const current = status?.calls ?? orders;
-  const blocked = status ? (!status.available && status.reason!=="closed" && status.reason!=="not-open" ? status.reason : undefined) : initialBlockedReason;
-  if(blocked) return <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-ink-900 p-6 text-center text-white"><h1 className="text-3xl font-bold">{unavailableMessages[blocked].title}</h1><p className="text-xl text-ink-200">{unavailableMessages[blocked].description}</p></main>;
+  const blocked = status
+    ? !status.available &&
+      status.reason !== "closed" &&
+      status.reason !== "not-open"
+      ? status.reason
+      : undefined
+    : initialBlockedReason;
+  if (blocked)
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-ink-900 p-6 text-center text-white">
+        <h1 className="text-3xl font-bold">
+          {unavailableMessages[blocked].title}
+        </h1>
+        <p className="text-xl text-ink-200">
+          {unavailableMessages[blocked].description}
+        </p>
+      </main>
+    );
   const ready = current
     .filter((order) => order.status === "COMPLETED")
     .slice(0, 6);
@@ -31,6 +47,11 @@ export function DisplayBoard({
     .slice(0, 12);
   return (
     <main className="flex min-h-dvh flex-col bg-ink-900 p-5 text-white sm:p-8 lg:p-12">
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {ready.length
+          ? `준비된 주문 ${ready.map((order) => `${order.queueNumber}번`).join(", ")}`
+          : "현재 준비된 주문이 없습니다"}
+      </p>
       <header className="flex items-end justify-between gap-4 border-b border-white/15 pb-5">
         <div>
           <p className="text-base font-semibold text-brand-100">{boothName}</p>
