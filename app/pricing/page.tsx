@@ -5,7 +5,7 @@ import '@/components/marketing/home/home.css';
 
 export const metadata: Metadata = {
   title: '요금제',
-  description: '부스벨 1일권·축제권·대형 부스 임시 구성안. 가격과 이용 조건은 추후 확정됩니다.',
+  description: '부스벨 축제 1일권·2일권·3일권 구성안. 모든 이용권에서 기본 기능은 같습니다.',
 };
 
 export default function Page() {

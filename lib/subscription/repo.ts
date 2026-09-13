@@ -18,3 +18,16 @@ export async function entitlementForBooth(tx: Tx, boothId: string, now = new Dat
     subscription: (sub ?? null) as EntitlementSource["subscription"],
   }, now);
 }
+
+/** owner의 내 이용권 화면. withBooth 안에서만 호출하므로 RLS가 현재 부스만 반환한다. */
+export async function latestSubscription(tx: Tx) {
+  const [row] = await tx.select({
+    plan: subscription.plan,
+    status: subscription.status,
+    periodStart: subscription.periodStart,
+    periodEnd: subscription.periodEnd,
+    provider: subscription.provider,
+    createdAt: subscription.createdAt,
+  }).from(subscription).orderBy(desc(subscription.createdAt)).limit(1);
+  return row ?? null;
+}

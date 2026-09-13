@@ -36,7 +36,7 @@ export async function signUpAction(_: FormState, fd: FormData): Promise<FormStat
   );
   if (!r.ok) return { error: r.error, field: r.field, email: text(fd, "email"), boothName: text(fd, "boothName") };
   await setSessionCookie(r.token, r.expiresAt);
-  redirect("/verify");
+  redirect("/plans?signup=1");
 }
 
 export async function logInAction(_: FormState, fd: FormData): Promise<FormState> {
@@ -89,9 +89,10 @@ export async function resetAction(_: FormState, fd: FormData): Promise<FormState
 }
 
 export async function requestVerificationAction(_: FormState, _fd: FormData): Promise<FormState> {
+  const next = safeNextPath(text(_fd, "next"));
   const s = await getSession();
-  if (!s) redirect("/login?next=/verify");
-  if (s.emailVerified) redirect("/app");
+  if (!s) redirect(`/login?next=${encodeURIComponent(next)}`);
+  if (s.emailVerified) redirect(next);
   const pending = await requestEmailVerification(s, await clientMeta());
   if (pending) {
     after(async () => {
@@ -108,5 +109,5 @@ export async function requestVerificationAction(_: FormState, _fd: FormData): Pr
 export async function verifyEmailAction(_: FormState, fd: FormData): Promise<FormState> {
   const result = await verifyEmail(text(fd, "token"), await clientMeta());
   if (!result.ok) return { error: result.error };
-  redirect("/app?verified=1");
+  redirect(safeNextPath(text(fd, "next")));
 }

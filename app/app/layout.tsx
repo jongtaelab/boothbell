@@ -73,7 +73,7 @@ export default async function AppLayout({
           <p className="border-b border-brand-200 bg-brand-50 px-4 py-2 text-sm text-brand-800">
             운영을 시작하려면 플랜을 선택해야 합니다.{" "}
             {s.role === "owner" ? (
-              <Link href="/pricing" className="font-bold underline">
+              <Link href="/plans" className="font-bold underline">
                 플랜 보기
               </Link>
             ) : (
@@ -84,7 +84,7 @@ export default async function AppLayout({
         {s.entitlement === "expired" && (
           <p className="border-b border-danger-line bg-danger-bg px-4 py-2 text-sm text-danger">
             이용 기간이 끝나 읽기 전용입니다. 새 플랜을 선택하면 운영을 다시
-            시작할 수 있습니다.
+            시작할 수 있습니다. {s.role === "owner" && <Link href="/plans" className="font-bold underline">이용권 보기</Link>}
           </p>
         )}
         {s.entitlement === "grace" && (
