@@ -1,4 +1,4 @@
-import { sceneIndex, sceneProgress, sceneTargetY } from './setup-scroll';
+import { clamp, sceneIndex, sceneProgress, sceneTargetY } from './setup-scroll';
 
 /** Shared progressive enhancement. Every observer and listener has a teardown. */
 export function mountHome(root: HTMLElement): () => void {
@@ -8,7 +8,7 @@ export function mountHome(root: HTMLElement): () => void {
   const controller = new AbortController();
   const opts = { signal: controller.signal };
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const desktop = window.matchMedia('(min-width:1024px) and (min-height:780px)');
+  const desktop = window.matchMedia('(min-width:761px) and (min-height:650px)');
   const observers: IntersectionObserver[] = [];
   const header = one('.site-header');
   const featureStory = one('.feat-block');
@@ -58,9 +58,13 @@ export function mountHome(root: HTMLElement): () => void {
     setupStory.dataset.activeScene = String(index);
   }
 
-  function indexFor(story: HTMLElement, count: number) {
+  function progressFor(story: HTMLElement) {
     const rect = story.getBoundingClientRect();
-    return sceneIndex(sceneProgress(rect.top, rect.height, window.innerHeight, header.offsetHeight + 18), count);
+    return sceneProgress(rect.top, rect.height, window.innerHeight, header.offsetHeight + 18);
+  }
+
+  function indexFor(story: HTMLElement, count: number) {
+    return sceneIndex(progressFor(story), count);
   }
 
   function updateScroll() {
@@ -68,7 +72,10 @@ export function mountHome(root: HTMLElement): () => void {
     header.classList.toggle('scrolled', window.scrollY > 8);
     if (!sceneMode()) return;
     const nextFeature = indexFor(featureStory, panels.length);
-    const nextSetup = indexFor(setupStory, setupCards.length);
+    const setupProgress = progressFor(setupStory);
+    const nextSetup = sceneIndex(setupProgress, setupCards.length);
+    const setupExit = clamp((setupProgress - 0.9) / 0.1);
+    setupStory.style.setProperty('--setup-story-exit', setupExit.toFixed(3));
     if (nextFeature !== activeFeature) setFeature(nextFeature);
     if (nextSetup !== activeSetup) setSetup(nextSetup);
   }
@@ -165,6 +172,7 @@ export function mountHome(root: HTMLElement): () => void {
       setFeature(indexFor(featureStory, panels.length));
       setSetup(indexFor(setupStory, setupCards.length));
     } else {
+      setupStory.style.removeProperty('--setup-story-exit');
       panels.forEach(panel => {
         panel.hidden = false;
         panel.removeAttribute('aria-hidden');
@@ -193,5 +201,6 @@ export function mountHome(root: HTMLElement): () => void {
     setupCards.forEach(card => card.classList.remove('scene-before', 'scene-after'));
     delete featureStory.dataset.activeScene;
     delete setupStory.dataset.activeScene;
+    setupStory.style.removeProperty('--setup-story-exit');
   };
 }

@@ -2,33 +2,33 @@ export function Features() {
     return <>
     <section className={"sec features"} id={"features"} data-tone={"light"}>
     <div className={"wrap"}>
-    <div className={"head-split section-heading"}>
-    <div>
-    <h2 className={"h2 reveal d1"}>{"손님이 주문하면,"}<br />{" "}
-    <span className={"mute"}>{"부스의 다음 할 일이 보입니다."}</span>
-    </h2>
-    </div>
-    <p className={"lead reveal d2"}>{"47번 주문의 접수부터 준비 완료까지."}<br />{" "}{"손님과 운영팀이 같은 주문을 보고, 하루의 마감까지 이어갑니다."}</p>
-    </div>
     <div className={"feat-block reveal"} data-scroll-scenes={"5"}>
     <div className={"feature-sticky"}>
+    <div className={"head-split section-heading feature-heading"}>
+    <div>
+    <h2 className={"h2 reveal d1"}>{"주문부터 마감까지,"}<br />{" "}
+    <span className={"mute"}>{"필요한 화면을 한곳에."}</span>
+    </h2>
+    </div>
+    <p className={"lead reveal d2"}>{"손님은 주문 화면을, 운영팀은 맡은 일의 화면을 엽니다."}<br />{" "}{"한 계정에서 주문부터 마감까지 연결합니다."}</p>
+    </div>
     <div className={"tabs"} role={"tablist"} aria-label={"기능 화면"}>
-    <button className={"tab on"} role={"tab"} id={"t0"} aria-controls={"p0"} aria-selected={"true"}>{"주문"}<span className={"prog"}>
+    <button className={"tab on"} role={"tab"} id={"t0"} aria-controls={"p0"} aria-selected={"true"}>{"주문 화면"}<span className={"prog"}>
     <i>
     </i>
     </span>
     </button>
-    <button className={"tab"} role={"tab"} id={"t1"} aria-controls={"p1"} aria-selected={"false"} tabIndex={-1}>{"확인"}<span className={"prog"}>
+    <button className={"tab"} role={"tab"} id={"t1"} aria-controls={"p1"} aria-selected={"false"} tabIndex={-1}>{"계산대"}<span className={"prog"}>
     <i>
     </i>
     </span>
     </button>
-    <button className={"tab"} role={"tab"} id={"t2"} aria-controls={"p2"} aria-selected={"false"} tabIndex={-1}>{"조리"}<span className={"prog"}>
+    <button className={"tab"} role={"tab"} id={"t2"} aria-controls={"p2"} aria-selected={"false"} tabIndex={-1}>{"주방"}<span className={"prog"}>
     <i>
     </i>
     </span>
     </button>
-    <button className={"tab"} role={"tab"} id={"t3"} aria-controls={"p3"} aria-selected={"false"} tabIndex={-1}>{"호출"}<span className={"prog"}>
+    <button className={"tab"} role={"tab"} id={"t3"} aria-controls={"p3"} aria-selected={"false"} tabIndex={-1}>{"호출 화면"}<span className={"prog"}>
     <i>
     </i>
     </span>

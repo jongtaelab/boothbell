@@ -28,7 +28,7 @@ export function Money() {
     </div>
     <figure className={"money-map reveal"} aria-label={"손님이 계좌이체 또는 현금으로 부스에 직접 지불합니다. 부스벨은 돈을 받지 않고 주문 상태만 기록합니다."}>
     <figcaption>{"47번 주문, 13,000원의 흐름"}</figcaption>
-    <div className={"money-paths"}>
+    <div className={"money-paths money-paths-v2"}>
     <div className={"money-person"}>
     <svg className={"ic"} aria-hidden={"true"}>
     <use href={"#i-user"}>
@@ -37,13 +37,27 @@ export function Money() {
     <strong>{"손님"}</strong>
     <span>{"결제 방법 선택"}</span>
     </div>
-    <div className={"money-branches"}>
-    <div className={"money-branch"}>
-    <span className={"money-line"}>
-    <span>{"계좌이체"}</span>
-    <i>
-    </i>
-    </span>
+    <div className={"money-curve"} aria-hidden={"true"}>
+    <svg className={"money-curve-desktop"} viewBox={"0 0 360 240"} preserveAspectRatio={"none"}>
+    <path d={"M0 120 C72 120 104 120 150 120"} />
+    <path d={"M150 120 C220 120 220 54 360 54"} />
+    <path d={"M150 120 C220 120 220 186 360 186"} />
+    <circle cx={"150"} cy={"120"} r={"5"} />
+    <circle cx={"356"} cy={"54"} r={"4"} />
+    <circle cx={"356"} cy={"186"} r={"4"} />
+    </svg>
+    <svg className={"money-curve-mobile"} viewBox={"0 0 360 110"} preserveAspectRatio={"none"}>
+    <path d={"M180 0 C180 28 180 34 180 45"} />
+    <path d={"M180 45 C180 68 82 64 82 110"} />
+    <path d={"M180 45 C180 68 278 64 278 110"} />
+    <circle cx={"180"} cy={"45"} r={"5"} />
+    <circle cx={"82"} cy={"106"} r={"4"} />
+    <circle cx={"278"} cy={"106"} r={"4"} />
+    </svg>
+    <span className={"curve-label curve-label-bank"}>{"계좌이체"}</span>
+    <span className={"curve-label curve-label-cash"}>{"현금"}</span>
+    </div>
+    <div className={"money-targets"}>
     <div className={"money-target"}>
     <svg className={"ic"} aria-hidden={"true"}>
     <use href={"#i-bank"}>
@@ -54,13 +68,6 @@ export function Money() {
     <span>{"운영자가 입금 확인"}</span>
     </div>
     </div>
-    </div>
-    <div className={"money-branch"}>
-    <span className={"money-line"}>
-    <span>{"현금"}</span>
-    <i>
-    </i>
-    </span>
     <div className={"money-target"}>
     <svg className={"ic"} aria-hidden={"true"}>
     <use href={"#i-cash"}>
@@ -69,7 +76,6 @@ export function Money() {
     <div>
     <strong>{"부스 현금함"}</strong>
     <span>{"현장에서 직접 수령"}</span>
-    </div>
     </div>
     </div>
     </div>
