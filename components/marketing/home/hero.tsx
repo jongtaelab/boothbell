@@ -12,7 +12,6 @@ export function Hero() {
     </use>
     </svg>
     </a>
-    <a className={"quiet-link"} href={"#setup"}>{"우리 부스 준비하기"}</a>
     </div>
     <div className={"overview reveal"}>
     <div className={"overview-head"}>
@@ -61,15 +60,12 @@ export function Hero() {
     </div>
     </div>
     <div className={"overview-foot"}>
-    <span>{"손님은 태블릿에서 주문"}</span>
-    <span>{"운영팀은 확인하고 조리"}</span>
-    <span>{"부스 앞 화면으로 호출"}</span>
+    <span><b>{"01"}</b>{"손님은 태블릿에서 주문"}</span>
+    <i aria-hidden={"true"}>{"→"}</i>
+    <span><b>{"02"}</b>{"운영팀은 확인하고 조리"}</span>
+    <i aria-hidden={"true"}>{"→"}</i>
+    <span><b>{"03"}</b>{"부스 앞 화면으로 호출"}</span>
     </div>
-    </div>
-    <div className={"hero-facts"}>
-    <span>{"가진 태블릿·폰으로"}</span>
-    <span>{"앱 설치 없이"}</span>
-    <a href={"#money"}>{"손님 돈은 부스 계좌로 직접 ↗"}</a>
     </div>
     </div>
     </section>

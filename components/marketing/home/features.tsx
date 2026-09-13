@@ -2,32 +2,33 @@ export function Features() {
     return <>
     <section className={"sec features"} id={"features"} data-tone={"light"}>
     <div className={"wrap"}>
-    <div className={"head-split section-heading"}>
+    <div className={"feat-block reveal"} data-scroll-scenes={"5"}>
+    <div className={"feature-sticky"}>
+    <div className={"head-split section-heading feature-heading"}>
     <div>
-    <h2 className={"h2 reveal d1"}>{"손님이 주문하면,"}<br />{" "}
-    <span className={"mute"}>{"부스의 다음 할 일이 보입니다."}</span>
+    <h2 className={"h2 reveal d1"}>{"주문부터 마감까지,"}<br />{" "}
+    <span className={"mute"}>{"필요한 화면을 한곳에."}</span>
     </h2>
     </div>
-    <p className={"lead reveal d2"}>{"47번 주문의 접수부터 준비 완료까지."}<br />{" "}{"손님과 운영팀이 같은 주문을 보고, 하루의 마감까지 이어갑니다."}</p>
+    <p className={"lead reveal d2"}>{"손님은 주문 화면을, 운영팀은 맡은 일의 화면을 엽니다."}<br />{" "}{"한 계정에서 주문부터 마감까지 연결합니다."}</p>
     </div>
-    <div className={"feat-block reveal"}>
     <div className={"tabs"} role={"tablist"} aria-label={"기능 화면"}>
-    <button className={"tab on"} role={"tab"} id={"t0"} aria-controls={"p0"} aria-selected={"true"}>{"주문"}<span className={"prog"}>
+    <button className={"tab on"} role={"tab"} id={"t0"} aria-controls={"p0"} aria-selected={"true"}>{"주문 화면"}<span className={"prog"}>
     <i>
     </i>
     </span>
     </button>
-    <button className={"tab"} role={"tab"} id={"t1"} aria-controls={"p1"} aria-selected={"false"} tabIndex={-1}>{"확인"}<span className={"prog"}>
+    <button className={"tab"} role={"tab"} id={"t1"} aria-controls={"p1"} aria-selected={"false"} tabIndex={-1}>{"계산대"}<span className={"prog"}>
     <i>
     </i>
     </span>
     </button>
-    <button className={"tab"} role={"tab"} id={"t2"} aria-controls={"p2"} aria-selected={"false"} tabIndex={-1}>{"조리"}<span className={"prog"}>
+    <button className={"tab"} role={"tab"} id={"t2"} aria-controls={"p2"} aria-selected={"false"} tabIndex={-1}>{"주방"}<span className={"prog"}>
     <i>
     </i>
     </span>
     </button>
-    <button className={"tab"} role={"tab"} id={"t3"} aria-controls={"p3"} aria-selected={"false"} tabIndex={-1}>{"호출"}<span className={"prog"}>
+    <button className={"tab"} role={"tab"} id={"t3"} aria-controls={"p3"} aria-selected={"false"} tabIndex={-1}>{"호출 화면"}<span className={"prog"}>
     <i>
     </i>
     </span>
@@ -99,7 +100,7 @@ export function Features() {
     <img src={"/illustrations/food/cider.webp"} alt={""} width={"400"} height={"400"} loading={"lazy"} decoding={"async"}/>
     </div>
     <div className={"k-body"}>
-    <div className={"k-name"}>{"사이다"}</div>
+    <div className={"k-name"}>{"레몬에이드"}</div>
     <div className={"k-price"}>{"2,000원"}</div>
     </div>
     </div>
@@ -337,7 +338,7 @@ export function Features() {
     <span className={"bd"}>{"조리 대기"}</span>
     <span className={"bd"}>{"이체"}</span>
     </div>
-    <p className={"ui-items"} style={{ "fontWeight": "600" }}>{"떡볶이 1, 닭꼬치 1, 사이다 1"}</p>
+    <p className={"ui-items"} style={{ "fontWeight": "600" }}>{"떡볶이 1, 닭꼬치 1, 레몬에이드 1"}</p>
     </div>
     </div>
     <div className={"ui-act"}>
@@ -469,28 +470,7 @@ export function Features() {
     </div>
     </div>
     </div>
-    <div className={"feat-foot"}>
-    <p className={"feat-cap"}>
-    <b>{"손님이 직접 고르고, 금액은 자동으로."}</b>
-    <span>{"품절 메뉴는 바로 막히고, 결제 방법은 계좌이체와 현금 중에서 손님이 고릅니다."}</span>
-    </p>
-    <div className={"feat-nav"}>
-    <button type={"button"} className={"auto-toggle"} aria-label={"기능 화면 자동 전환 켜기"} aria-pressed={"false"}>{"자동 보기"}</button>
-    <button type={"button"} className={"prev"} aria-label={"이전 기능"}>
-    <svg className={"ic"}>
-    <use href={"#i-left"}>
-    </use>
-    </svg>
-    </button>
-    <button type={"button"} className={"next"} aria-label={"다음 기능"}>
-    <svg className={"ic"}>
-    <use href={"#i-right"}>
-    </use>
-    </svg>
-    </button>
     </div>
-    </div>
-    <p className={"sample"}>{"기능을 설명하기 위한 예시 화면입니다. 탭을 눌러 차례로 살펴보세요."}</p>
     </div>
     </div>
     </section>

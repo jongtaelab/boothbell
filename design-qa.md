@@ -1,3 +1,31 @@
+# Design QA — 메인 V3 최종 적용
+
+- source visual truth: `claude/in-progress/2026-09-12_메인화면_디자인_재설계/preview/home-v3.html`
+- implementation URL: `http://127.0.0.1:3005/`
+- implementation: `components/marketing/home/`
+- verified: 2026-09-13, production build
+
+## 결과
+
+- 1280×720: 기능 제목과 설명 고정, 전체 탭 이름, 좌우 흐림 전환, 직접 결제 곡선, 준비 카드 마지막 퇴장 확인.
+- 375×812: 기능 화면 5개와 준비 카드 3개가 문서 순서대로 나열되고 가로 넘침 0px.
+- 탭 클릭·방향키 이동과 FAQ 펼침 정상.
+- 프로덕션 브라우저 warning/error 0개.
+- P0/P1/P2/P3 발견 사항 없음.
+
+## 검증
+
+- `npm run typecheck`: 통과
+- `npx vitest run tests/home-contract.test.ts tests/setup-scroll.test.ts`: 8개 통과
+- `npm run build -- --webpack`: 통과
+- `npm run verify`: 201개 통과, 9개 건너뜀, 인증 실 DB 테스트 9개 실패. 개발 DB에 `booth.suspended_from` 컬럼이 없는 기존 스키마 불일치이며 홈 변경과 무관하다.
+
+세부 비교와 수정 이력은 `claude/in-progress/2026-09-12_메인화면_디자인_재설계/preview/design-qa.md`에 기록했다.
+
+final result: passed with unrelated database verification limitation
+
+---
+
 # Design QA — 부스벨 P1 홈
 
 ## 비교 대상
