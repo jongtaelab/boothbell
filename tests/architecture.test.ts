@@ -3,7 +3,7 @@
  *
  * 기존 위반은 tests/architecture.allow.json 에 있다. 새 위반은 실패하고,
  * 목록에 있는데 이미 고쳐진 항목도 실패한다(목록을 줄이라는 뜻). 목록은 줄어들기만 한다.
- * → claude/in-progress/2026-09-14_전체_구조_검토/01_진단.md
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-14_전체_구조_검토/01_진단.md
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";

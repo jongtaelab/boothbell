@@ -709,7 +709,7 @@ openssl rand -base64 32   # SESSION_SECRET 에 넣는다
 ### 13.3 스키마와 RLS 적용
 
 > **2026.09.14 바뀜** — 빈 DB 도 저장소 SQL 만으로 만든다. **`drizzle-kit push` 단계는 없앴다.**
-> → `claude/in-progress/2026-09-14_DB_기초_재현/`
+> → `claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-14_DB_기초_재현/`
 
 ```bash
 # 빈 DB · 이미 쓰던 DB 모두

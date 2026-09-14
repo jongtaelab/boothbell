@@ -52,7 +52,7 @@
 > **구현 상태 (2026.09.14)** — 아래 표의 슈퍼어드민 🔸 는 설계 의도다. 지금 코드의 슈퍼어드민 **쓰기 명령은 세 가지뿐**이다:
 > 부스 정지·해제(`admin_set_booth_state`) · 이용권 조정(`admin_adjust_subscription`) · 사유를 남긴 전화번호 1건 공개(`admin_reveal_contact`).
 > 주문 상태 변경 · 메뉴 · 영업일 · 설정 · 기기 페어링은 **슈퍼어드민이 할 수 없다** (주문 RLS 는 SELECT 만).
-> 서버 권한 정본은 `lib/policy/authorize.ts` 의 capability 집합이다. 설계와 다른 곳 전체는 `claude/in-progress/2026-09-14_전체_구조_검토/01_진단.md` §F 에 있다.
+> 서버 권한 정본은 `lib/policy/authorize.ts` 의 capability 집합이다. 설계와 다른 곳 전체는 `claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-14_전체_구조_검토/01_진단.md` §F 에 있다.
 
 ### 2.1 운영
 
