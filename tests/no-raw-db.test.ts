@@ -165,7 +165,8 @@ describe("부스 격리 — 소스 규칙", () => {
 
   it("Server Action은 저장소나 부스 트랜잭션을 직접 호출하지 않는다", () => {
     // 쓰기 진입점은 domain service를 거쳐 정책·감사·트랜잭션을 한 덩어리로 적용한다.
-    const actionFiles = files.filter((file) => /\/actions\.tsx?$/.test(file));
+    // 파일 이름이 actions.ts 가 아니어도 "use server" 로 시작하면 Server Action 이다 (예: app/app/operation-actions.ts)
+    const actionFiles = files.filter((file) => /\/actions\.tsx?$/.test(file) || /^\s*["']use server["']/.test(readFileSync(file, "utf8")));
     const offenders = actionFiles
       .map((file) => relative(ROOT, file))
       .filter((rel) => {

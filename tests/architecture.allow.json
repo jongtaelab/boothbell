@@ -1,0 +1,64 @@
+{
+  "_설명": "구조 규칙의 현재 위반 목록. 새 위반은 막고 기존 위반은 고칠 때마다 이 목록에서 지운다. 목록에 있는데 더 이상 위반이 아니면 테스트가 실패해 목록을 줄이게 한다. 근거: claude/in-progress/2026-09-14_전체_구조_검토/01_진단.md",
+  "pageImportsRepo": {
+    "_규칙": "화면(page·layout)·라우트(route)는 저장소(@/lib/db/repo)를 직접 부르지 않고 도메인을 지난다 (진단 B-5, 남은 작업 W6)",
+    "files": [
+      "app/api/cron/integrity/route.ts",
+      "app/api/cron/purge-phones/route.ts",
+      "app/api/health/route.ts",
+      "app/api/webhooks/groble/route.ts",
+      "app/app/account/page.tsx",
+      "app/app/close/page.tsx",
+      "app/app/cooking/page.tsx",
+      "app/app/devices/page.tsx",
+      "app/app/layout.tsx",
+      "app/app/menu/page.tsx",
+      "app/app/page.tsx",
+      "app/app/report/export/route.ts",
+      "app/app/report/page.tsx",
+      "app/app/settings/page.tsx",
+      "app/app/settings/payment-guide/page.tsx",
+      "app/app/team/page.tsx",
+      "app/k/cart/page.tsx",
+      "app/k/display/page.tsx",
+      "app/k/done/page.tsx",
+      "app/k/menu/page.tsx",
+      "app/k/status/route.ts",
+      "app/plans/page.tsx"
+    ]
+  },
+  "repoLikeBoothIdParam": {
+    "_규칙": "저장소 모양의 파일(lib/**/*repo*.ts)은 boothId 를 인자로 받지 않는다 (진단 B-4, 남은 작업 W6)",
+    "files": ["lib/subscription/repo.ts"]
+  },
+  "auditInsertOutsideAudit": {
+    "_규칙": "audit_log 쓰기는 lib/audit/write.ts 의 writeAudit 한 곳으로 (진단 B-6, 남은 작업 W6)",
+    "files": [
+      "lib/admin/auth.ts",
+      "lib/admin/commands.ts",
+      "lib/admin/read.ts",
+      "lib/admin/recovery.ts",
+      "lib/admin/session.ts",
+      "lib/auth/audit.ts",
+      "lib/kiosk/service.ts"
+    ]
+  },
+  "repoImportsUpperLayer": {
+    "_규칙": "저장소(lib/db/repo)는 상태 머신·대기번호·도메인을 import 하지 않는다 (진단 B-2·B-9, 남은 작업 W6)",
+    "files": ["lib/db/repo/business-day.ts", "lib/db/repo/orders.ts"]
+  },
+  "cssColorLiterals": {
+    "_규칙": "app/globals.css 밖의 CSS 는 색을 직접 쓰지 않고 토큰을 쓴다. 숫자는 파일별 현재 개수 상한 (진단 C-2)",
+    "files": {
+      "components/marketing/home/home.css": 243,
+      "app/app/settings/payment-guide/payment-guide.module.css": 6
+    }
+  },
+  "tailwindRawPalette": {
+    "_규칙": "Tailwind 기본 팔레트(red-700 등) 대신 globals.css 토큰(danger·warn 등)을 쓴다. 숫자는 파일별 현재 개수 상한 (진단 C-2)",
+    "files": {
+      "app/app/account/withdrawal-form.tsx": 2,
+      "app/app/layout.tsx": 3
+    }
+  }
+}
