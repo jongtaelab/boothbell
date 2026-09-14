@@ -20,16 +20,25 @@ export function loadEnvLocal(): void {
   }
 }
 
-/** 실 DB 가 물려 있나. 더미 값(CI 빌드용)은 제외한다. */
+/**
+ * 실 DB 테스트를 돌려도 되나.
+ * 판정은 vitest setupFile(`tests/helpers/db-env.ts`)이 한 번 내린다 → `tests/helpers/db-guard.ts`.
+ * 허용되지 않으면 DATABASE_URL 이 빈 문자열이 되어 여기서 false 다.
+ */
 export function hasRealDatabase(): boolean {
-  const url = process.env.DATABASE_URL;
-  if (!url) return false;
-  // Explicit opt-in for an isolated local PostgreSQL, never a CI placeholder.
-  if (["true", "1"].includes(process.env.TEST_LOCAL_DATABASE ?? "")) {
-    try {
-      const parsed = new URL(url);
-      if (["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname) && parsed.pathname !== "/ci") return true;
-    } catch { return false; }
-  }
-  return !/localhost|127\.0\.0\.1|@ci\b/.test(url);
+  return process.env.TEST_DB_GUARD === "ok" && !!process.env.DATABASE_URL;
+}
+
+/** 소유자 연결(DIRECT_URL)로 준비·정리까지 하는 테스트용. */
+export function hasOwnerDatabase(): boolean {
+  return hasRealDatabase() && !!process.env.DIRECT_URL;
+}
+
+/**
+ * audit_log 에 트리거를 만들었다 지우는 테스트용.
+ * CREATE TRIGGER 는 audit_log 에 잠금을 걸어 공유 DB 의 감사 기록을 잠시 막고,
+ * 중간에 죽으면 트리거가 남는다. 일회용 DB 에서만 TEST_ALLOW_DDL=true 로 켠다.
+ */
+export function allowDdl(): boolean {
+  return process.env.TEST_ALLOW_DDL === "true";
 }

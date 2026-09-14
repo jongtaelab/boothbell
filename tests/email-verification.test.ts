@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
+import { hasOwnerDatabase, loadEnvLocal } from "./helpers/env";
 import { requestEmailVerification, verifyEmail } from "@/lib/auth/email-verification";
 loadEnvLocal();
 
-describe.skipIf(!hasRealDatabase())("이메일 인증 — 실 DB, 발송 없음", { timeout: 30000 }, () => {
+describe.skipIf(!hasOwnerDatabase())("이메일 인증 — 실 DB, 발송 없음", { timeout: 30000 }, () => {
   let owner: ReturnType<typeof postgres>;
   const boothId = randomUUID();
   const meta = { ip: `test-email-${randomUUID()}`, userAgent: "test" };
