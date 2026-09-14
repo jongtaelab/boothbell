@@ -6,7 +6,7 @@ import { requestWithdrawalAction, type WithdrawalFormState } from "./actions";
 export function WithdrawalForm({ boothName, accountEmail, isLastOwner }: { boothName: string; accountEmail: string; isLastOwner: boolean }) {
   const [state, action, pending] = useActionState<WithdrawalFormState, FormData>(requestWithdrawalAction, {});
   const [scope, setScope] = useState<"account" | "booth">(isLastOwner ? "booth" : "account");
-  return <form action={action} className="mt-6 space-y-5 rounded-2xl border border-red-200 bg-white p-5">
+  return <form action={action} className="mt-6 space-y-5 rounded-2xl border border-danger-line bg-white p-5">
     <input type="email" name="email" value={accountEmail} readOnly autoComplete="username" className="sr-only" tabIndex={-1} aria-hidden />
     {state.error && <Banner tone="danger">{state.error}</Banner>}
     <div><Label htmlFor="scope">삭제 범위</Label><select id="scope" name="scope" value={scope} onChange={(e) => setScope(e.target.value as "account" | "booth")} className="mt-2 h-11 w-full rounded-lg border px-3">
@@ -17,7 +17,7 @@ export function WithdrawalForm({ boothName, accountEmail, isLastOwner }: { booth
     <div><Label htmlFor="confirmation">확인 문구</Label><Input id="confirmation" name="confirmation" placeholder="탈퇴" required /></div>
     <fieldset className="space-y-2"><legend className="text-sm font-medium">삭제 시점</legend>
       <label className="flex gap-2"><input type="radio" name="mode" value="grace" defaultChecked /> 7일 뒤 삭제 — 그 전에는 직접 복구 가능</label>
-      <label className="flex gap-2 text-red-700"><input type="radio" name="mode" value="immediate" /> 즉시 영구 삭제 — 복구 불가</label>
+      <label className="flex gap-2 text-danger"><input type="radio" name="mode" value="immediate" /> 즉시 영구 삭제 — 복구 불가</label>
     </fieldset>
     <label className="flex items-start gap-2 text-sm"><Checkbox required name="acknowledge" /> 삭제 범위와 복구 가능 여부를 확인했습니다.</label>
     <Button type="submit" variant="danger" loading={pending} loadingText="확인 중">탈퇴 요청</Button>

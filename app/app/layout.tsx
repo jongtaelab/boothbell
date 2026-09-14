@@ -11,7 +11,6 @@ import { booth, orders } from "@/lib/db/repo";
 import { showsCookingTab, type OrderSteps } from "@/lib/order-status";
 import { AppNav, ConnectionBanner } from "@/components/app";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { logOutAction } from "../(auth)/actions";
 
 const STATUS: Record<string, string> = {
@@ -26,8 +25,8 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // requireAccount() 가 이메일 미인증을 /verify 로 보낸다. 여기서 한 번 더 확인하지 않는다.
   const s = await requireAccount();
-  if (!s.emailVerified) redirect("/verify");
   const data = await withBooth(boothContext(s), async (tx) => ({
     info: await booth.current(tx),
     activeCookingCount: await orders.countActiveCooking(tx),
@@ -88,7 +87,7 @@ export default async function AppLayout({
           </p>
         )}
         {s.entitlement === "grace" && (
-          <p className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          <p className="border-b border-warn-line bg-warn-bg px-4 py-2 text-sm text-warn">
             결제 갱신을 확인해 주세요. 유예 기간에는 운영이 계속됩니다.
           </p>
         )}
