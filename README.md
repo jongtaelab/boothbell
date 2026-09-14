@@ -31,9 +31,10 @@ app/                  화면 (App Router)
   app/                B1~B7 · B9 부스 어드민 (B8 활동 로그는 없다 — D-070)
   k/                  K0~K5 키오스크·호출 화면
   admin/              S0~S3 슈퍼어드민
-components/ui/        공통 부품 20개
+components/ui/        공통 부품 15개
                         자체 6 — 버튼·배지·카드·배너·스켈레톤·빈상태 (부스벨 규칙 포함)
-                        shadcn 14 — 다이얼로그·드로어·스위치·셀렉트·탭·OTP·토스트·차트 등
+                        shadcn 9 — 다이얼로그·확인창·스위치·셀렉트·체크박스·입력·라벨·OTP·토스트
+                        (쓰지 않던 drawer·tabs·table·chart·collapsible 은 2026.09.14 제거 — 필요하면 npx shadcn add)
 lib/
   db/schema.ts        테이블 정의
   db/tx.ts            ★ 트랜잭션 + 부스 컨텍스트 — 격리의 중심

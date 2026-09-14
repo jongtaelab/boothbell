@@ -25,6 +25,9 @@
 
 ### 0.2 shadcn 14개
 
+> **2026.09.14 설치 상태** — 실제로 `components/ui/` 에 있는 것은 `alert-dialog` · `checkbox` · `dialog` · `input` · `input-otp` · `label` · `select` · `sonner` · `switch` 9개다.
+> 쓰이지 않던 `drawer` · `tabs` · `table` · `chart` · `collapsible` 은 제거했다. 아래 표는 설계 의도이며, 필요해지면 `npx shadcn add <이름>` 으로 다시 넣는다.
+
 | 컴포넌트 | 쓰는 곳 |
 |---|---|
 | `input-otp` | **K0 페어링 6자리** |

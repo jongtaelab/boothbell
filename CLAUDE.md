@@ -41,7 +41,7 @@ PR 생성·머지·배포는 사용자 몫이다.
 | DB 스키마 | 테이블 정의 정본은 `lib/db/schema.ts` · SQL 은 `drizzle/0001`~`0010` · 개발 DB `boothbell-dev` 에 0010 까지 적용 (2026.09.14) |
 | RLS 정책 | 정책 수 정본은 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` · 격리 테스트 `tests/isolation.test.ts` · 최소권한 `tests/rls-least-privilege.test.ts` |
 | 인증 | **완료** (2026.09.10) — A1 가입 · A2 로그인 · A3 재설정(Resend) · `/app` 보호 · 흐름 테스트 12개 |
-| UI 컴포넌트 | **20개** — 자체 6 + shadcn 14 (2026.09.09 도입) |
+| UI 컴포넌트 | **15개** — 자체 6 + shadcn 9 · 쓰지 않던 drawer·tabs·table·chart·collapsible 은 2026.09.14 제거 |
 | API | `app/api/` — health · 그로블 웹훅 · cron 4종 (`vercel.json`) · 그 밖에 `/app/report/export` · `/k/status` |
 | 화면 내용 | 공개·인증·부스 어드민·키오스크·슈퍼어드민 화면 구현 · 결제 실연동·Storage·실제 문자 발송은 미완(fail-closed) · 상세는 `claude/done/README.md` |
 | Supabase | `jongtaelab/boothbell-dev` · `ap-northeast-2` |
