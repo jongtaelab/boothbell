@@ -216,7 +216,8 @@ export const withdrawalRequest = pgTable("withdrawal_request", {
   previousBoothStatus: text("previous_booth_status"),
   purgeAt: timestamp("purge_at", { withTimezone: true }).notNull(),
   recoveryTokenHash: text("recovery_token_hash"),
-  idempotencyKey: text("idempotency_key").notNull(),
+  // 실제 DB 는 0004 의 컬럼 UNIQUE 제약(Postgres 기본 이름)이다. 드리프트 테스트가 이 이름을 대조한다 (2026-09-14)
+  idempotencyKey: text("idempotency_key").notNull().unique("withdrawal_request_idempotency_key_key"),
   attempts: integer("attempts").notNull().default(0),
   lastErrorCode: text("last_error_code"),
   requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
@@ -224,7 +225,6 @@ export const withdrawalRequest = pgTable("withdrawal_request", {
   completedAt: timestamp("completed_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
-  uniqueIndex("withdrawal_idempotency_uq").on(t.idempotencyKey),
   uniqueIndex("withdrawal_recovery_token_uq").on(t.recoveryTokenHash),
   index("withdrawal_due_idx").on(t.status, t.purgeAt),
 ]);
@@ -288,7 +288,7 @@ export const order = pgTable("order", {
   idempotencyKey: text("idempotency_key").notNull(),
   payerMemo:      text("payer_memo"),
 
-  // 결제 — 손님이 K2 에서 고른다. PENDING 에서만 바꿀 수 있다.
+  // 결제 — 손님이 K2 에서 고른다. PENDING · PAID · PREPARING 에서 바꿀 수 있고 시재가 함께 움직인다 (D-076).
   paymentMethod: paymentMethod("payment_method").notNull().default("transfer"),
   cashReceived:  integer("cash_received"),   // 현금으로 받은 금액
   changeAmount:  integer("change_amount"),   // 거스름돈 = cash_received − total_amount
@@ -425,8 +425,17 @@ export const webhookEvent = pgTable("webhook_event", {
   index("webhook_unprocessed_idx").on(t.processedAt),
 ]);
 
+/* ── SchemaMigration : db:setup 의 적용 이력 (drizzle/0000_migration_journal.sql) ──
+ * 앱 코드는 읽지도 쓰지도 않는다 (0002 에서 앱 역할 권한 회수). 드리프트 테스트 대상으로만 정의한다. */
+export const schemaMigration = pgTable("schema_migration", {
+  name:      text("name").primaryKey(),
+  checksum:  text("checksum").notNull(),
+  kind:      text("kind").notNull(),
+  appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const schema = {
   booth, account, session, passwordReset, emailVerification, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, notificationOutbox, auditLog, webhookEvent,
-  superAdmin, adminSession, adminRecoveryCode,
+  superAdmin, adminSession, adminRecoveryCode, schemaMigration,
 };

@@ -36,7 +36,7 @@ export function authSystem<T>(who: AuthException, fn: (tx: Tx) => Promise<T>): P
 }
 
 /**
- * 가입·로그인 성공 뒤에는 행위자가 확정된다. 성공 감사를 account로 남기기 직전에만
+ * 가입·로그인·팀원 초대 수락(lib/team/service.ts) 성공 뒤에는 행위자가 확정된다. 성공 감사를 account로 남기기 직전에만
  * 같은 트랜잭션의 RLS 컨텍스트를 전환한다. 호출 뒤에는 다른 DB 작업을 하지 않는다.
  */
 export async function assumeAuthenticatedAccount(

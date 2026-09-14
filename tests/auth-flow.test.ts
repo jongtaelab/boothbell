@@ -16,12 +16,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
-import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
+import { hasOwnerDatabase, loadEnvLocal } from "./helpers/env";
 
 loadEnvLocal();
-const HAS_DB = hasRealDatabase() && !!process.env.SESSION_SECRET;
+const HAS_DB = hasOwnerDatabase() && !!process.env.SESSION_SECRET;
 if (!HAS_DB) {
-  console.warn("\n⚠️  인증 흐름 테스트를 건너뜁니다 — DATABASE_URL · SESSION_SECRET 이 없습니다. 건너뛴 것은 통과가 아닙니다.\n");
+  console.warn("\n⚠️  인증 흐름 테스트를 건너뜁니다 — 허용된 테스트 DB(TEST_DB_ALLOWED_REFS) · SESSION_SECRET 이 없습니다. 건너뛴 것은 통과가 아닙니다.\n");
 }
 
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

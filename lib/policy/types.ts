@@ -27,6 +27,7 @@ export const CAPABILITIES = [
   "team.manage",
   "session.read-own",
   "session.revoke-own",
+  "account.withdraw",
   "subscription.read",
   "subscription.checkout",
   "subscription.process",

@@ -12,8 +12,9 @@
 ```bash
 cp .env.example .env.local     # 값을 채우세요
 npm install
-npm run db:setup               # 수동 마이그레이션 + RLS 정책  ★ db:push는 절대 사용 금지
-npm run db:role                # 앱 전용 DB 역할         ★ 빠뜨리면 정책이 무시됩니다
+npm run db:setup               # 저장소 SQL 로 테이블·정책·권한을 한 번에 (적용 이력으로 이미 한 것은 건너뜀)  ★ db:push 는 막혀 있다
+                               # 이 방식을 처음 쓰는 기존 DB 는 한 번만: npm run db:setup -- --baseline  (0009 까지만 있으면 --baseline=0009)
+npm run db:role                # 앱 역할 비밀번호 · BYPASSRLS 확인   ★ DATABASE_URL 은 반드시 boothbell_app
 npm run verify                 # 타입 검사 + 테스트
 npm run dev
 ```
@@ -22,20 +23,24 @@ DB 없이 화면만 볼 거면 `npm run dev` 만으로도 됩니다.
 
 ## 구조
 
+> 자세한 지도(계층 · 라우트 · 모듈 · 테스트)는 [`claude/docs/전체구조_코드.md`](claude/docs/전체구조_코드.md) 에 있다.
+
 ```
 app/                  화면 (App Router)
   page.tsx            P1 랜딩
   (auth)/             A1~A4 가입·로그인·재설정·인증
   app/                B1~B7 · B9 부스 어드민 (B8 활동 로그는 없다 — D-070)
-  k/                  K0~K4 키오스크·호출 화면
+  k/                  K0~K5 키오스크·호출 화면
   admin/              S0~S3 슈퍼어드민
-components/ui/        공통 부품 20개
+components/ui/        공통 부품 15개
                         자체 6 — 버튼·배지·카드·배너·스켈레톤·빈상태 (부스벨 규칙 포함)
-                        shadcn 14 — 다이얼로그·드로어·스위치·셀렉트·탭·OTP·토스트·차트 등
+                        shadcn 9 — 다이얼로그·확인창·스위치·셀렉트·체크박스·입력·라벨·OTP·토스트
+                        (쓰지 않던 drawer·tabs·table·chart·collapsible 은 2026.09.14 제거 — 필요하면 npx shadcn add)
 lib/
   db/schema.ts        테이블 정의
   db/tx.ts            ★ 트랜잭션 + 부스 컨텍스트 — 격리의 중심
-  db/repo/            저장소. 화면은 여기만 부른다 (orders · menu · business-day)
+  db/repo/            저장소 9개 (orders · menu · business-day · booth · kiosk · team · notifications · webhooks · system)
+  domain/             쓰기 유스케이스. Server Action 은 여기를 지난다
   queue.ts            대기번호 원자적 발급 (영업일은 business_day 에서 온다)
   order-status.ts     주문 상태 머신
   crypto.ts           계좌·전화번호 암호화
@@ -94,8 +99,10 @@ RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 | `npm run dev` | 개발 서버 |
 | `npm run verify` | 타입 검사 + 테스트 (커밋 전에 돌리세요) |
 | ~~`npm run db:push`~~ | 🔴 **막혀 있습니다.** RLS 가 걸린 DB 에 쓰면 정책이 전부 지워집니다 → `08` §13.1.4 |
-| `npm run db:setup` | 수동 마이그레이션(`drizzle/0003`~`0009`) → RLS 정책(70개) 적용 · 검사 |
-| `npm run db:role` | 앱 전용 DB 역할 · 컬럼 권한 |
+| `npm run db:setup` | 적용 이력(`schema_migration`)에 없는 `drizzle/00NN_*.sql` 을 파일별 트랜잭션으로 적용 → RLS 정책(`0001`) → 권한(`0002`) → 검사. 빈 DB 도 이것 하나로 만든다 · 정책 수는 `EXPECTED_POLICIES` |
+| `npm run db:setup -- --baseline` | 이 방식을 처음 쓰는 기존 DB 에 한 번. 반영된 SQL 을 실행하지 않고 기록만 (`--baseline=0009` 는 0009 까지만 기록하고 0010 부터 적용) |
+| `npm run db:role` | 앱 역할 비밀번호 설정 · 권한 재적용 · BYPASSRLS 확인 |
+| ~~`npm run db:generate`~~ | 막혀 있다. 스키마 SQL 을 참고하려면 `npm run db:generate:review` (저장소 밖 출력) |
 | `npm run db:studio` | DB 내용 브라우저로 보기 |
 
 ## 설계 문서 — `claude/docs/`

@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { clientMeta } from "@/lib/auth";
 import { saveKioskContact } from "@/lib/domain/kiosk-orders";
-import { getKioskSession } from "@/lib/kiosk";
+import { requireKiosk } from "@/lib/kiosk";
 import { actionError } from "@/lib/action-error";
 
 export type ContactState = { ok?: boolean; error?: string };
@@ -14,11 +14,11 @@ export async function saveContactAction(
 ): Promise<ContactState> {
   let session;
   try {
-    session = await getKioskSession();
+    session = await requireKiosk("order");
   } catch {
     return { error: "연결을 확인하지 못했어요. 잠시 후 다시 신청해 주세요" };
   }
-  if (!session || session.mode !== "order")
+  if (!session)
     return { error: "기기를 다시 연결해 주세요" };
   const parsed = z
     .object({

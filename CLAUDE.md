@@ -25,11 +25,12 @@ PR 생성·머지·배포는 사용자 몫이다.
 
 ## 현재 작업
 
-- [ ] ⬜ [2026-09-10_한계정_여러부스_검토](claude/in-progress/2026-09-10_한계정_여러부스_검토/) — 검토 완료 · 1계정=1부스 유지 제안
+진행 중인 작업 목록은 **[`claude/in-progress/README.md`](claude/in-progress/README.md)** 한 곳에서 관리한다. 여기에 따로 적지 않는다.
+완료 목록은 [`claude/done/README.md`](claude/done/README.md) 다.
 
-**다음 작업: 화면 내용** — 로그인이 생겼으니 `requireAccount()` → `withBooth()` 로 데이터를 읽는다. 순서: B4 설정 → B3 메뉴 → B5·K0 기기 → 키오스크.
-
-> 인프라는 끝났다. 구조·재구축·사고 대응은
+> 코드 구조는 [`claude/docs/전체구조_코드.md`](claude/docs/전체구조_코드.md) 를 먼저 본다.
+> DB 재구축 명령은 [`08-architecture.md` §13.3](claude/docs/product/08-architecture.md) 이 최신이다 (인프라 가이드의 `drizzle-kit push` 단계는 더 이상 쓰지 않는다).
+> 인프라 구조·재구축·사고 대응은
 > [`인프라 가이드`](claude/done/2026-09/2026-W37_%2809.07-09.13%29/2026-09-09_인프라_구성_Supabase_Vercel/05_인프라_가이드.md) 를 본다.
 
 ## 프로젝트 상태
@@ -37,13 +38,13 @@ PR 생성·머지·배포는 사용자 몫이다.
 | 항목 | 상태 |
 |---|---|
 | 설계 문서 · 목업 | 완료 — 화면 25개 · 목업 40개(아트보드 91) |
-| 프로젝트 뼈대 | 완료 — 라우트 25개 골격, 빌드 통과 |
-| DB 스키마 | **DB 적용 완료** — 테이블 **14개** (`boothbell-dev` · 서울) · 2026.09.10 `session`·`password_reset` |
-| RLS 정책 **42개** | **적용·검증 완료** — 격리 테스트 14개 · 컬럼 권한으로 세션 위조 차단 |
+| 프로젝트 뼈대 | 완료 — 빌드 통과 · 라우트 목록은 `claude/docs/전체구조_코드.md` §4 |
+| DB 스키마 | 테이블 정의 정본은 `lib/db/schema.ts` · SQL 은 `drizzle/0000`~`0010` (빈 DB 재현 가능 · 적용 이력 `schema_migration`) · 개발 DB `boothbell-dev` baseline 완료 (2026.09.14) |
+| RLS 정책 | 정책 수 정본은 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` · 격리 테스트 `tests/isolation.test.ts` · 최소권한 `tests/rls-least-privilege.test.ts` |
 | 인증 | **완료** (2026.09.10) — A1 가입 · A2 로그인 · A3 재설정(Resend) · `/app` 보호 · 흐름 테스트 12개 |
-| UI 컴포넌트 | **20개** — 자체 6 + shadcn 14 (2026.09.09 도입) |
-| API | 4개 — health · 그로블 웹훅 · cron 2종 |
-| 화면 내용 | 인증 3개(A1·A2·A3)만 동작 · 나머지는 골격 |
+| UI 컴포넌트 | **15개** — 자체 6 + shadcn 9 · 쓰지 않던 drawer·tabs·table·chart·collapsible 은 2026.09.14 제거 |
+| API | `app/api/` — health · 그로블 웹훅 · cron 4종 (`vercel.json`) · 그 밖에 `/app/report/export` · `/k/status` |
+| 화면 내용 | 공개·인증·부스 어드민·키오스크·슈퍼어드민 화면 구현 · 결제 실연동·Storage·실제 문자 발송은 미완(fail-closed) · 상세는 `claude/done/README.md` |
 | Supabase | `jongtaelab/boothbell-dev` · `ap-northeast-2` |
 | Vercel | `jongtaelab/boothbell` · `icn1` · Pro 체험판 |
 | 브랜치 | `main` = **배포** · `develop` = 작업 (2026.09.09 전환) |
@@ -61,9 +62,11 @@ npm run build     # 빌드
 |---|---|
 | `withBooth()` 밖에서 `db` 직접 사용 | **격리가 조용히 깨진다.** 에러 없이 남의 부스 데이터가 보인다 |
 | `DATABASE_URL` 을 `postgres` 역할로 | **Supabase 의 postgres 는 BYPASSRLS.** 정책이 있어도 전부 우회한다 → `npm run db:role` |
-| 새 테이블 추가 | `drizzle/000N_*.sql` 로 **직접 쓰고** `0001_rls.sql`에 정책을 넣는다. 안 넣으면 그 테이블은 격리가 없다 → `npm run db:setup` |
+| 새 테이블 추가 | 새 번호 `drizzle/00NN_*.sql` 로 **직접 쓰고** `0001_rls.sql` 에 정책, `lib/db/schema.ts` 에도 정의한다(드리프트 테스트가 대조). 안 넣으면 그 테이블은 격리가 없다 → `npm run db:setup` |
+| **이미 적용된 `drizzle/*.sql` 수정** | 적용 이력의 checksum 이 달라져 `db:setup` 이 멈춘다. 바꿀 내용은 **새 번호 파일**로 쓴다 |
+| 기존 DB 에 `db:setup -- --baseline` | 실행하지 않고 "반영됨" 으로 기록한다. **그 DB 에 실제로 반영된 번호까지만** — 운영에 `0010` 이 없으면 `--baseline=0009` |
 | **`db:push` (drizzle-kit push)** | 🔴 **RLS 정책을 전부 지우고 RLS 를 끈다.** 확인 창도 없다. 그래서 막아뒀다 → `08` §13.1.4 |
-| 인증 경로에서 `withSystem` | 격리 예외는 `lib/auth/system.ts` 의 **5개뿐**이다. 늘리려면 먼저 문서에 이유를 쓴다 (테스트가 막는다) |
+| 인증 경로에서 `withSystem` | 인증 격리 예외는 `lib/auth/system.ts` 의 `AUTH_EXCEPTIONS` **7개뿐**이다. 늘리려면 먼저 문서에 이유를 쓴다 (테스트가 막는다) |
 | 화면·Server Action 의 권한 | `proxy.ts` 는 쿠키 유무만 본다. **데이터를 읽고 쓰는 곳마다 `requireAccount()` / `requireOwner()`** |
 | 문자 발송 코드 실행 | **실제로 나가고 과금된다.** 사용자 승인 없이 실행하지 않는다 |
 | 메일 발송 (Resend) | 실제로 나간다. 도메인 인증 전에는 가입 이메일로만 간다. 테스트는 `fetch` 를 가짜로 |
@@ -75,6 +78,7 @@ npm run build     # 빌드
 
 - [`claude/README.md`](claude/README.md) — 작업 규칙 (단일 진실)
 - [`claude/docs/`](claude/docs/) — **설계 문서 전부** (product · design · mockup · archive)
+- [`claude/docs/전체구조_코드.md`](claude/docs/전체구조_코드.md) — **지금 코드가 어떻게 생겼나** (계층 · 라우트 · 모듈 · 테스트)
 - [`claude/guides/`](claude/guides/) — AI 협업 방식
 - [`claude/templates/`](claude/templates/) — 문서 뼈대 5종
 - [`claude/in-progress/`](claude/in-progress/) — 진행 중

@@ -2,7 +2,8 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { Banner, Button, Card, Input, Label } from "@/components/ui";
-import { useOperationDialog } from "@/components/app/operation-dialog";
+import { useOperationDialog } from "@/components/app";
+import { formatDate, formatTime } from "@/lib/format";
 import { revokeSessionAction, rotateCodesAction } from "./actions";
 
 type Session = { id: string; createdAt: string; expiresAt: string; ip: string | null; userAgent: string | null };
@@ -22,7 +23,7 @@ export function SecurityManager({ sessions, currentId }: { sessions: Session[]; 
       <ul className="divide-y divide-ink-100">{sessions.map(session => <li key={session.id} className="space-y-2 py-4">
         <p className="font-semibold">{session.id === currentId ? "현재 기기" : "다른 기기"}</p>
         <p className="break-words text-sm text-ink-600">{session.userAgent ?? "기기 정보 없음"} · {session.ip ?? "IP 정보 없음"}</p>
-        <p className="text-sm text-ink-600">로그인 {session.createdAt} · 만료 {session.expiresAt}</p>
+        <p className="text-sm text-ink-600">로그인 {formatDate(session.createdAt)} {formatTime(session.createdAt)} · 만료 {formatDate(session.expiresAt)} {formatTime(session.expiresAt)}</p>
         {session.id !== currentId && <Button type="button" variant="ghost" disabled={pending} onClick={() => revoke(session.id)}>로그아웃</Button>}
       </li>)}</ul>
     </Card>

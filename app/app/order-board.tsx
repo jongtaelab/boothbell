@@ -1,16 +1,14 @@
 "use client";
 
-import { useOperationDialog } from "@/components/app/operation-dialog";
-
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Banknote, MoreHorizontal, Phone, ReceiptText, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { Pagination, SegmentControl, type Segment } from "@/components/app";
+import { Pagination, SegmentControl, useOperationDialog, type Segment } from "@/components/app";
 import { Badge, Button, Card, EmptyState } from "@/components/ui";
 import { formatTime, formatWon } from "@/lib/format";
 import { paidTarget, type OrderStatus, type OrderSteps } from "@/lib/order-status";
-import { changeOrderStatusAction, changePaymentAction, markRefundDoneAction, undoPaymentConfirmationAction } from "./operation-actions";
+import { changeOrderStatusAction, changePaymentAction, markRefundDoneAction, undoPaymentConfirmationAction } from "./_actions/operations";
 
 export type OperationOrder = {
   id: string; queueNumber: number; totalAmount: number; status: OrderStatus;

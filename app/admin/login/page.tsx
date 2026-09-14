@@ -5,7 +5,7 @@ import { Banner, Card } from "@/components/ui";
 import { adminConfigured, requireAdmin } from "@/lib/admin";
 import { AdminLoginForm } from "./admin-login-form";
 
-export const metadata: Metadata = { title: "관리자 로그인 · 부스벨" };
+export const metadata: Metadata = { title: "관리자 로그인" };
 
 export default async function Page() {
   if (await requireAdmin()) redirect("/admin");

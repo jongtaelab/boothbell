@@ -2,6 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin";
 import { BoothManager } from "./booth-manager";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "부스 상세" };
 
 export default async function Page({params}:{params:Promise<{id:string}>}) {
   if (!await requireAdmin()) redirect("/admin/login");

@@ -7,6 +7,9 @@ import { withBooth } from "@/lib/db/tx";
 import { teamSessionSummaries } from "@/lib/domain/team";
 import { authorize } from "@/lib/policy";
 import { TeamManager } from "./team-manager";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "팀원 · 권한" };
 
 export default async function Page() {
   const session = await requireOwner();

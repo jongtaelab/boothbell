@@ -13,6 +13,12 @@ describe("회원 탈퇴 입력 경계", () => {
     const result = await requestWithdrawal(fakeSession, { password: "secret", scope: "account", mode: "grace", confirmation: "삭제" });
     expect(result).toEqual({ ok: false, code: "INVALID_CONFIRMATION", error: "확인 문구가 올바르지 않습니다." });
   });
+
+  it("서버 정책이 허용하지 않으면 DB에 접근하기 전에 거부한다", async () => {
+    const input = { password: "secret", scope: "account", mode: "grace", confirmation: "탈퇴" } as const;
+    expect(await requestWithdrawal({ ...fakeSession, emailVerified: false }, input)).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(await requestWithdrawal({ ...fakeSession, boothStatus: "deleting" }, input)).toMatchObject({ ok: false, code: "FORBIDDEN" });
+  });
 });
 
 describe.skipIf(!HAS_DB)("회원 탈퇴 — 실 DB", () => {
@@ -55,6 +61,12 @@ describe.skipIf(!HAS_DB)("회원 탈퇴 — 실 DB", () => {
     const requested = await requestWithdrawal(s, { password: "withdrawal-pass-123!", scope: "account", mode: "grace", confirmation: "탈퇴" });
     expect(requested.ok).toBe(true);
     if (!requested.ok || !requested.recoveryToken) throw new Error("복구 토큰 없음");
+    const { withSuperadmin } = await import("@/lib/db/tx");
+    const audits = await withSuperadmin({ type: "superadmin", superadminId: "00000000-0000-0000-0000-00000000aaaa", reason: "탈퇴 감사 검증" }, (tx) => tx.execute(sql`
+      SELECT actor_type, actor_id FROM audit_log WHERE action = 'withdrawal.requested' AND target_id = ${ids.accountA}
+    `)) as unknown as { actor_type: string; actor_id: string }[];
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ actor_type: "account", actor_id: ids.accountA });
     const restored = await restoreWithdrawal(requested.recoveryToken, "withdrawal-pass-123!");
     expect(restored.ok).toBe(true);
     const { withSystem } = await import("@/lib/db/tx");

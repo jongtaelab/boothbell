@@ -1,16 +1,14 @@
 "use client";
 
-import { useOperationDialog } from "@/components/app/operation-dialog";
-
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, CookingPot, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { Pagination, SegmentControl, type Segment } from "@/components/app";
+import { Pagination, SegmentControl, useOperationDialog, type Segment } from "@/components/app";
 import { Badge, Button, Card, EmptyState } from "@/components/ui";
 import { formatTime, formatWon } from "@/lib/format";
 import type { OrderStatus } from "@/lib/order-status";
-import { changeOrderStatusAction, changePaymentAction } from "../operation-actions";
+import { changeOrderStatusAction, changePaymentAction } from "../_actions/operations";
 
 type CookingOrder = { id: string; queueNumber: number; totalAmount: number; status: OrderStatus; paymentMethod: "transfer" | "cash"; createdAt: Date; items: { name: string; quantity: number }[] };
 type Summary = { name: string; waiting: number; preparing: number };

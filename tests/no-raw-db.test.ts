@@ -97,6 +97,17 @@ describe("부스 격리 — 소스 규칙", () => {
     expect(offenders, `허용되지 않은 곳에서 withSystem 을 씁니다:\n  ${offenders.join("\n  ")}`).toEqual([]);
   });
 
+  it("RLS 문맥을 account 로 바꾸는 assumeAuthenticatedAccount 는 인증 성공 경로에서만 쓴다", () => {
+    // 가입·로그인(lib/auth)과 팀원 초대 수락(lib/team/service.ts)뿐이다.
+    // 다른 곳에서 쓰면 system 문맥에서 임의 계정으로 행세할 수 있다.
+    const allowed = (rel: string) => rel.startsWith("lib/auth/") || rel === "lib/team/service.ts";
+    const offenders = files
+      .map((f) => relative(ROOT, f))
+      .filter((rel) => !allowed(rel))
+      .filter((rel) => codeLines(readFileSync(join(ROOT, rel), "utf8")).some((l) => /\bassumeAuthenticatedAccount\b/.test(l)));
+    expect(offenders, `허용되지 않은 곳에서 assumeAuthenticatedAccount 를 씁니다:\n  ${offenders.join("\n  ")}`).toEqual([]);
+  });
+
   it("탈퇴 system 예외는 복구와 만료 처리 두 개뿐이다", () => {
     const src = readFileSync(join(ROOT, "lib/withdrawal/system.ts"), "utf8");
     const list = src.match(/WITHDRAWAL_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
@@ -154,7 +165,8 @@ describe("부스 격리 — 소스 규칙", () => {
 
   it("Server Action은 저장소나 부스 트랜잭션을 직접 호출하지 않는다", () => {
     // 쓰기 진입점은 domain service를 거쳐 정책·감사·트랜잭션을 한 덩어리로 적용한다.
-    const actionFiles = files.filter((file) => /\/actions\.tsx?$/.test(file));
+    // 파일 이름이 actions.ts 가 아니어도 "use server" 로 시작하면 Server Action 이다 (예: app/app/operation-actions.ts)
+    const actionFiles = files.filter((file) => /\/actions\.tsx?$/.test(file) || /^\s*["']use server["']/.test(readFileSync(file, "utf8")));
     const offenders = actionFiles
       .map((file) => relative(ROOT, file))
       .filter((rel) => {

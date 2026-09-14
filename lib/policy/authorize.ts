@@ -13,6 +13,9 @@ const STAFF = new Set<Capability>([
   "contact.read",
   "session.read-own",
   "session.revoke-own",
+  // 자기 계정 탈퇴 요청. 쓰기 목록(MUTATIONS)에 넣지 않는다 —
+  // 정지·종료·이용 기간 만료 부스의 사용자도 떠날 수 있어야 한다. 부스 삭제 가능 여부는 탈퇴 서비스가 따로 막는다.
+  "account.withdraw",
 ]);
 
 const OWNER = new Set<Capability>([

@@ -1,6 +1,6 @@
 "use client";
 
-import { useOperationDialog } from "@/components/app/operation-dialog";
+import { useOperationDialog } from "@/components/app";
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";

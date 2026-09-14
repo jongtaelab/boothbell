@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Badge, Banner, Button, Card, Input, Label } from "@/components/ui";
-import { useOperationDialog } from "@/components/app/operation-dialog";
+import { useOperationDialog } from "@/components/app";
 import { formatDate, formatWon } from "@/lib/format";
 import { STATUS_LABEL, PAYMENT_METHOD_LABEL } from "@/lib/order-status";
 import { readBoothAction, changeBoothAction, revealContactAction, type BoothDetail } from "./actions";

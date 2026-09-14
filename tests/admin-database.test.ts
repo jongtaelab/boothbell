@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
+import { allowDdl, hasOwnerDatabase, loadEnvLocal } from "./helpers/env";
 vi.mock("server-only",()=>({}));
 const browser=vi.hoisted(()=>({token:""}));
 vi.mock("next/headers",()=>({cookies:async()=>({get:()=>browser.token ? {value:browser.token} : undefined}),headers:async()=>({get:()=>null})}));
@@ -14,7 +14,7 @@ function otp(step:number) {
   return String((digest.readUInt32BE(digest[digest.length-1]!&15)&0x7fffffff)%1000000).padStart(6,"0");
 }
 
-describe.skipIf(!hasRealDatabase())("관리자 DB 인증·고권한 경계",{timeout:30000},()=>{
+describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{timeout:30000},()=>{
   const adminId=randomUUID(), boothId=randomUUID(), otherBooth=randomUUID(), accountId=randomUUID();
   let owner:ReturnType<typeof postgres>;
   let passwordHash:string;
@@ -37,7 +37,7 @@ describe.skipIf(!hasRealDatabase())("관리자 DB 인증·고권한 경계",{tim
   });
   afterAll(async()=>{
     if (!owner) return;
-    await owner.unsafe('DROP TRIGGER IF EXISTS admin_test_failure ON audit_log; DROP FUNCTION IF EXISTS admin_test_failure()');
+    if (allowDdl()) await owner.unsafe('DROP TRIGGER IF EXISTS admin_test_failure ON audit_log; DROP FUNCTION IF EXISTS admin_test_failure()');
     await owner`DELETE FROM booth WHERE id IN (${boothId},${otherBooth})`;
     // The immutable audit ledger intentionally survives fixture cleanup.
     // This entire isolated database is removed after verification.
@@ -92,7 +92,8 @@ describe.skipIf(!hasRealDatabase())("관리자 DB 인증·고권한 경계",{tim
     await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_set_booth_state(${randomUUID()}::uuid,${boothId}::uuid,true,'세션 거부 검증',NULL)`))).rejects.toThrow();
     await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,true,'',NULL)`))).rejects.toThrow();
   });
-  it("감사 기록 실패 시 부스 변경도 롤백한다",async()=>{
+  // 트리거를 만드는 검증 — 일회용 DB 에서만 (TEST_ALLOW_DDL=true)
+  it.skipIf(!allowDdl())("감사 기록 실패 시 부스 변경도 롤백한다",async()=>{
     await owner.unsafe(`CREATE FUNCTION admin_test_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.booth_id='${boothId}'::uuid AND NEW.action='admin.booth_suspended' THEN RAISE EXCEPTION 'forced failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER admin_test_failure BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION admin_test_failure()`);
     await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,true,'원자성 테스트',NULL)`))).rejects.toThrow();
     const [row]=await owner`SELECT status FROM booth WHERE id=${boothId}`;expect(row?.status).toBe("active");

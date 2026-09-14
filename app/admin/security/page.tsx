@@ -2,6 +2,9 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
 import { listAdminSessions } from "@/lib/admin/commands";
 import { SecurityManager } from "./security-manager";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "관리자 보안" };
 
 export default async function Page() {
   const identity = await requireAdmin();

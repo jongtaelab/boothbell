@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import {
-  account, auditLog, booth, businessDay, menuItem, order, passwordReset, session, subscription, withdrawalRequest,
+  account, booth, businessDay, menuItem, order, passwordReset, session, subscription, withdrawalRequest,
 } from "@/lib/db/schema";
-import type { ResolvedSession } from "@/lib/auth";
+import { accountAccess, boothContext, type ResolvedSession } from "@/lib/auth";
+import { writeAudit } from "@/lib/audit/write";
+import { authorize } from "@/lib/policy";
 import { verifyPassword } from "@/lib/auth/password";
 import { hashToken, newToken } from "@/lib/auth/token";
 import { withBooth } from "@/lib/db/tx";
@@ -11,7 +13,7 @@ import { withdrawalSystem } from "./system";
 
 const GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 export type WithdrawalErrorCode =
-  | "DISABLED" | "INVALID_CONFIRMATION" | "INVALID_PASSWORD" | "LAST_OWNER" | "OWNER_REMAINS"
+  | "DISABLED" | "FORBIDDEN" | "INVALID_CONFIRMATION" | "INVALID_PASSWORD" | "LAST_OWNER" | "OWNER_REMAINS"
   | "OPEN_BUSINESS_DAY" | "ACTIVE_ORDER" | "PENDING_REFUND" | "LINKED_SUBSCRIPTION"
   | "EXTERNAL_FILE" | "DUPLICATE" | "EXPIRED" | "NOT_FOUND" | "PURGE_FAILED";
 export type WithdrawalResult =
@@ -20,6 +22,7 @@ export type WithdrawalResult =
 
 const errors: Record<WithdrawalErrorCode, string> = {
   DISABLED: "운영 환경의 탈퇴 기능은 삭제 원장과 복구 절차가 마련될 때까지 비활성화되어 있습니다.",
+  FORBIDDEN: "탈퇴를 요청할 권한이 없습니다.",
   INVALID_CONFIRMATION: "확인 문구가 올바르지 않습니다.", INVALID_PASSWORD: "현재 비밀번호가 올바르지 않습니다.",
   LAST_OWNER: "마지막 소유자는 계정만 탈퇴할 수 없습니다. 부스 전체 탈퇴를 선택해 주세요.",
   OWNER_REMAINS: "다른 소유자가 남아 있을 때만 계정 탈퇴를 할 수 있습니다.",
@@ -41,6 +44,9 @@ export async function requestWithdrawal(
 ): Promise<WithdrawalResult> {
   if (!enabled()) return fail("DISABLED");
   if (input.confirmation.normalize("NFKC").trim() !== "탈퇴") return fail("INVALID_CONFIRMATION");
+  // 화면을 숨기는 것은 권한이 아니다. 서버 정책을 DB 에 닿기 전에 확인한다.
+  const permission = authorize(accountAccess(s), "account.withdraw");
+  if (!permission.allowed) return { ok: false, code: "FORBIDDEN", error: permission.reason };
 
   const snapshot = await withBooth({ type: "account", boothId: s.boothId, accountId: s.accountId, role: s.role }, async (tx) => {
     const [row] = await tx.select({ passwordHash: account.passwordHash, name: booth.name }).from(account)
@@ -80,9 +86,9 @@ export async function requestWithdrawal(
         previousBoothStatus: s.boothStatus, purgeAt, recoveryTokenHash: token ? hashToken(token) : null, idempotencyKey: randomUUID(),
       }).returning({ id: withdrawalRequest.id });
       if (!created) throw new Error("withdrawal_insert_failed");
-      await tx.insert(auditLog).values({
-        boothId: s.boothId, actorType: "account", actorId: s.accountId,
-        action: "withdrawal.requested", targetType: input.scope, targetId: input.scope === "account" ? s.accountId : s.boothId,
+      await writeAudit(tx, {
+        actor: boothContext(s), action: "withdrawal.requested",
+        targetType: input.scope, targetId: input.scope === "account" ? s.accountId : s.boothId,
         after: { requestId: created.id, mode: input.mode, purgeAt: purgeAt.toISOString() },
       });
       await tx.execute(sql`SELECT set_config('app.account_withdrawal', 'on', true)`);

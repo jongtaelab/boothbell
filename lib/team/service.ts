@@ -1,8 +1,11 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import { account, auditLog, booth, teamInvite } from "@/lib/db/schema";
+import { account, booth, teamInvite } from "@/lib/db/schema";
+import { writeAudit } from "@/lib/audit/write";
 import type { ClientMeta } from "@/lib/auth/audit";
 import { hashPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
+import { isUniqueViolation } from "@/lib/auth/errors";
+import { assumeAuthenticatedAccount } from "@/lib/auth/system";
 import { email as emailSchema, newPassword } from "@/lib/auth/validate";
 import { hashToken, isTokenShape, newToken } from "@/lib/auth/token";
 import { teamSystem } from "./system";
@@ -39,10 +42,21 @@ export async function acceptInvite(raw: unknown, meta: ClientMeta) {
       if (!created) throw new Error("계정을 만들지 못했습니다.");
       await tx.update(teamInvite).set({ usedAt: sql`now()` }).where(and(eq(teamInvite.id, invite.id), isNull(teamInvite.usedAt)));
       const newSession = await createSession(tx, { boothId: invite.boothId, accountId: created.id, meta });
-      await tx.insert(auditLog).values({ boothId: invite.boothId, actorType: "account", actorId: created.id, action: "team.invite_accepted", targetType: "account", targetId: created.id, ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300) ?? null });
+      // ★ 가입·로그인과 같은 순서다. system 문맥의 쓰기를 모두 끝낸 뒤 새 계정으로 문맥을 바꾸고
+      //   감사 기록을 남긴다. system 문맥에서 actor=account 행을 넣으면 audit_insert 정책이 거부해
+      //   트랜잭션 전체가 롤백된다 (2026-09-14 까지 초대 수락이 항상 실패한 원인).
+      await assumeAuthenticatedAccount(tx, { boothId: invite.boothId, accountId: created.id });
+      await writeAudit(tx, {
+        actor: { type: "account", boothId: invite.boothId, accountId: created.id, role: "staff" },
+        action: "team.invite_accepted", targetType: "account", targetId: created.id, meta,
+      });
       return { ok: true as const, ...newSession };
     });
-  } catch {
-    return { ok: false as const, error: "이미 가입된 이메일이거나 사용할 수 없는 초대입니다" };
+  } catch (e) {
+    // 계정 이메일은 전체 부스에서 하나다. 다른 부스에 이미 있으면 로그인하도록 안내한다.
+    if (isUniqueViolation(e, "account_email_uq")) {
+      return { ok: false as const, error: "이미 가입된 이메일입니다. 로그인해 주세요." };
+    }
+    throw e;
   }
 }

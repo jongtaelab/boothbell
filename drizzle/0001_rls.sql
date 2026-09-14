@@ -316,6 +316,12 @@ CREATE POLICY order_item_kiosk_insert ON "order_item" FOR INSERT
 DROP POLICY IF EXISTS order_item_superadmin_read ON "order_item";
 CREATE POLICY order_item_superadmin_read ON "order_item" FOR SELECT
   USING (app_actor() = 'superadmin');
+-- 정합성 감시(/api/cron/integrity)가 금액 불일치·고아 항목·부스 불일치(2·3·5번 검사)를 읽는다.
+-- 이 정책이 없으면 system 에게 order_item 이 0행으로 보여 격리 경보가 영원히 울리지 않는다 (2026-09-14 발견).
+-- 읽기만 준다. 쓰기는 키오스크 주문 경로 하나뿐이다.
+DROP POLICY IF EXISTS order_item_system_read ON "order_item";
+CREATE POLICY order_item_system_read ON "order_item" FOR SELECT
+  USING (app_actor() = 'system');
 
 -- ── business_day : 영업 시작 · 마감 · 시재 ───────────────────────────────
 ALTER TABLE "business_day" ENABLE ROW LEVEL SECURITY;
@@ -494,3 +500,12 @@ DROP POLICY IF EXISTS admin_recovery_insert ON admin_recovery_code;
 CREATE POLICY admin_recovery_insert ON admin_recovery_code FOR INSERT WITH CHECK (app_actor()='system');
 DROP POLICY IF EXISTS admin_recovery_consume ON admin_recovery_code;
 CREATE POLICY admin_recovery_consume ON admin_recovery_code FOR UPDATE USING (app_actor()='system') WITH CHECK (app_actor()='system');
+
+-- ── schema_migration : 적용 이력 (2026-09-14) ─────────────────────────────
+-- db:setup 이 소유자 연결로만 쓰고 읽는다. 앱 역할은 0002 에서 권한 자체를 회수한다.
+-- 정책이 하나도 없으면 db:setup 검사가 "정책 없는 테이블" 로 실패하므로 system 읽기만 둔다.
+ALTER TABLE "schema_migration" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "schema_migration" FORCE  ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS schema_migration_system_read ON "schema_migration";
+CREATE POLICY schema_migration_system_read ON "schema_migration" FOR SELECT
+  USING (app_actor() = 'system');

@@ -10,6 +10,8 @@
  *   → drizzle/0002_app_role.sql · docs/08-architecture.md §13.2.1
  *
  * 실행 순서 : db:setup → db:role
+ * 2026-09-14 부터 역할(drizzle/0000_role.sql)과 권한(0002)은 db:setup 이 이미 적용한다.
+ * 이 스크립트는 0002 를 한 번 더 적용(멱등)하고 비밀번호를 설정·확인한다.
  * 접속은 DIRECT_URL(소유자 postgres)로 한다. 역할 생성에 권한이 필요하다.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -87,6 +89,8 @@ async function main() {
     const missing = await sql<{ tablename: string }[]>`
       SELECT t.tablename FROM pg_tables t
       WHERE t.schemaname = 'public'
+        -- 적용 이력은 db:setup(소유자) 전용이라 앱 역할 권한을 일부러 회수했다 (0002)
+        AND t.tablename <> 'schema_migration'
         AND NOT has_table_privilege(${ROLE}, format('%I.%I', t.schemaname, t.tablename), 'SELECT')
     `;
     if (missing.length > 0) {

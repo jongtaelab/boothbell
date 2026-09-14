@@ -4,6 +4,9 @@ import { BellRing } from "lucide-react";
 import { Card } from "@/components/ui";
 import { getKioskSession } from "@/lib/kiosk";
 import { PairForm } from "./pair-form";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "기기 연결" };
 
 export default async function Page() {
   const session = await getKioskSession();

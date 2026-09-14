@@ -9,6 +9,9 @@ import { booth } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { authorize } from "@/lib/policy";
 import { SettingsForm } from "./settings-form";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "부스 설정" };
 
 export default async function Page() {
   const session = await requireOwner();

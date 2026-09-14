@@ -7,7 +7,7 @@ import { Check, Circle, Landmark, ListChecks, TabletSmartphone } from "lucide-re
 import { toast } from "sonner";
 import { Button, Card } from "@/components/ui";
 import type { SetupReadiness } from "@/lib/db/repo/booth";
-import { completeSetupAction } from "./operation-actions";
+import { completeSetupAction } from "./_actions/operations";
 
 const STEPS = [
   { key: "payment" as const, title: "입금 정보", description: "예금주·은행·계좌번호를 저장해요.", href: "/app/settings", action: "입금 정보 입력", icon: Landmark },

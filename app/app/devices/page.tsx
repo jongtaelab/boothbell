@@ -7,6 +7,9 @@ import { withBooth } from "@/lib/db/tx";
 import { smsDeliveryConfigured } from "@/lib/notify/config";
 import { authorize } from "@/lib/policy";
 import { DeviceManager } from "./device-manager";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "기기 관리" };
 
 export default async function Page() {
   const session = await requireOwner();

@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import { Badge, Card, Input } from "@/components/ui";
 import { adminData, adminRead } from "@/lib/admin";
 import { formatDate } from "@/lib/format";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "부스 목록" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
   const query = await searchParams;

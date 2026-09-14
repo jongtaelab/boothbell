@@ -7,6 +7,9 @@ import { booth } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { PrintButton } from "./print-button";
 import styles from "./payment-guide.module.css";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "결제 안내 인쇄" };
 
 export default async function PaymentGuidePage() {
   const session = await requireOwner();

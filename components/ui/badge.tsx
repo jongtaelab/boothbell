@@ -2,9 +2,9 @@
  * 상태 배지.
  * 완료는 초록이 아니라 회색이다 — 브랜드색과 충돌한다. (D-034)
  * PAID 와 PREPARING 은 배지 + 버튼 두 축으로 구분한다. (D-054)
+ * 주문 상태별 톤: PENDING=warn · PAID=waiting · PREPARING=cooking · COMPLETED=done · CANCELLED=danger
  */
 import { cn } from "@/lib/cn";
-import type { OrderStatus } from "@/lib/order-status";
 
 type Tone = "waiting" | "cooking" | "done" | "warn" | "danger" | "neutral";
 
@@ -17,11 +17,6 @@ const TONE: Record<Tone, string> = {
   neutral: "bg-ink-50 border-ink-200 text-ink-600",
 };
 
-const BY_STATUS: Record<OrderStatus, Tone> = {
-  PENDING: "warn", PAID: "waiting", PREPARING: "cooking",
-  COMPLETED: "done", CANCELLED: "danger",
-};
-
 export function Badge({ tone = "neutral", className, children }: {
   tone?: Tone; className?: string; children: React.ReactNode;
 }) {
@@ -31,8 +26,4 @@ export function Badge({ tone = "neutral", className, children }: {
       TONE[tone], className,
     )}>{children}</span>
   );
-}
-
-export function StatusBadge({ status, label }: { status: OrderStatus; label: string }) {
-  return <Badge tone={BY_STATUS[status]}>{label}</Badge>;
 }

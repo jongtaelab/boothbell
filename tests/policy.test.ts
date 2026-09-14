@@ -19,6 +19,19 @@ const kiosk = (mode: "order" | "display", overrides: Partial<AccessContext> = {}
 const allowed = (ctx: AccessContext, capability: Capability) => authorize(ctx, capability).allowed;
 
 describe("중앙 capability 정책", () => {
+  it("자기 계정 탈퇴는 정지·종료·만료 부스에서도 요청할 수 있고 탈퇴 처리 중·기기·관리자는 거부한다", () => {
+    for (const role of ["owner", "staff"] as const) {
+      expect(allowed(account(role), "account.withdraw")).toBe(true);
+      expect(allowed(account(role, { boothStatus: "closed" }), "account.withdraw")).toBe(true);
+      expect(allowed(account(role, { entitlement: "expired" }), "account.withdraw")).toBe(true);
+      expect(allowed(account(role, { boothStatus: "setup", entitlement: "none" }), "account.withdraw")).toBe(true);
+      expect(authorize(account(role, { boothStatus: "deleting" }), "account.withdraw")).toMatchObject({ allowed: false, code: "BOOTH_INACTIVE" });
+    }
+    expect(allowed(account("owner", { boothStatus: "suspended" }), "account.withdraw")).toBe(true);
+    expect(allowed(kiosk("order"), "account.withdraw")).toBe(false);
+    expect(allowed({ actor: { type: "superadmin", superadminId: "admin", reason: "검증" } }, "account.withdraw")).toBe(false);
+  });
+
   it("owner·staff의 미인증 및 인증 상태 누락은 모든 부스 권한에서 거부한다", () => {
     for (const role of ["owner", "staff"] as const) {
       for (const emailVerified of [false, undefined]) {

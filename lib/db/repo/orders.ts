@@ -9,7 +9,7 @@ import { and, asc, desc, eq, gt, gte, inArray, lte, or, sql } from "drizzle-orm"
 import { getTableColumns } from "drizzle-orm";
 import { booth, businessDay, order, orderItem, menuItem } from "../schema";
 import type { Tx } from "../tx";
-import { ConflictError } from "../context";
+import { ConflictError, DomainError } from "../context";
 import {
   assertTransition, computeChange, needsRefund,
   canChangePaymentMethod, cashEffectOfPaymentChange,
@@ -376,7 +376,7 @@ export async function changeStatus(
     patch.paidAt = sql`now()`;
     if (current.paymentMethod === "cash") {
       if (args.cashReceived == null)
-        throw new Error("받은 금액을 입력해 주세요.");
+        throw new DomainError("받은 금액을 입력해 주세요.");
       patch.cashReceived = args.cashReceived;
       patch.changeAmount = computeChange(
         current.totalAmount,
@@ -389,7 +389,7 @@ export async function changeStatus(
     patch.calledAt = sql`now()`;
   }
   if (args.to === "CANCELLED") {
-    if (!args.reason?.trim()) throw new Error("취소에는 사유가 필요합니다.");
+    if (!args.reason?.trim()) throw new DomainError("취소에는 사유가 필요합니다.");
     patch.cancelReason = args.reason;
     patch.cancelledAt = sql`now()`;
     if (needsRefund(args.from)) patch.refundAmount = sql`${order.totalAmount}`;
@@ -432,7 +432,7 @@ export async function changePaymentMethod(
 
   if (effect === "collect" && current.status !== "PENDING") {
     // 이미 결제 확인된 주문을 현금으로 돌리면 받은 금액이 있어야 한다
-    if (args.cashReceived == null) throw new Error("받은 금액을 입력해 주세요.");
+    if (args.cashReceived == null) throw new DomainError("받은 금액을 입력해 주세요.");
     patch.cashReceived = args.cashReceived;
     patch.changeAmount = computeChange(current.totalAmount, args.cashReceived);
   }

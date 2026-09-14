@@ -5,6 +5,7 @@ import { adminData, adminRead, requireAdmin } from "@/lib/admin";
 import { auditQuery, type AuditQuery } from "@/lib/audit/query";
 import { safeAuditPayload, type AuditPayload } from "@/lib/audit/events";
 import { formatDate, formatTime } from "@/lib/format";
+import type { Metadata } from "next";
 
 function Changes({ value }: { value: unknown }) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return <span>—</span>;
@@ -15,6 +16,8 @@ function Changes({ value }: { value: unknown }) {
     } catch { return <div key={key}>민감하거나 지원하지 않는 값 숨김</div>; }
   })}</dl>;
 }
+
+export const metadata: Metadata = { title: "감사 로그" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!await requireAdmin()) redirect("/admin/login");

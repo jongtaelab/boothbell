@@ -39,3 +39,16 @@ export class ConflictError extends Error {
     this.name = "ConflictError";
   }
 }
+
+/**
+ * 운영자·손님에게 그대로 보여줄 업무 규칙 위반 (400).
+ * Server Action 의 actionError() 가 이 문구를 통과시킨다. 내부 실패(쿼리 오류 등)에는 쓰지 않는다.
+ * ★ 이 파일은 import 가 없다. 클라이언트 컴포넌트가 가져오는 lib/order-status.ts 도 이걸 쓴다.
+ */
+export class DomainError extends Error {
+  readonly status = 400;
+  constructor(message: string) {
+    super(message);
+    this.name = "DomainError";
+  }
+}

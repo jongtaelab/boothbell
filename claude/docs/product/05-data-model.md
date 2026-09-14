@@ -24,7 +24,7 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
      └─ OrderItem
 
 부스 FK 밖의 시스템 원장 (탈퇴 구현 시)
- ├─ WithdrawalJob       탈퇴 단계·재시도. booth/account UUID는 남지만 FK는 없음
+ ├─ WithdrawalRequest   탈퇴 단계·재시도 (`withdrawal_request`). booth/account UUID는 남지만 FK는 없음
  └─ LegalBillingRecord  법정 보존 구독 거래기록. 활성 서비스와 별도 권한
 ```
 
@@ -51,6 +51,12 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 ---
 
 ## 2. ERD
+
+> **구현과 다른 곳 (2026.09.14)** — 테이블 정의 정본은 `lib/db/schema.ts`(22개) 다. 아래 그림은 설계 당시 모양이라 다음이 다르다.
+> - 그림에 없는 테이블: `email_verification` · `team_invite` · `notification_outbox` · `admin_session` · `admin_recovery_code`
+> - `business_day` · `queue_counter` · `notify_counter` 는 복합 PK 가 아니라 `id` 또는 고유 인덱스로 구현
+> - `SuperAdmin.recovery_codes_enc` 대신 해시만 저장하는 `admin_recovery_code` 테이블
+> - `WebhookEvent` 는 `provider` · `event_id` · `payload` · `signature_ok` · `error` 컬럼으로 구현 — `occurred_at` · `merchant_uid` 는 아직 없다 (그로블 실연동 작업)
 
 ```
 ┌────────────────────────┐
@@ -329,7 +335,7 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 
 | 컬럼 | 규칙 |
 |---|---|
-| `phone_enc` | **애플리케이션 레벨 암호화.** 평문 저장 금지. **조회는 account(staff·owner)만** — API 응답에서 kiosk·superadmin 에는 내려주지 않는다 (D-064) |
+| `phone_enc` | **애플리케이션 레벨 암호화.** 평문 저장 금지. **조회는 account(staff·owner)가 기본**이고, 슈퍼어드민은 목록에서 마스킹만 보고 사유를 남긴 1건만 공개한다(D-079) — API 응답에서 kiosk·superadmin 목록에는 내려주지 않는다 (D-064) |
 | `notify_consent` | 동의 없이는 입력 자체가 안 된다 |
 | `notify_status` | `none`(미입력) / `pending` / `sent` / `failed` / `skipped`(한도 소진) |
 | `notified_at` | 발송 시각 |
@@ -425,7 +431,7 @@ business_day
 | 대기번호 | `queue_counter` 는 그대로 `(booth_id, service_date)`. 영업 시작 = 새 `service_date` = **1부터** |
 | 주문 | `order.service_date` 는 열린 영업일의 값을 복사. 안 열려 있으면 **주문 생성 거부 (409)** |
 | 같은 날 재개 | 마감 후 같은 날 다시 열면 PK 충돌 → 같은 행을 **다시 연다** (`closed_at = NULL`). 대기번호 이어서 |
-| 마감 조건 | `PREPARING` 주문이 있으면 **409.** `PENDING` 은 마감이 일괄 취소한다 |
+| 마감 조건 | `PAID` · `PREPARING` 주문이 있으면 **409.** `PENDING` 은 마감이 일괄 취소한다 |
 | 권한 | staff · owner 모두 열고 닫을 수 있다 ([04 §2](04-tenancy-security.md)) |
 
 **예상 시재** (마감 때 계산해 `expected_cash` 에 저장)
@@ -642,7 +648,8 @@ CREATE INDEX idx_webhook_pending     ON webhook_event(received_at) WHERE process
 ### 7.2 세션 컨텍스트
 
 ```sql
-SET LOCAL app.actor_type = 'account';   -- account | kiosk | superadmin
+SET LOCAL app.actor_type = 'account';   -- account | kiosk | superadmin | system
+-- 구현은 app.account_id · app.account_role · app.kiosk_id · app.superadmin_id 도 쓴다 (lib/db/tx.ts)
 SET LOCAL app.booth_id   = '<uuid>';
 SET LOCAL app.kiosk_mode = 'order';     -- 키오스크일 때만: order | display
 ```
@@ -650,6 +657,9 @@ SET LOCAL app.kiosk_mode = 'order';     -- 키오스크일 때만: order | displ
 **`Tenant`가 사라지면서 컨텍스트 변수가 하나 줄었다.** 확인할 것이 `booth_id` 하나다.
 
 ### 7.3 정책
+
+> **정본은 `drizzle/0001_rls.sql`** 이다 (정책 수는 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES`). 아래 SQL 은 설계 당시 요약이라 다르다:
+> `order` 는 account 가 SELECT·UPDATE, superadmin 은 SELECT 만 · 키오스크 자기 주문 읽기 정책 추가 · `order_item` system 읽기(2026.09.14, 정합성 감시용).
 
 ```sql
 ALTER TABLE "order" ENABLE ROW LEVEL SECURITY;
@@ -722,7 +732,7 @@ CREATE POLICY bday_superadmin ON business_day
 > 애플리케이션에서 **금액·메뉴명·결제 방법·전화번호를 반환하지 않는다.** 공개 화면에 걸리는 기기이기 때문이다.
 
 > **전화번호는 컬럼 단위 제한이다.** RLS 는 행 단위이므로 `phone_enc` 는 API 에서 거른다 —
-> account(staff·owner) 응답에만 복호화해 내려주고, kiosk·superadmin 응답에는 넣지 않는다 (§4.10).
+> account(staff·owner) 응답에 복호화해 내려주고, kiosk 응답에는 넣지 않는다. 슈퍼어드민은 사유를 남긴 1건 공개만 한다 (§4.10 · D-079).
 
 ### 7.4 RLS는 테스트로 증명한다
 
@@ -772,7 +782,7 @@ ORDER BY 조리_대기 DESC NULLS LAST;
 | 주문·주문항목 | 구독 만료 후 90일. **부스 전체 탈퇴 시 안전 조건 확인 후 즉시** | 상세 삭제, 집계값만 보존. 단 탈퇴 시 집계값도 활성 서비스에서는 삭제 |
 | 계좌번호(암호화) | 구독 만료 후 90일 | 삭제 |
 | QR 이미지 | 구독 만료 후 90일 | 삭제 |
-| 팀원 계정 | 탈퇴 시 즉시 | 자기 계정 삭제. 마지막 owner는 부스 전체 탈퇴 절차 |
+| 팀원 계정 | 기본 7일 유예 후 (즉시 선택 가능) | 자기 계정 삭제. 마지막 owner는 부스 전체 탈퇴 절차 (D-081) |
 | **손님 전화번호** | **마감 후 7일** | **`phone_purge_at` 에 NULL. 마감 안 한 영업일은 주문일 +7일** |
 | 영업일(시재) | 구독 만료 후 90일 | 삭제. 집계값만 보존 |
 | 감사 로그 | 1년 | 개인정보 필드 우선 마스킹 |

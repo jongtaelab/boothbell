@@ -6,7 +6,7 @@ import { PolicyError } from "@/lib/policy";
 import { clientMeta } from "@/lib/auth";
 import { ConflictError } from "@/lib/db/context";
 import { createKioskOrder } from "@/lib/domain/kiosk-orders";
-import { getKioskSession } from "@/lib/kiosk";
+import { requireKiosk } from "@/lib/kiosk";
 
 type CreateResult =
   | { ok: true; orderId: string }
@@ -17,7 +17,7 @@ export async function createKioskOrderAction(
 ): Promise<CreateResult> {
   let session;
   try {
-    session = await getKioskSession();
+    session = await requireKiosk("order");
   } catch {
     return {
       ok: false,
@@ -25,7 +25,7 @@ export async function createKioskOrderAction(
       error: "연결을 확인하지 못했어요. 같은 주문을 다시 확인해 주세요",
     };
   }
-  if (!session || session.mode !== "order")
+  if (!session)
     return { ok: false, error: "기기를 다시 연결해 주세요", reauth: true };
   if (session.boothStatus !== "active")
     return {

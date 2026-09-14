@@ -18,11 +18,13 @@ export const AUDIT_ACTIONS = [
   "kiosk.mode_changed",
   "kiosk.revoked",
   "team.invited",
+  "team.invite_accepted",
   "team.invite_revoked",
   "team.role_changed",
   "team.sessions_revoked",
   "team.removed",
   "subscription.changed",
+  "withdrawal.requested",
   "admin.contact_revealed",
   "admin.booth_suspended",
 ] as const;

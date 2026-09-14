@@ -13,6 +13,8 @@
  *   PAID      = 회색 「조리 대기」 + [조리 시작] (외곽선) — 3단계에만 있다
  *   PREPARING = 초록 「조리 중」   + [완료]      (채움)
  */
+import { DomainError } from "@/lib/db/context";
+
 export const ORDER_STATUS = [
   "PENDING", "PAID", "PREPARING", "COMPLETED", "CANCELLED",
 ] as const;
@@ -69,7 +71,8 @@ export function assertTransition(
   orderSteps: OrderSteps = DEFAULT_ORDER_STEPS,
 ): void {
   if (!canTransition(from, to, orderSteps)) {
-    throw new Error(`허용되지 않는 상태 전이입니다: ${from} → ${to} (${orderSteps}단계)`);
+    // 운영자 화면이 오래된 상태이거나 부스가 처리 단계 설정을 바꾼 경우다. 내부 상태 이름은 보여주지 않는다.
+    throw new DomainError("지금 주문 상태나 처리 단계 설정에서는 할 수 없는 처리입니다. 화면을 새로고침해 주세요.");
   }
 }
 
@@ -141,7 +144,7 @@ export function computeChange(totalAmount: number, cashReceived: number): number
     throw new Error("금액은 원 단위 정수여야 합니다.");
   }
   if (cashReceived < totalAmount) {
-    throw new Error("주문 금액보다 적어요.");
+    throw new DomainError("주문 금액보다 적어요.");
   }
   return cashReceived - totalAmount;
 }

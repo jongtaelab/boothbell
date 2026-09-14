@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, Input, Label } from "@/components/ui";
-import { openBusinessDayAction } from "./operation-actions";
+import { openBusinessDayAction } from "./_actions/operations";
 
 export function StartBusinessDay({ boothName, today }: { boothName: string; today: string }) {
   const router = useRouter();

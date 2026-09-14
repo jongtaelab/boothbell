@@ -34,8 +34,8 @@ describe("입력 검증", () => {
     expect(signUpInput.safeParse({ email: "a@b.co", password: "0123456789", boothName: "가".repeat(41) }).success).toBe(false);
   });
 
-  it("로그인 후 이동은 같은 사이트의 /app 아래만 — open redirect 방지", () => {
-    for (const ok of ["/app", "/app/settings", "/app/menu/new"]) expect(safeNextPath(ok)).toBe(ok);
+  it("로그인 후 이동은 같은 사이트의 계정 화면만 — open redirect 방지", () => {
+    for (const ok of ["/app", "/app/settings", "/app/menu/new", "/plans", "/billing/return"]) expect(safeNextPath(ok)).toBe(ok);
     for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "/app/../admin",
                        "/app?x=1", "/login", "", undefined, "/app//evil.example", "javascript:alert(1)"]) {
       expect(safeNextPath(bad), String(bad)).toBe("/app");

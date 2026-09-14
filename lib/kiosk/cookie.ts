@@ -16,6 +16,7 @@ export async function setKioskCookie(token: string): Promise<void> {
   });
 }
 
+/** ★ 설정할 때와 같은 path 로 지운다. delete(name) 만 쓰면 path "/" 로 지워져 /k 쿠키가 남는다. */
 export async function clearKioskCookie(): Promise<void> {
-  (await cookies()).delete(KIOSK_COOKIE);
+  (await cookies()).delete({ name: KIOSK_COOKIE, path: "/k" });
 }

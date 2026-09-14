@@ -1,6 +1,9 @@
 # `claude/` 운영체계 — 부스벨
 
 > **새 세션은 이 파일부터 읽는다.**
+>
+> **2026.09.12 통합.** 한때 같은 운영체계를 `Codex/` 폴더에도 두었다가 `claude/` 하나로 합쳤다.
+> 저장소 루트의 `AGENTS.md` 는 다른 AI 도구용 진입점이며, 작업 규칙의 정본은 이 파일이다.
 > 코드베이스 밖에 "프로젝트 두뇌"를 둔다. 여기서 무엇을 · 왜 · 어떻게 · 얼마나 됐는지를 관리한다.
 
 해결하려는 문제 세 가지.
@@ -287,6 +290,7 @@ develop  ──push──▶  Vercel Preview     ──▶  Preview Supabase
 
 ```
 npx drizzle-kit push                      RLS 정책을 전부 지우고 RLS 를 끈다 (npm run db:push 는 막아뒀다)
+npx drizzle-kit generate                  drizzle/ 에 0000_*.sql · meta/ 가 생겨 번호 체계가 섞인다 (npm run db:generate 는 막아뒀다 · db:generate:review 사용)
 DATABASE_URL=<운영> npm run db:setup     운영 RLS 를 덮어쓴다
 git push --force                          이력을 잃는다
 ```
@@ -307,6 +311,7 @@ RLS · `lib/db/tx.ts` · `lib/db/repo/` 를 건드렸다면:
 | 위치 | 내용 |
 |---|---|
 | [`claude/docs/`](docs/) | **문서 지도** — 여기서 시작 |
+| [`docs/전체구조_코드.md`](docs/전체구조_코드.md) | 지금 코드 구조 — 계층 · 라우트 · 모듈 · 테스트 |
 | [`claude/guides/`](guides/) | AI 협업 방식 |
 | [`docs/product/`](docs/product/) | 설계 문서 13개 (제품·자금·보안·데이터·인프라) |
 | [`docs/design/`](docs/design/) | 색·타이포·레이아웃·상태 |

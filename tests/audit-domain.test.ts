@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
+import { allowDdl, hasOwnerDatabase, loadEnvLocal } from "./helpers/env";
 vi.mock("server-only", () => ({}));
 loadEnvLocal();
 
-describe.skipIf(!hasRealDatabase())("운영 감사 — 실 DB", { timeout: 30000 }, () => {
+describe.skipIf(!hasOwnerDatabase())("운영 감사 — 실 DB", { timeout: 30000 }, () => {
   const boothId = randomUUID();
   const accountId = randomUUID();
   let owner: ReturnType<typeof postgres>;
@@ -18,13 +18,13 @@ describe.skipIf(!hasRealDatabase())("운영 감사 — 실 DB", { timeout: 30000
     await owner`INSERT INTO account (id,booth_id,email,password_hash,role,name,email_verified) VALUES (${accountId},${boothId},${`${accountId}@example.invalid`},'test-hash','owner','검증',true)`;
   });
   afterAll(async () => {
-    await owner.unsafe('DROP TRIGGER IF EXISTS audit_test_failure ON audit_log; DROP FUNCTION IF EXISTS audit_test_failure()');
+    if (allowDdl()) await owner.unsafe('DROP TRIGGER IF EXISTS audit_test_failure ON audit_log; DROP FUNCTION IF EXISTS audit_test_failure()');
     await owner`DELETE FROM booth WHERE id=${boothId}`;
     await owner.end();
     const { getSqlClient } = await import("@/lib/db/client");
     await getSqlClient().end({ timeout: 5 });
   });
-  it("수정 전후·정렬·동시 변경을 기록하고 감사 실패는 업무까지 롤백한다", async () => {
+  it("수정 전후·정렬·동시 변경을 기록한다", async () => {
     const menu = await import("@/lib/domain/menu/service");
     const a = await menu.saveMenu(session, { name: "메뉴 A", price: 1000 });
     const b = await menu.saveMenu(session, { name: "메뉴 B", price: 2000 });
@@ -41,12 +41,17 @@ describe.skipIf(!hasRealDatabase())("운영 감사 — 실 DB", { timeout: 30000
     const first = changes.find((row) => row.before.price === 1500);
     expect(first).toBeDefined();
     expect(changes.some((row) => row.before.price === first?.after.price)).toBe(true);
+  });
+  // 트리거를 만드는 검증 — 일회용 DB 에서만 (TEST_ALLOW_DDL=true)
+  it.skipIf(!allowDdl())("감사 기록이 실패하면 업무 변경까지 롤백한다", async () => {
+    const menu = await import("@/lib/domain/menu/service");
+    const a = await menu.saveMenu(session, { name: "롤백 메뉴", price: 1000 });
     const [previous] = await owner`SELECT price FROM menu_item WHERE id=${a.id}`;
     await owner.unsafe(`CREATE FUNCTION audit_test_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.booth_id = '${boothId}'::uuid AND NEW.action='menu.updated' THEN RAISE EXCEPTION 'forced audit failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER audit_test_failure BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION audit_test_failure()`);
     await expect(menu.saveMenu(session, { id: a.id, name: "변경되면 안 됨", price: 9999 })).rejects.toThrow();
     const [unchanged] = await owner`SELECT name,price FROM menu_item WHERE id=${a.id}`;
     expect(unchanged?.price).toBe(previous?.price);
-    expect(unchanged?.name).toBe("메뉴 A");
+    expect(unchanged?.name).toBe("롤백 메뉴");
     await owner.unsafe('DROP TRIGGER audit_test_failure ON audit_log; DROP FUNCTION audit_test_failure()');
     const [count] = await owner`SELECT count(*)::int AS n FROM audit_log WHERE booth_id=${boothId}`;
     await expect(menu.saveMenu(session, { id: randomUUID(), name: "없음", price: 10 })).rejects.toThrow();

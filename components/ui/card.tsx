@@ -7,7 +7,3 @@ export function Card({ className, children, ...rest }: React.HTMLAttributes<HTML
     </div>
   );
 }
-
-export function CardTitle({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cn("text-[15px] font-bold text-ink-900", className)}>{children}</div>;
-}
