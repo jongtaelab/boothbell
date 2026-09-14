@@ -97,6 +97,17 @@ describe("부스 격리 — 소스 규칙", () => {
     expect(offenders, `허용되지 않은 곳에서 withSystem 을 씁니다:\n  ${offenders.join("\n  ")}`).toEqual([]);
   });
 
+  it("RLS 문맥을 account 로 바꾸는 assumeAuthenticatedAccount 는 인증 성공 경로에서만 쓴다", () => {
+    // 가입·로그인(lib/auth)과 팀원 초대 수락(lib/team/service.ts)뿐이다.
+    // 다른 곳에서 쓰면 system 문맥에서 임의 계정으로 행세할 수 있다.
+    const allowed = (rel: string) => rel.startsWith("lib/auth/") || rel === "lib/team/service.ts";
+    const offenders = files
+      .map((f) => relative(ROOT, f))
+      .filter((rel) => !allowed(rel))
+      .filter((rel) => codeLines(readFileSync(join(ROOT, rel), "utf8")).some((l) => /\bassumeAuthenticatedAccount\b/.test(l)));
+    expect(offenders, `허용되지 않은 곳에서 assumeAuthenticatedAccount 를 씁니다:\n  ${offenders.join("\n  ")}`).toEqual([]);
+  });
+
   it("탈퇴 system 예외는 복구와 만료 처리 두 개뿐이다", () => {
     const src = readFileSync(join(ROOT, "lib/withdrawal/system.ts"), "utf8");
     const list = src.match(/WITHDRAWAL_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
