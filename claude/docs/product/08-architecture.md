@@ -708,15 +708,37 @@ openssl rand -base64 32   # SESSION_SECRET 에 넣는다
 
 ### 13.3 스키마와 RLS 적용
 
-```bash
-# 빈 DB 에 처음 한 번만 — 초기 12개 테이블
-npx drizzle-kit push --force && npm run db:setup     # ★ 두 명령을 반드시 붙여서 (§13.1.4)
+> **2026.09.14 바뀜** — 빈 DB 도 저장소 SQL 만으로 만든다. **`drizzle-kit push` 단계는 없앴다.**
+> → `claude/in-progress/2026-09-14_DB_기초_재현/`
 
-# 그 뒤로는 이것만
-npm run db:setup    # 추가 테이블(0003_auth.sql) → RLS 정책(0001)   ★ 빠뜨리면 정책이 없다
-npm run db:role     # 앱 전용 역할 · 컬럼 권한                         ★ 빠뜨리면 정책이 있어도 무시된다 (§13.1.1)
-npm run verify      # 타입 검사 + 격리 규칙 테스트 + 실 DB 격리·인증 흐름
+```bash
+# 빈 DB · 이미 쓰던 DB 모두
+npm run db:setup    # 이력에 없는 SQL 적용 → RLS 정책(0001) → 권한(0002) → 검사   ★ 빠뜨리면 정책이 없다
+npm run db:role     # 앱 역할 비밀번호 · BYPASSRLS 확인                              ★ 앱이 postgres 로 붙으면 정책이 무시된다 (§13.1.1)
+npm run verify      # 타입 검사 + 격리 규칙 테스트 + 실 DB 격리·인증·드리프트
+
+# 이 방식을 처음 쓰는 기존 DB 에만 한 번 (이력 테이블이 없는 DB)
+npm run db:setup -- --baseline          # drizzle/ 의 SQL 이 모두 반영돼 있을 때
+npm run db:setup -- --baseline=0009     # 0009 까지만 반영돼 있을 때 — 0010 부터는 실제로 적용
 ```
+
+| 파일 | 적용 방식 |
+|---|---|
+| `0000_migration_journal.sql` | 적용 이력 테이블 `schema_migration` — 매번 (멱등) |
+| `0000_base.sql` · `0000_role.sql` · `0003`~ | **한 번만.** 파일별 트랜잭션, 성공하면 이력에 기록. 반영된 파일의 checksum 이 바뀌면 **실행 전에 멈춘다** |
+| `0001_rls.sql` → `0002_app_role.sql` | **매번 다시** — 정책은 DROP IF EXISTS + CREATE, 권한은 앞 파일이 REVOKE 한 것까지 되돌린다 |
+
+로컬에서 빈 DB 로 전부 확인하려면 (Docker) —
+
+```bash
+docker run -d --name boothbell-pg -e POSTGRES_PASSWORD=<로컬 비밀번호> -p 127.0.0.1:55432:5432 postgres:17
+DIRECT_URL=postgresql://postgres:<로컬 비밀번호>@127.0.0.1:55432/postgres \
+DATABASE_URL=postgresql://boothbell_app:<앱 비밀번호>@127.0.0.1:55432/postgres \
+APP_DB_PASSWORD=<앱 비밀번호> TEST_LOCAL_DATABASE=true TEST_ALLOW_DDL=true \
+  sh -c 'npm run db:setup && npm run db:role && npx vitest run'
+```
+
+CI(`.github/workflows/ci.yml`)도 같은 순서로 일회용 Postgres 에서 돈다.
 
 > **단계가 모두 필요하다.** 하나라도 빠지면 격리가 없고, **전부 에러 없이 조용히 실패한다.**
 > 테이블만 만들면 정책이 없어 전부 차단(고장)되고,
@@ -725,13 +747,13 @@ npm run verify      # 타입 검사 + 격리 규칙 테스트 + 실 DB 격리·�
 > 🔴 **`npm run db:push` 는 막혀 있다** (2026.09.10). RLS 가 걸린 DB 에 drizzle-kit push 를 하면
 > **정책을 전부 지우고 RLS 를 끈다** → §13.1.4. 새 테이블은 `drizzle/000N_*.sql` 로 직접 쓴다.
 
-`db:setup` 은 **몇 번을 돌려도 된다.** 각 `CREATE POLICY` 앞에 `DROP POLICY IF EXISTS` 가 있다.
-정책 수·누락 테이블·RLS 꺼진 테이블을 스크립트가 스스로 확인하고, 어긋나면 실패로 끝난다.
+`db:setup` 은 **몇 번을 돌려도 된다.** 한 번만 적용하는 파일은 이력으로 건너뛰고, 정책·권한은 매번 같은 결과로 다시 건다.
+정책 수·누락 테이블·RLS 꺼진 테이블·FORCE 누락을 스크립트가 스스로 확인하고, 어긋나면 실패로 끝난다.
 
 손으로 확인하려면 —
 
 ```sql
--- 정책이 42개인가
+-- 정책 수가 scripts/db-setup.ts 의 EXPECTED_POLICIES 와 같은가
 SELECT count(*) FROM pg_policies WHERE schemaname = 'public';
 
 -- RLS 가 켜지지 않은 테이블이 있는가 (0행이어야 한다)
@@ -744,7 +766,7 @@ WHERE schemaname = 'public' AND NOT rowsecurity;
 > 서브쿼리에 `schemaname` 조건이 없어서, 다른 스키마에 같은 이름의 테이블이 RLS 켜진 채 있으면
 > **`public` 쪽이 꺼져 있어도 결과에서 빠졌다.** 못 잡고 지나가는 방향으로 틀린 쿼리였다.
 
-> **정책 수(42)를 바꿨다면 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다.**
+> **정책을 추가·삭제했다면 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다** (2026.09.14 기준 80).
 > (37 → 42 : 2026.09.10 인증 — `session` 3 · `password_reset` 1 · `audit_log` system 읽기 1)
 > 숫자가 안 맞은 채로 두면 이 검증은 아무것도 못 잡는다.
 

@@ -290,6 +290,7 @@ develop  ──push──▶  Vercel Preview     ──▶  Preview Supabase
 
 ```
 npx drizzle-kit push                      RLS 정책을 전부 지우고 RLS 를 끈다 (npm run db:push 는 막아뒀다)
+npx drizzle-kit generate                  drizzle/ 에 0000_*.sql · meta/ 가 생겨 번호 체계가 섞인다 (npm run db:generate 는 막아뒀다 · db:generate:review 사용)
 DATABASE_URL=<운영> npm run db:setup     운영 RLS 를 덮어쓴다
 git push --force                          이력을 잃는다
 ```

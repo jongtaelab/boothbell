@@ -12,8 +12,9 @@
 ```bash
 cp .env.example .env.local     # 값을 채우세요
 npm install
-npm run db:setup               # 수동 마이그레이션 + RLS 정책  ★ db:push는 절대 사용 금지
-npm run db:role                # 앱 전용 DB 역할         ★ 빠뜨리면 정책이 무시됩니다
+npm run db:setup               # 저장소 SQL 로 테이블·정책·권한을 한 번에 (적용 이력으로 이미 한 것은 건너뜀)  ★ db:push 는 막혀 있다
+                               # 이 방식을 처음 쓰는 기존 DB 는 한 번만: npm run db:setup -- --baseline  (0009 까지만 있으면 --baseline=0009)
+npm run db:role                # 앱 역할 비밀번호 · BYPASSRLS 확인   ★ DATABASE_URL 은 반드시 boothbell_app
 npm run verify                 # 타입 검사 + 테스트
 npm run dev
 ```
@@ -98,8 +99,10 @@ RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 | `npm run dev` | 개발 서버 |
 | `npm run verify` | 타입 검사 + 테스트 (커밋 전에 돌리세요) |
 | ~~`npm run db:push`~~ | 🔴 **막혀 있습니다.** RLS 가 걸린 DB 에 쓰면 정책이 전부 지워집니다 → `08` §13.1.4 |
-| `npm run db:setup` | 수동 마이그레이션(`drizzle/0003`~`0010`) → RLS 정책 적용 · 검사 (정책 수는 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES`) |
-| `npm run db:role` | 앱 전용 DB 역할 · 컬럼 권한 |
+| `npm run db:setup` | 적용 이력(`schema_migration`)에 없는 `drizzle/00NN_*.sql` 을 파일별 트랜잭션으로 적용 → RLS 정책(`0001`) → 권한(`0002`) → 검사. 빈 DB 도 이것 하나로 만든다 · 정책 수는 `EXPECTED_POLICIES` |
+| `npm run db:setup -- --baseline` | 이 방식을 처음 쓰는 기존 DB 에 한 번. 반영된 SQL 을 실행하지 않고 기록만 (`--baseline=0009` 는 0009 까지만 기록하고 0010 부터 적용) |
+| `npm run db:role` | 앱 역할 비밀번호 설정 · 권한 재적용 · BYPASSRLS 확인 |
+| ~~`npm run db:generate`~~ | 막혀 있다. 스키마 SQL 을 참고하려면 `npm run db:generate:review` (저장소 밖 출력) |
 | `npm run db:studio` | DB 내용 브라우저로 보기 |
 
 ## 설계 문서 — `claude/docs/`

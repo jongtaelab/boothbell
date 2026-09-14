@@ -29,6 +29,7 @@ PR 생성·머지·배포는 사용자 몫이다.
 완료 목록은 [`claude/done/README.md`](claude/done/README.md) 다.
 
 > 코드 구조는 [`claude/docs/전체구조_코드.md`](claude/docs/전체구조_코드.md) 를 먼저 본다.
+> DB 재구축 명령은 [`08-architecture.md` §13.3](claude/docs/product/08-architecture.md) 이 최신이다 (인프라 가이드의 `drizzle-kit push` 단계는 더 이상 쓰지 않는다).
 > 인프라 구조·재구축·사고 대응은
 > [`인프라 가이드`](claude/done/2026-09/2026-W37_%2809.07-09.13%29/2026-09-09_인프라_구성_Supabase_Vercel/05_인프라_가이드.md) 를 본다.
 
@@ -38,7 +39,7 @@ PR 생성·머지·배포는 사용자 몫이다.
 |---|---|
 | 설계 문서 · 목업 | 완료 — 화면 25개 · 목업 40개(아트보드 91) |
 | 프로젝트 뼈대 | 완료 — 빌드 통과 · 라우트 목록은 `claude/docs/전체구조_코드.md` §4 |
-| DB 스키마 | 테이블 정의 정본은 `lib/db/schema.ts` · SQL 은 `drizzle/0001`~`0010` · 개발 DB `boothbell-dev` 에 0010 까지 적용 (2026.09.14) |
+| DB 스키마 | 테이블 정의 정본은 `lib/db/schema.ts` · SQL 은 `drizzle/0000`~`0010` (빈 DB 재현 가능 · 적용 이력 `schema_migration`) · 개발 DB `boothbell-dev` baseline 완료 (2026.09.14) |
 | RLS 정책 | 정책 수 정본은 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` · 격리 테스트 `tests/isolation.test.ts` · 최소권한 `tests/rls-least-privilege.test.ts` |
 | 인증 | **완료** (2026.09.10) — A1 가입 · A2 로그인 · A3 재설정(Resend) · `/app` 보호 · 흐름 테스트 12개 |
 | UI 컴포넌트 | **15개** — 자체 6 + shadcn 9 · 쓰지 않던 drawer·tabs·table·chart·collapsible 은 2026.09.14 제거 |
@@ -61,7 +62,9 @@ npm run build     # 빌드
 |---|---|
 | `withBooth()` 밖에서 `db` 직접 사용 | **격리가 조용히 깨진다.** 에러 없이 남의 부스 데이터가 보인다 |
 | `DATABASE_URL` 을 `postgres` 역할로 | **Supabase 의 postgres 는 BYPASSRLS.** 정책이 있어도 전부 우회한다 → `npm run db:role` |
-| 새 테이블 추가 | `drizzle/000N_*.sql` 로 **직접 쓰고** `0001_rls.sql`에 정책을 넣는다. 안 넣으면 그 테이블은 격리가 없다 → `npm run db:setup` |
+| 새 테이블 추가 | 새 번호 `drizzle/00NN_*.sql` 로 **직접 쓰고** `0001_rls.sql` 에 정책, `lib/db/schema.ts` 에도 정의한다(드리프트 테스트가 대조). 안 넣으면 그 테이블은 격리가 없다 → `npm run db:setup` |
+| **이미 적용된 `drizzle/*.sql` 수정** | 적용 이력의 checksum 이 달라져 `db:setup` 이 멈춘다. 바꿀 내용은 **새 번호 파일**로 쓴다 |
+| 기존 DB 에 `db:setup -- --baseline` | 실행하지 않고 "반영됨" 으로 기록한다. **그 DB 에 실제로 반영된 번호까지만** — 운영에 `0010` 이 없으면 `--baseline=0009` |
 | **`db:push` (drizzle-kit push)** | 🔴 **RLS 정책을 전부 지우고 RLS 를 끈다.** 확인 창도 없다. 그래서 막아뒀다 → `08` §13.1.4 |
 | 인증 경로에서 `withSystem` | 인증 격리 예외는 `lib/auth/system.ts` 의 `AUTH_EXCEPTIONS` **7개뿐**이다. 늘리려면 먼저 문서에 이유를 쓴다 (테스트가 막는다) |
 | 화면·Server Action 의 권한 | `proxy.ts` 는 쿠키 유무만 본다. **데이터를 읽고 쓰는 곳마다 `requireAccount()` / `requireOwner()`** |
