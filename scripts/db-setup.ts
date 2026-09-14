@@ -3,6 +3,7 @@
  *
  *   npm run db:setup                  아직 반영 안 된 SQL 을 순서대로 적용 → 정책(0001) → 권한(0002) → 검사
  *   npm run db:setup -- --baseline    기존 DB 에 처음 쓸 때 한 번: 이미 반영된 SQL 을 실행하지 않고 기록만 남긴다
+ *   npm run db:setup -- --baseline=0009  0009 까지만 반영된 DB: 0009 이하는 기록만, 그 뒤(0010 …)는 실제로 적용한다
  *   npm run db:role                   앱 역할 비밀번호 설정 · BYPASSRLS 확인
  *
  * 순서 (2026-09-14 재구성 → claude/in-progress/2026-09-14_DB_기초_재현/02_설계.md)
@@ -56,7 +57,14 @@ const ONCE = readdirSync(DIR)
   .filter((name) => /^\d{4}_[\w-]+\.sql$/.test(name) && name !== JOURNAL && !REPEATABLE.includes(name))
   .sort();
 
-const baseline = process.argv.includes("--baseline");
+/** `--baseline` 은 전부, `--baseline=0009` 는 번호 0009 이하만 "이미 반영됨" 으로 기록한다. */
+const baselineArg = process.argv.find((a) => a === "--baseline" || a.startsWith("--baseline="));
+const baseline = Boolean(baselineArg);
+const baselineThrough = baselineArg?.includes("=") ? baselineArg.split("=")[1]! : null;
+if (baselineThrough !== null && !/^\d{4}$/.test(baselineThrough)) {
+  console.error("--baseline=NNNN 은 네 자리 번호여야 합니다. 예: npm run db:setup -- --baseline=0009");
+  process.exit(1);
+}
 const sql = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
 
 type Row = { name: string; checksum: string; kind: string };
@@ -83,9 +91,10 @@ async function main() {
       return;
     }
 
-    const pending = ONCE.filter((name) => !recorded.has(name));
+    let pending = ONCE.filter((name) => !recorded.has(name));
     const hasBooth = (await sql<{ exists: boolean }[]>`SELECT to_regclass('public.booth') IS NOT NULL AS exists`)[0]?.exists === true;
     const onceRecorded = ONCE.some((name) => recorded.has(name));
+    let baselined = 0;
 
     // 2) 기존 DB 판정
     if (baseline) {
@@ -94,29 +103,34 @@ async function main() {
         process.exitCode = 1;
         return;
       }
-      for (const name of pending) {
+      const toRecord = pending.filter((name) => baselineThrough === null || name.slice(0, 4) <= baselineThrough);
+      for (const name of toRecord) {
         await sql`INSERT INTO schema_migration (name, checksum, kind) VALUES (${name}, ${checksum(name)}, 'baseline')`;
         console.log(`기록만 남깁니다 (baseline) … ${name}`);
       }
+      baselined = toRecord.length;
+      pending = pending.filter((name) => !toRecord.includes(name));
     } else if (hasBooth && !onceRecorded) {
       console.error(
         "이미 테이블이 있는데 적용 이력이 없습니다 (이 방식을 처음 쓰는 기존 DB).\n" +
-        "   이 DB 에 drizzle/ 의 SQL 이 모두 반영돼 있는지 확인한 뒤 한 번만 실행하세요:\n" +
-        "   npm run db:setup -- --baseline",
+        "   이 DB 에 어느 번호까지 반영돼 있는지 확인한 뒤 한 번만 실행하세요:\n" +
+        "   전부 반영돼 있으면   npm run db:setup -- --baseline\n" +
+        "   0009 까지만 있으면   npm run db:setup -- --baseline=0009   (0010 부터는 실제로 적용)",
       );
       process.exitCode = 1;
       return;
-    } else {
-      // 3) 아직 반영 안 된 파일을 순서대로 — 파일마다 트랜잭션 하나
-      for (const name of pending) {
-        console.log(`적용합니다 … ${name}`);
-        await sql.begin(async (tx) => {
-          await tx.unsafe(read(name));
-          await tx`INSERT INTO schema_migration (name, checksum, kind) VALUES (${name}, ${checksum(name)}, 'applied')`;
-        });
-      }
     }
-    const skipped = ONCE.length - pending.length;
+
+    // 3) 아직 반영 안 된 파일을 순서대로 — 파일마다 트랜잭션 하나
+    //    (--baseline=NNNN 이면 NNNN 뒤의 파일이 여기서 실제로 적용된다)
+    for (const name of pending) {
+      console.log(`적용합니다 … ${name}`);
+      await sql.begin(async (tx) => {
+        await tx.unsafe(read(name));
+        await tx`INSERT INTO schema_migration (name, checksum, kind) VALUES (${name}, ${checksum(name)}, 'applied')`;
+      });
+    }
+    const skipped = ONCE.length - pending.length - baselined;
     if (skipped > 0) console.log(`이미 반영된 파일 ${skipped}개는 건너뜁니다.`);
 
     // 4) 정책 → 권한은 매번 다시 적용한다
@@ -172,7 +186,7 @@ async function main() {
     const tables = (await sql<{ count: number }[]>`
       SELECT count(*)::int AS count FROM pg_tables WHERE schemaname = 'public'
     `)[0]?.count ?? 0;
-    console.log(`테이블 ${tables}개 · 새로 적용 ${baseline ? 0 : pending.length} · 기록만 ${baseline ? pending.length : 0} · 건너뜀 ${skipped}`);
+    console.log(`테이블 ${tables}개 · 새로 적용 ${pending.length} · 기록만 ${baselined} · 건너뜀 ${skipped}`);
     console.log("이제 'npm run db:role' 로 앱 역할 비밀번호를 확인한 뒤 'npm run verify' 로 격리를 확인하세요.");
   } catch (e) {
     console.error("적용 실패:", e instanceof Error ? e.message : e);
