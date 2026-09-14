@@ -22,12 +22,14 @@ DB 없이 화면만 볼 거면 `npm run dev` 만으로도 됩니다.
 
 ## 구조
 
+> 자세한 지도(계층 · 라우트 · 모듈 · 테스트)는 [`claude/docs/전체구조_코드.md`](claude/docs/전체구조_코드.md) 에 있다.
+
 ```
 app/                  화면 (App Router)
   page.tsx            P1 랜딩
   (auth)/             A1~A4 가입·로그인·재설정·인증
   app/                B1~B7 · B9 부스 어드민 (B8 활동 로그는 없다 — D-070)
-  k/                  K0~K4 키오스크·호출 화면
+  k/                  K0~K5 키오스크·호출 화면
   admin/              S0~S3 슈퍼어드민
 components/ui/        공통 부품 20개
                         자체 6 — 버튼·배지·카드·배너·스켈레톤·빈상태 (부스벨 규칙 포함)
@@ -35,7 +37,8 @@ components/ui/        공통 부품 20개
 lib/
   db/schema.ts        테이블 정의
   db/tx.ts            ★ 트랜잭션 + 부스 컨텍스트 — 격리의 중심
-  db/repo/            저장소. 화면은 여기만 부른다 (orders · menu · business-day)
+  db/repo/            저장소 9개 (orders · menu · business-day · booth · kiosk · team · notifications · webhooks · system)
+  domain/             쓰기 유스케이스. Server Action 은 여기를 지난다
   queue.ts            대기번호 원자적 발급 (영업일은 business_day 에서 온다)
   order-status.ts     주문 상태 머신
   crypto.ts           계좌·전화번호 암호화
@@ -94,7 +97,7 @@ RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 | `npm run dev` | 개발 서버 |
 | `npm run verify` | 타입 검사 + 테스트 (커밋 전에 돌리세요) |
 | ~~`npm run db:push`~~ | 🔴 **막혀 있습니다.** RLS 가 걸린 DB 에 쓰면 정책이 전부 지워집니다 → `08` §13.1.4 |
-| `npm run db:setup` | 수동 마이그레이션(`drizzle/0003`~`0009`) → RLS 정책(70개) 적용 · 검사 |
+| `npm run db:setup` | 수동 마이그레이션(`drizzle/0003`~`0010`) → RLS 정책 적용 · 검사 (정책 수는 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES`) |
 | `npm run db:role` | 앱 전용 DB 역할 · 컬럼 권한 |
 | `npm run db:studio` | DB 내용 브라우저로 보기 |
 
