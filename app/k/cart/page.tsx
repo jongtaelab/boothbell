@@ -8,6 +8,9 @@ import { kioskAccess, kioskContext, requireKioskPage } from "@/lib/kiosk";
 import { authorize } from "@/lib/policy";
 import { KioskUnavailable } from "../kiosk-unavailable";
 import { CartCheckout } from "./cart-checkout";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "장바구니" };
 
 export default async function Page() {
   const session = await requireKioskPage("order");

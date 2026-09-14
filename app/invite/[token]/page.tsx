@@ -2,6 +2,9 @@ import Link from "next/link";
 import { Card } from "@/components/ui";
 import { resolveInvite } from "@/lib/team";
 import { InviteForm } from "./invite-form";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "팀 초대" };
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

@@ -6,6 +6,9 @@ import { kioskAccess, kioskContext, requireKioskPage } from "@/lib/kiosk";
 import { authorize } from "@/lib/policy";
 import { KioskUnavailable } from "../kiosk-unavailable";
 import { MenuGrid } from "./menu-grid";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "메뉴" };
 
 export default async function Page() {
   const session = await requireKioskPage("order");

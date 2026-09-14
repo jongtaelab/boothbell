@@ -7,6 +7,9 @@ import { PageHeader, PageShell } from "@/components/app";
 import { Card } from "@/components/ui";
 import { ownSessionSummary } from "@/lib/domain/team";
 import { revokeOtherSessionsAction } from "./actions";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "내 계정" };
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ sessions?: string }> }) {
   const s = await requireAccount();

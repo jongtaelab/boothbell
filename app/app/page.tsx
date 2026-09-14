@@ -12,6 +12,9 @@ import { authorize } from "@/lib/policy";
 import { OrderBoard } from "./order-board";
 import { StartBusinessDay } from "./start-business-day";
 import { SetupChecklist } from "./setup-checklist";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "주문" };
 
 export default async function Page() {
   const session = await requireAccount();

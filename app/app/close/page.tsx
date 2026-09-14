@@ -8,6 +8,9 @@ import { withBooth } from "@/lib/db/tx";
 import { formatDate, formatWon } from "@/lib/format";
 import { authorize } from "@/lib/policy";
 import { CloseForm } from "./close-form";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "영업 마감" };
 
 export default async function Page() {
   const session = await requireAccount();

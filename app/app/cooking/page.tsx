@@ -9,6 +9,9 @@ import { formatTime } from "@/lib/format";
 import { showsCookingTab } from "@/lib/order-status";
 import { authorize } from "@/lib/policy";
 import { CookingBoard } from "./cooking-board";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "조리" };
 
 export default async function Page() {
   const session = await requireAccount();

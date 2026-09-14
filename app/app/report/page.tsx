@@ -9,6 +9,9 @@ import { businessDay, orders } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { formatPhone, formatTime, formatWon, todaySeoul } from "@/lib/format";
 import { PAYMENT_METHOD_LABEL, STATUS_LABEL } from "@/lib/order-status";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "판매 리포트" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; view?: string; status?: string }> }) {
   const session = await requireOwner();

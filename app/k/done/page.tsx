@@ -10,6 +10,9 @@ import { KioskUnavailable } from "../kiosk-unavailable";
 import { smsDeliveryConfigured } from "@/lib/notify/config";
 import { MissingOrder } from "./missing-order";
 import { DoneView } from "./done-view";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "결제 안내" };
 
 export default async function Page({
   searchParams,

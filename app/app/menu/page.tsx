@@ -6,6 +6,9 @@ import { menu } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { authorize } from "@/lib/policy";
 import { MenuManager } from "./menu-manager";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "메뉴 관리" };
 
 export default async function Page() {
   const session = await requireAccount();

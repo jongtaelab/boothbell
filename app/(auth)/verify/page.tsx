@@ -5,7 +5,7 @@ import { AuthShell } from "../_components/auth-shell";
 import { getSession, safeNextPath } from "@/lib/auth";
 import { VerifyEmail } from "./verify-email";
 
-export const metadata: Metadata = { title: "이메일 확인 · 부스벨" };
+export const metadata: Metadata = { title: "이메일 확인" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const next = safeNextPath((await searchParams).next);

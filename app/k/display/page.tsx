@@ -5,6 +5,9 @@ import { withBooth } from "@/lib/db/tx";
 import { kioskAccess, kioskContext, requireKioskPage } from "@/lib/kiosk";
 import { authorize } from "@/lib/policy";
 import { DisplayBoard } from "./display-board";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "호출 화면" };
 
 export default async function Page() {
   const session = await requireKioskPage("display");
