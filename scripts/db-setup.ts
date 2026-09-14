@@ -1,7 +1,7 @@
 /**
  * DB 설정 — 추가 테이블(DDL)을 만들고 RLS 정책을 넣는다.
  *
- *   npm run db:setup     0003~0009 수동 DDL → 0001_rls.sql(정책)   ← 이 스크립트
+ *   npm run db:setup     0003~0010 수동 DDL → 0001_rls.sql(정책)   ← 이 스크립트
  *   npm run db:role      0002_app_role.sql(앱 역할 · 권한)
  *
  * ★ db:push(drizzle-kit)는 막아뒀다. RLS 가 걸린 DB 에 push 하면 drizzle-kit 이
@@ -37,7 +37,7 @@ if (!url) {
  *   grep -c "^CREATE POLICY" drizzle/0001_rls.sql
  * 정책을 추가·삭제하면 이 숫자도 같이 고친다. → docs/08-architecture.md §13.3
  */
-const EXPECTED_POLICIES = 78;
+const EXPECTED_POLICIES = 79;
 
 /** 정책보다 먼저 돌리는 DDL. 정책이 붙을 테이블이 먼저 있어야 한다. */
 const DDL_FILES = ["0003_auth.sql", "0004_withdrawal.sql", "0005_kiosk_pairing.sql", "0006_team_invite.sql", "0007_backend_hardening.sql", "0008_email_verification.sql", "0009_notification_outbox.sql", "0010_superadmin.sql"];

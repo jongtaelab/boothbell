@@ -316,6 +316,12 @@ CREATE POLICY order_item_kiosk_insert ON "order_item" FOR INSERT
 DROP POLICY IF EXISTS order_item_superadmin_read ON "order_item";
 CREATE POLICY order_item_superadmin_read ON "order_item" FOR SELECT
   USING (app_actor() = 'superadmin');
+-- 정합성 감시(/api/cron/integrity)가 금액 불일치·고아 항목·부스 불일치(2·3·5번 검사)를 읽는다.
+-- 이 정책이 없으면 system 에게 order_item 이 0행으로 보여 격리 경보가 영원히 울리지 않는다 (2026-09-14 발견).
+-- 읽기만 준다. 쓰기는 키오스크 주문 경로 하나뿐이다.
+DROP POLICY IF EXISTS order_item_system_read ON "order_item";
+CREATE POLICY order_item_system_read ON "order_item" FOR SELECT
+  USING (app_actor() = 'system');
 
 -- ── business_day : 영업 시작 · 마감 · 시재 ───────────────────────────────
 ALTER TABLE "business_day" ENABLE ROW LEVEL SECURITY;
