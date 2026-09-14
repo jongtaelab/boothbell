@@ -288,7 +288,7 @@ export const order = pgTable("order", {
   idempotencyKey: text("idempotency_key").notNull(),
   payerMemo:      text("payer_memo"),
 
-  // 결제 — 손님이 K2 에서 고른다. PENDING 에서만 바꿀 수 있다.
+  // 결제 — 손님이 K2 에서 고른다. PENDING · PAID · PREPARING 에서 바꿀 수 있고 시재가 함께 움직인다 (D-076).
   paymentMethod: paymentMethod("payment_method").notNull().default("transfer"),
   cashReceived:  integer("cash_received"),   // 현금으로 받은 금액
   changeAmount:  integer("change_amount"),   // 거스름돈 = cash_received − total_amount
