@@ -24,6 +24,7 @@ export const AUDIT_ACTIONS = [
   "team.sessions_revoked",
   "team.removed",
   "subscription.changed",
+  "withdrawal.requested",
   "admin.contact_revealed",
   "admin.booth_suspended",
 ] as const;
