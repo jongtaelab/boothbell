@@ -1,19 +1,16 @@
 import { unavailableReason } from "@/lib/kiosk/view";
 /** K2. 장바구니와 결제 방법 선택. */
-import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { booth, businessDay, menu } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
-import { getKioskSession, kioskAccess, kioskContext } from "@/lib/kiosk";
+import { kioskAccess, kioskContext, requireKioskPage } from "@/lib/kiosk";
 import { authorize } from "@/lib/policy";
 import { KioskUnavailable } from "../kiosk-unavailable";
 import { CartCheckout } from "./cart-checkout";
 
 export default async function Page() {
-  const session = await getKioskSession();
-  if (!session) redirect("/k/pair");
-  if (session.mode !== "order") redirect("/k/display");
+  const session = await requireKioskPage("order");
   if (!authorize(kioskAccess(session), "order.create").allowed)
     return <KioskUnavailable boothName={session.boothName} reason={unavailableReason(session)} />;
   const data = await withBooth(kioskContext(session), async (tx) => ({

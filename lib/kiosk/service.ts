@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { redirect } from "next/navigation";
 import { and, count, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { auditLog, booth, kiosk } from "@/lib/db/schema";
 import type { BoothContext } from "@/lib/db/context";
@@ -174,9 +175,24 @@ export async function resolveKioskToken(
 
 export const getKioskSession = cache(async () => resolveKioskToken(await readKioskToken()));
 
+/**
+ * Server Action · 라우트용 — 세션이 없거나 모드가 다르면 null.
+ * 결과 객체로 오류를 돌려줘야 하는 곳에서 쓴다 (리다이렉트하지 않는다).
+ */
 export async function requireKiosk(mode?: "order" | "display"): Promise<KioskSession | null> {
   const session = await getKioskSession();
   if (!session || (mode && session.mode !== mode)) return null;
+  return session;
+}
+
+/**
+ * 기기 화면(page)용 — 세션이 없으면 페어링, 모드가 다르면 그 모드의 화면으로 보낸다.
+ * ★ redirect 는 예외로 동작한다. try/catch 안에서 부르지 않는다.
+ */
+export async function requireKioskPage(mode: "order" | "display"): Promise<KioskSession> {
+  const session = await getKioskSession();
+  if (!session) redirect("/k/pair");
+  if (session.mode !== mode) redirect(mode === "order" ? "/k/display" : "/k/menu");
   return session;
 }
 
