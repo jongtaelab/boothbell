@@ -216,7 +216,8 @@ export const withdrawalRequest = pgTable("withdrawal_request", {
   previousBoothStatus: text("previous_booth_status"),
   purgeAt: timestamp("purge_at", { withTimezone: true }).notNull(),
   recoveryTokenHash: text("recovery_token_hash"),
-  idempotencyKey: text("idempotency_key").notNull(),
+  // 실제 DB 는 0004 의 컬럼 UNIQUE 제약(Postgres 기본 이름)이다. 드리프트 테스트가 이 이름을 대조한다 (2026-09-14)
+  idempotencyKey: text("idempotency_key").notNull().unique("withdrawal_request_idempotency_key_key"),
   attempts: integer("attempts").notNull().default(0),
   lastErrorCode: text("last_error_code"),
   requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
@@ -224,7 +225,6 @@ export const withdrawalRequest = pgTable("withdrawal_request", {
   completedAt: timestamp("completed_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
-  uniqueIndex("withdrawal_idempotency_uq").on(t.idempotencyKey),
   uniqueIndex("withdrawal_recovery_token_uq").on(t.recoveryTokenHash),
   index("withdrawal_due_idx").on(t.status, t.purgeAt),
 ]);
