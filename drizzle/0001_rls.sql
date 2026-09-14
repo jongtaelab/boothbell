@@ -500,3 +500,12 @@ DROP POLICY IF EXISTS admin_recovery_insert ON admin_recovery_code;
 CREATE POLICY admin_recovery_insert ON admin_recovery_code FOR INSERT WITH CHECK (app_actor()='system');
 DROP POLICY IF EXISTS admin_recovery_consume ON admin_recovery_code;
 CREATE POLICY admin_recovery_consume ON admin_recovery_code FOR UPDATE USING (app_actor()='system') WITH CHECK (app_actor()='system');
+
+-- ── schema_migration : 적용 이력 (2026-09-14) ─────────────────────────────
+-- db:setup 이 소유자 연결로만 쓰고 읽는다. 앱 역할은 0002 에서 권한 자체를 회수한다.
+-- 정책이 하나도 없으면 db:setup 검사가 "정책 없는 테이블" 로 실패하므로 system 읽기만 둔다.
+ALTER TABLE "schema_migration" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "schema_migration" FORCE  ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS schema_migration_system_read ON "schema_migration";
+CREATE POLICY schema_migration_system_read ON "schema_migration" FOR SELECT
+  USING (app_actor() = 'system');

@@ -12,6 +12,10 @@
 --   DIRECT_URL   (마이그레이션 · 5432) → postgres      ← DDL 에는 소유자가 필요
 --
 -- 몇 번을 돌려도 같은 결과가 되도록 썼다.
+--
+-- ★ 2026-09-14 부터 db:setup 이 모든 SQL 을 적용한 뒤 이 파일을 매번 다시 적용한다.
+--   0010 등이 REVOKE 로 권한을 회수해도 같은 실행 안에서 곧바로 되돌아온다.
+--   db:role 은 이 파일을 한 번 더 적용하고 비밀번호만 설정한다.
 -- ═══════════════════════════════════════════════════════════════
 
 -- 역할 (비밀번호는 scripts/db-role.ts 가 따로 넣는다) --------------------
@@ -84,3 +88,6 @@ GRANT EXECUTE ON FUNCTION require_live_admin(uuid) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_set_booth_state(uuid,uuid,boolean,text,text) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_adjust_subscription(uuid,uuid,uuid,timestamptz,text,text,text) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_reveal_contact(uuid,uuid,uuid,text,text) TO boothbell_app;
+
+-- 적용 이력은 db:setup(소유자)만 쓴다. 기본 권한으로 받은 것을 회수한다 (2026-09-14).
+REVOKE ALL ON "schema_migration" FROM boothbell_app;

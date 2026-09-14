@@ -425,8 +425,17 @@ export const webhookEvent = pgTable("webhook_event", {
   index("webhook_unprocessed_idx").on(t.processedAt),
 ]);
 
+/* ── SchemaMigration : db:setup 의 적용 이력 (drizzle/0000_migration_journal.sql) ──
+ * 앱 코드는 읽지도 쓰지도 않는다 (0002 에서 앱 역할 권한 회수). 드리프트 테스트 대상으로만 정의한다. */
+export const schemaMigration = pgTable("schema_migration", {
+  name:      text("name").primaryKey(),
+  checksum:  text("checksum").notNull(),
+  kind:      text("kind").notNull(),
+  appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const schema = {
   booth, account, session, passwordReset, emailVerification, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, notificationOutbox, auditLog, webhookEvent,
-  superAdmin, adminSession, adminRecoveryCode,
+  superAdmin, adminSession, adminRecoveryCode, schemaMigration,
 };
