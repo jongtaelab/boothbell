@@ -14,3 +14,9 @@ out/
 # 개인 AI·편집기 도구 설정 — 저장소 규칙은 CLAUDE.md 가 정본이다 (2026-09-15 S2-4)
 .codex/
 .vscode/
+
+# 브라우저 E2E 실패 산출물 (스크린샷·영상·trace) — 커밋하지 않는다
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
