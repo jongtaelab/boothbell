@@ -6,7 +6,7 @@
  * 사용자는 "이미 가입된 이메일" 로만 봤다. 이 경로를 실행하는 테스트가 없었다.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
 
