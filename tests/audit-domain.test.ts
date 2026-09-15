@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { allowDdl, hasOwnerDatabase, loadEnvLocal } from "./helpers/env";
-vi.mock("server-only", () => ({}));
 loadEnvLocal();
 
 describe.skipIf(!hasOwnerDatabase())("운영 감사 — 실 DB", { timeout: 30000 }, () => {
@@ -65,7 +64,9 @@ describe.skipIf(!hasOwnerDatabase())("운영 감사 — 실 DB", { timeout: 3000
     await withBooth(ctx, async (tx) => {
       for (let i = 0; i < 55; i++) await writeAudit(tx, { actor: ctx, action: "menu.sold_out_changed", targetType: "menu_item", after: { index: i } });
     });
-    const at = new Date().toISOString();
+    // 기준 시각은 DB 시계로 — created_at 도 DB 가 쓴다. 로컬 시계가 몇 초 늦으면 방금 쓴 행이 걸러졌다 (2026-09-15)
+    const [clock] = await owner`SELECT now() AS now`;
+    const at = new Date(clock!.now).toISOString();
     const query = { boothId, action: "menu.sold_out_changed", at, page: 1 };
     const first = await withSuperadmin(admin, (tx) => audit(tx, query));
     expect(first.rows).toHaveLength(50);
