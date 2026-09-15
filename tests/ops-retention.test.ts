@@ -164,12 +164,14 @@ describe.skipIf(!hasOwnerDatabase())("보존·파기·경보 — 실 DB", { time
     expect(failed).toMatchObject({ ok: false, errorCode: "PostgresError" });
     const partial = await runJob("purge-phones", async () => ({ processed: 3, errorCode: "RETENTION_GROUP_FAILED" }));
     expect(partial).toMatchObject({ ok: false, errorCode: "RETENTION_GROUP_FAILED" });
+    const [okId, failedId, partialId] = [ok.runId!, failed.runId!, partial.runId!];
+    expect([okId, failedId, partialId].every(Boolean)).toBe(true);
     const rows = await owner<{ id: string; status: string; processed: number; error_code: string | null; details: unknown; finished_at: Date | null }[]>`
-      SELECT id, status, processed, error_code, details, finished_at FROM ops_job_run WHERE id IN (${ok.runId}, ${failed.runId}, ${partial.runId})`;
+      SELECT id, status, processed, error_code, details, finished_at FROM ops_job_run WHERE id IN (${okId}, ${failedId}, ${partialId})`;
     const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
-    expect(byId[ok.runId]).toMatchObject({ status: "succeeded", processed: 7, error_code: null, details: { purged: 7 } });
-    expect(byId[failed.runId]).toMatchObject({ status: "failed", processed: 0, error_code: "PostgresError" });
-    expect(byId[partial.runId]).toMatchObject({ status: "failed", processed: 3, error_code: "RETENTION_GROUP_FAILED" });
+    expect(byId[okId]).toMatchObject({ status: "succeeded", processed: 7, error_code: null, details: { purged: 7 } });
+    expect(byId[failedId]).toMatchObject({ status: "failed", processed: 0, error_code: "PostgresError" });
+    expect(byId[partialId]).toMatchObject({ status: "failed", processed: 3, error_code: "RETENTION_GROUP_FAILED" });
     expect(JSON.stringify(rows)).not.toMatch(/0101234|0109999/);
     expect(rows.every((r) => r.finished_at !== null)).toBe(true);
   });
