@@ -1,3 +1,5 @@
+import "server-only";
+
 import { withSystem, type Tx } from "@/lib/db/tx";
 
 export const TEAM_SYSTEM_EXCEPTIONS = ["resolveInvite", "acceptInvite"] as const;

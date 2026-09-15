@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
 
-vi.mock("server-only", () => ({}));
 loadEnvLocal();
 const HAS_DB = hasRealDatabase() && !!process.env.SESSION_SECRET;
 const RUN = randomUUID().slice(0, 8);

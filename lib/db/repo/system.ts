@@ -6,6 +6,8 @@
  *
  * 출처: docs/10-operations.md §2.2 · docs/11-legal-privacy.md §4
  */
+import "server-only";
+
 import { sql } from "drizzle-orm";
 import type { Tx } from "../tx";
 

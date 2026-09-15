@@ -3,7 +3,6 @@ import postgres from "postgres";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { allowDdl, hasOwnerDatabase, loadEnvLocal } from "./helpers/env";
-vi.mock("server-only",()=>({}));
 const browser=vi.hoisted(()=>({token:""}));
 vi.mock("next/headers",()=>({cookies:async()=>({get:()=>browser.token ? {value:browser.token} : undefined}),headers:async()=>({get:()=>null})}));
 loadEnvLocal();

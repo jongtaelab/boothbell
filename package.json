@@ -12,6 +12,7 @@
     "db:generate:review": "drizzle-kit generate --dialect postgresql --schema ./lib/db/schema.ts --out ${TMPDIR:-/tmp}/boothbell-drizzle-review",
     "db:push": "echo '⛔ db:push 는 막혀 있습니다. RLS 가 걸린 DB 에 drizzle-kit push 를 하면 정책을 전부 지우고 RLS 를 끕니다. 새 테이블은 drizzle/000N_*.sql 로 쓰고 npm run db:setup — docs/08-architecture.md §13.1.4' >&2 && exit 1",
     "admin:bootstrap": "tsx scripts/admin-bootstrap.ts",
+    "preview:home": "tsx scripts/preview-home.tsx",
     "db:studio": "drizzle-kit studio",
     "db:setup": "tsx scripts/db-setup.ts",
     "db:role": "tsx scripts/db-role.ts",
@@ -29,6 +30,7 @@
     "radix-ui": "^1.6.7",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "server-only": "0.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^2.6.0",
     "zod": "^3.24.1"

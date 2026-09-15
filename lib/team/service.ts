@@ -1,3 +1,5 @@
+import "server-only";
+
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { account, booth, teamInvite } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/write";

@@ -52,6 +52,18 @@
       "lib/db/repo/orders.ts"
     ]
   },
+  "serverOnlyMissing": {
+    "_규칙": "lib/**/service.ts · system.ts 는 import \"server-only\" 로 시작한다 (남은 작업 W3 · S1-3). 2026-09-15 전부 넣어 빈 목록으로 시작",
+    "files": []
+  },
+  "scriptsOwnerConnection": {
+    "_규칙": "scripts/ 에서 postgres() 로 DB 에 직접 붙는 것은 소유자 연결이 필요한 스크립트뿐이다 (남은 작업 W3 · S1-4). 줄어들기만 한다",
+    "files": [
+      "scripts/admin-bootstrap.ts",
+      "scripts/db-role.ts",
+      "scripts/db-setup.ts"
+    ]
+  },
   "cssColorLiterals": {
     "_규칙": "app/globals.css 밖의 CSS 는 색을 직접 쓰지 않고 토큰을 쓴다. 숫자는 파일별 현재 개수 상한 (진단 C-2)",
     "files": {
