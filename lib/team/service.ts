@@ -1,6 +1,7 @@
 import "server-only";
 
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { DomainError } from "@/lib/db/context";
 import { account, booth, teamInvite } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/write";
 import type { ClientMeta } from "@/lib/auth/audit";
@@ -41,7 +42,7 @@ export async function acceptInvite(raw: unknown, meta: ClientMeta) {
       if (!invite) return { ok: false as const, error: "초대 링크가 만료됐거나 이미 사용됐습니다" };
       const normalizedEmail = emailSchema.parse(invite.email);
       const [created] = await tx.insert(account).values({ boothId: invite.boothId, email: normalizedEmail, passwordHash, role: "staff", name }).returning({ id: account.id });
-      if (!created) throw new Error("계정을 만들지 못했습니다.");
+      if (!created) throw new DomainError("계정을 만들지 못했습니다.", { code: "ACCOUNT_CREATE_FAILED", status: 500 });
       await tx.update(teamInvite).set({ usedAt: sql`now()` }).where(and(eq(teamInvite.id, invite.id), isNull(teamInvite.usedAt)));
       const newSession = await createSession(tx, { boothId: invite.boothId, accountId: created.id, meta });
       // ★ 가입·로그인과 같은 순서다. system 문맥의 쓰기를 모두 끝낸 뒤 새 계정으로 문맥을 바꾸고

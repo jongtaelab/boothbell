@@ -15,7 +15,7 @@
  */
 import { sql } from "drizzle-orm";
 import { getDb, type Db } from "./client";
-import type { ActorContext, BoothContext } from "./context";
+import { DomainError, type ActorContext, type BoothContext } from "./context";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -61,7 +61,7 @@ export async function withSuperadmin<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   if (!ctx.reason?.trim()) {
-    throw new Error("슈퍼어드민 조회에는 사유가 필요합니다.");
+    throw new DomainError("슈퍼어드민 조회에는 사유가 필요합니다.", { code: "REASON_REQUIRED" });
   }
   return getDb().transaction(async (tx) => {
     await tx.execute(

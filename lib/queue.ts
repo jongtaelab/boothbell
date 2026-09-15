@@ -10,6 +10,7 @@
  * 그대로 받는다 (D-068). 영업 시작 = 새 service_date = 1번부터.
  */
 import { sql } from "drizzle-orm";
+import { DomainError } from "./db/context";
 import type { Tx } from "./db/tx";
 
 /** 세 자리를 넘으면 입금자명으로 쓰기 불편하다. 999 에서 1로 순환한다. */
@@ -31,6 +32,6 @@ export async function nextQueueNumber(
     RETURNING last_number
   `);
   const n = (rows as unknown as Array<{ last_number: number }>)[0]?.last_number;
-  if (typeof n !== "number") throw new Error("대기번호 발급에 실패했습니다.");
+  if (typeof n !== "number") throw new DomainError("대기번호 발급에 실패했습니다.", { code: "QUEUE_NUMBER_FAILED", status: 500 });
   return n;
 }

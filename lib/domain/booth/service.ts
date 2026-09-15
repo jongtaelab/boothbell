@@ -4,6 +4,7 @@ import type { ClientMeta, ResolvedSession } from "@/lib/auth";
 import { accountAccess, boothContext } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { encrypt } from "@/lib/crypto";
+import { DomainError } from "@/lib/db/context";
 import { booth } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { assertAuthorized } from "@/lib/policy";
@@ -24,7 +25,7 @@ export async function saveBoothSettings(session: ResolvedSession, value: BoothSe
   assertAuthorized(accountAccess(session), "booth.payment.write");
   return withBooth(boothContext(session), async (tx) => {
     const current = await booth.settings(tx, true);
-    if (!current) throw new Error("부스를 찾을 수 없습니다.");
+    if (!current) throw new DomainError("부스를 찾을 수 없습니다.", { code: "BOOTH_NOT_FOUND", status: 404 });
     const updated = await booth.updateSettings(tx, current.id, {
       name: value.name,
       accountHolder: value.accountHolder,
