@@ -156,4 +156,54 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE super_admin SET password_hash='forbidden' WHERE id=${adminId}`))).rejects.toThrow();
   });
 
+  // ADM-07 — 개별 폐기는 지정한 세션만, 전체 폐기는 현재 세션을 남긴다. 다른 관리자의 세션은 건드리지 못한다.
+  // (화면은 현재 기기에 개별 로그아웃 버튼을 두지 않는다. 서버가 현재 세션 id 를 받으면 그것은 로그아웃과 같다.)
+  it("ADM-07 개별·전체 세션 폐기는 현재 세션을 보호하고 감사에 건수만 남긴다",async()=>{
+    const {revokeAdminSessions,listAdminSessions}=await import("@/lib/admin/commands");
+    const [live]=await owner`SELECT token_hash FROM admin_session WHERE id=${liveId}`;expect(live).toBeDefined();
+    const extra=[randomUUID(),randomUUID()];
+    for (const id of extra) await owner`INSERT INTO admin_session(id,admin_id,token_hash,expires_at) VALUES(${id},${adminId},${token.hashAdminSecret(token.newAdminToken(),"session")},now()+interval '1 hour')`;
+    const otherAdmin=randomUUID(), otherSession=randomUUID();
+    await owner`INSERT INTO super_admin(id,email,password_hash,totp_secret_enc) VALUES(${otherAdmin},${`${otherAdmin}@example.invalid`},'x','x')`;
+    await owner`INSERT INTO admin_session(id,admin_id,token_hash,expires_at) VALUES(${otherSession},${otherAdmin},${token.hashAdminSecret(token.newAdminToken(),"session")},now()+interval '1 hour')`;
+    try {
+      const listed=(await listAdminSessions()).map(s=>s.id);
+      expect(listed).toEqual(expect.arrayContaining([liveId,...extra]));
+      expect(listed).not.toContain(otherSession);
+      expect(await revokeAdminSessions({id:extra[0],reason:"개별 폐기 검증"})).toBe(1);
+      expect(await revokeAdminSessions({id:otherSession,reason:"다른 관리자 세션 거부 검증"})).toBe(0);
+      // 앞 테스트가 살려 둔 세션이 있을 수 있다 — 현재 세션을 뺀 나머지 전부
+      expect(await revokeAdminSessions({reason:"전체 폐기 검증"})).toBe(listed.length-2);
+      const rows=await owner`SELECT id, revoked_at IS NOT NULL AS revoked FROM admin_session WHERE id IN (${liveId},${extra[0]!},${extra[1]!},${otherSession})`;
+      const state=Object.fromEntries(rows.map(r=>[r.id,r.revoked]));
+      expect(state).toEqual({[liveId]:false,[extra[0]!]:true,[extra[1]!]:true,[otherSession]:false});
+      const [alive]=await owner`SELECT count(*)::int AS n FROM admin_session WHERE admin_id=${adminId} AND revoked_at IS NULL AND expires_at>now()`;
+      expect(alive?.n).toBe(1);
+      expect(await session.resolveAdminSession(browser.token)).not.toBeNull();
+      const logs=await owner`SELECT after,reason FROM audit_log WHERE action='admin.sessions_revoked' AND target_id=${adminId} ORDER BY created_at`;
+      expect(logs.map(l=>l.after.count)).toEqual([1,0,listed.length-2]);
+    } finally {
+      await owner`DELETE FROM super_admin WHERE id=${otherAdmin}`;
+    }
+  });
+
+  // ADM-03 — 같은 IP 에서 15분에 5회 실패하면 맞는 자격 증명도 거부한다. 없는 이메일도 같은 결과(false)다.
+  // 복구 코드를 "맞는 자격 증명" 으로 쓴다: 차단이 자격 증명 확인보다 먼저라는 증거로 코드가 소모되지 않아야 한다.
+  // ★ 성공하면 모든 세션을 폐기하므로 이 파일의 마지막에 둔다.
+  it("ADM-03 5회 실패 뒤 15분 제한 · 계정 존재 여부를 드러내지 않는다",async()=>{
+    const ip=`test-rate-${randomUUID()}`;
+    const attempt=(input:{email?:string;password?:string;recoveryCode?:string})=>auth.authenticateAdmin({email:input.email??`${adminId}@example.invalid`,password:input.password??password,totp:"000000",recoveryCode:input.recoveryCode},{ip,userAgent:"test"});
+    expect(await attempt({email:`nobody-${randomUUID()}@example.invalid`,password:"wrong"})).toBe(false);
+    for (let i=0;i<4;i++) expect(await attempt({password:"wrong"})).toBe(false);
+    const code=token.newRecoveryCodes()[0]!;
+    await owner`INSERT INTO admin_recovery_code(admin_id,code_hash) VALUES(${adminId},${token.hashAdminSecret(token.normalizeRecovery(code),"recovery")})`;
+    expect(await attempt({recoveryCode:code})).toBe(false);
+    const [unused]=await owner`SELECT used_at FROM admin_recovery_code WHERE code_hash=${token.hashAdminSecret(token.normalizeRecovery(code),"recovery")}`;
+    expect(unused?.used_at).toBeNull();
+    const [failed]=await owner`SELECT count(*)::int AS n FROM audit_log WHERE action='admin.login_failed' AND ip=${ip}`;
+    expect(failed?.n).toBe(5);
+    // 다른 IP 는 영향받지 않는다 — 같은 코드로 로그인된다
+    expect(await auth.authenticateAdmin({email:`${adminId}@example.invalid`,password,totp:"",recoveryCode:code},{ip:`test-rate-other-${randomUUID()}`,userAgent:"test"})).not.toBe(false);
+  });
+
 });

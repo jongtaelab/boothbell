@@ -446,7 +446,7 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 | 매일 (축제 시즌) | 대시보드 확인, 정합성 검사 결과, **전화번호 파기 잡 실행 여부** (§2.2-6 이 0행), 멈춘 탈퇴 작업 0건 |
 | 매주 | 오류 로그 리뷰, 느린 쿼리 확인 |
 | 매월 | 의존성 취약점 스캔, 백업 무결성 확인, **Vercel·Supabase 사용량 확인** |
-| 분기 | **복구 리허설**, 접근 권한 재검토 |
+| 분기 | **복구 리허설**, 접근 권한 재검토, **관리자 점검** (`npm run admin:status` · 복구 코드 봉인본 확인 · 전량 회전 — §10.6) |
 | 축제 전 | [09 §9](09-reliability.md) 리허설 체크리스트 전체 |
 | **축제 2주 전** | **Supabase Pro 상향** ([08 §5](08-architecture.md)) — **이때부터 자동 백업이 생긴다.** 그 전에는 없다 |
 | **축제 2주 전** | **Vercel·Supabase 결제 수단 유효성 확인** — 체크카드라 잔액 부족 시 결제가 그냥 실패한다. **실제로 겪었다**: Supabase `jong_fj` 조직의 2026-05-12 자 $11.29 가 넉 달간 미납으로 남아 "service disruption" 경고가 떠 있었다. Vercel 은 결제 실패 시 팀이 Hobby 로 내려가 **배포가 멈춘다** ([08 §5.1.2](08-architecture.md)) |
@@ -465,3 +465,91 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 | 알림 채널 (Slack / 카카오 / SMS) | 미정 |
 | 시간별 백업 구현 방식 | 미정 |
 | 트랜잭션 메일 발송 | **결정 — Resend** (2026.09.10). 비밀번호 재설정(A3)용. ⚠️ **운영 전 도메인 인증(SPF/DKIM) 필요** — 스팸함으로 가면 유일한 복구 경로가 막힌다 |
+
+---
+
+## 10. 관리자 운영 런북 (2026.09.15)
+
+> 관리자는 **DB 계정 1명**이다 (`super_admin` · `/admin` · 비밀번호 + TOTP · 세션 8시간 · 복구 코드 10개 1회용).
+> 부스 계정과 완전히 분리돼 있고, 계좌 수정 · 대리 로그인 · 부스 CSV 권한은 **없다**.
+> 코드: `lib/admin/*` · `scripts/admin-bootstrap.ts` · `scripts/admin-status.ts` · 테스트 `tests/admin-database.test.ts` · `tests/admin-ops-scripts.test.ts`
+
+### 10.0 원칙
+
+| 원칙 | 이유 |
+|---|---|
+| 복구 코드·TOTP 비밀키를 **화면 공유 · 채팅 · git · 클라우드 메모 · 사진**에 두지 않는다 | 이 둘이 있으면 비밀번호만으로 관리자가 된다 |
+| 운영 DB 에 대한 쓰기(`admin:bootstrap` · 아래 비상 SQL)는 **대상 DB 를 `npm run admin:status` 로 먼저 확인**한다 | 개발 DB 와 운영 DB 를 헷갈리는 사고가 가장 흔하다 |
+| 장애 중에는 **읽기 먼저**. 기존 세션이 살아 있으면 폐기하지 않는다 | 유일한 접근 경로를 스스로 끊지 않기 위해 |
+| `ADMIN_SESSION_SECRET` 은 바꾸지 않는다 (바꾸면 모든 관리자 세션 **과 복구 코드**가 무효) | 교체가 필요하면 10.4 절차 안에서만 |
+
+### 10.1 초기 등록 (한 번만)
+
+1. 대상 DB 에 `0010_superadmin.sql` 까지 적용됐는지 확인 — `npm run admin:status` 가 `관리자: 0명` 을 출력해야 한다.
+2. 비밀번호 해시를 만든다. 비밀번호가 셸 기록에 남지 않게 `read -s` 로 받는다.
+   ```bash
+   read -s ADMIN_PW; export ADMIN_PW
+   npx tsx -e 'import("./lib/auth/password.ts").then(async (m) => console.log(await (m.hashPassword ?? m.default.hashPassword)(process.env.ADMIN_PW)))'
+   unset ADMIN_PW
+   ```
+3. TOTP 비밀키(Base32 32자)를 만들어 인증 앱에 **직접 입력**으로 등록한다 (QR 사진을 남기지 않는다).
+   ```bash
+   node -e 'const b=require("crypto").randomBytes(20),a="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let s="",o="";for(const x of b)s+=x.toString(2).padStart(8,"0");for(let i=0;i+5<=s.length;i+=5)o+=a[parseInt(s.slice(i,i+5),2)];console.log(o)'
+   ```
+4. `ADMIN_EMAIL` · `ADMIN_PASSWORD_HASH` · `ADMIN_TOTP_SECRET` · `DIRECT_URL` · `ENCRYPTION_KEY` · `ADMIN_SESSION_SECRET` 을 환경에 넣고 **존재하지 않는 새 파일 경로**를 준다.
+   ```bash
+   npm run admin:bootstrap -- ./admin-recovery-codes.txt
+   ```
+   - 관리자가 이미 있으면 **아무것도 바꾸지 않고 거부**한다. 출력 파일이 이미 있어도 거부한다.
+   - 성공하면 복구 코드 10개가 **권한 0600 파일**에만 쓰이고 화면에는 나오지 않는다. 감사 로그 `admin.bootstrapped` 1건.
+5. 파일을 두 부 인쇄해 **봉인**하고(10.2), 원본 파일을 삭제한다. 환경에서 세 `ADMIN_*` 값과 TOTP 비밀키 메모를 지운다.
+6. `/admin/login` 에서 비밀번호 + TOTP 로 로그인해 본다. `npm run admin:status` 가 `이상 없음` 이어야 한다.
+
+### 10.2 복구 코드 보관 · 회전
+
+| 항목 | 기준 (결정 O5 기본안 · 책임자 이름은 사용자가 정한다) |
+|---|---|
+| 보관 | 봉인 인쇄본 2부를 **서로 다른 물리 장소 2곳** (1차 책임자 · 2차 장소) |
+| 허용 매체 | 봉인 인쇄본 또는 오프라인 암호화 매체. 클라우드 · 사진 · 메신저 금지 |
+| 전량 회전 시점 | ① 코드를 1개라도 **사용**했을 때 ② 보관처가 **노출**됐을 수 있을 때 ③ `admin:status` 가 미사용 5개 미만을 경고할 때 ④ 분기 정기 점검 |
+| 회전 방법 | `/admin/security` → 비밀번호 + **새** TOTP 코드 → 10개 재발급. 기존 코드는 전부 즉시 폐기된다. 화면을 떠나면 다시 볼 수 없다 |
+| 회전 후 | 옛 인쇄본 2부를 회수해 파쇄. 새 인쇄본 봉인 |
+
+### 10.3 TOTP 기기 분실
+
+1. 봉인한 복구 코드 1개로 `/admin/login` 복구 로그인. **이 순간 기존 관리자 세션이 전부 폐기된다** (분실 기기의 세션 포함).
+2. `/admin/security` 에서 복구 코드 전량 회전 → **TOTP 코드가 필요하다.** 분실 상태에서는 회전할 수 없다.
+3. ⚠️ **현재 TOTP 재등록 화면이 없다.** 새 기기로 옮기려면 10.5 의 소유자 SQL 로 `totp_secret_enc` 를 새 비밀키 암호문으로 바꾼 뒤 로그인하고, 이어서 복구 코드를 회전한다.
+   — 재인증 · 감사가 붙은 TOTP 재등록 명령은 **별도 작업 후보**다 (운영 검증 폴더 곁가지).
+
+### 10.4 탈취 의심 (비밀번호 · 세션 · 복구 코드 노출)
+
+| 순서 | 조치 | 방법 |
+|---|---|---|
+| 1 | **즉시 차단** | 소유자 연결로 `UPDATE super_admin SET disabled_at = now();` — 모든 관리자 로그인·세션이 바로 거부된다 (`resolveAdminSession` · `require_live_admin` 이 `disabled_at` 을 본다) |
+| 2 | 확인 | `npm run admin:status` 가 `활성 관리자가 없습니다` 를 출력하는지 |
+| 3 | 흔적 확인 | 소유자 연결로 `audit_log` 에서 `admin.login%` · `admin.sessions_revoked` · `superadmin.read` · `admin.contact_revealed` 를 시간순으로 본다. IP·시각만 보고 원문 값은 없다 |
+| 4 | 자격 증명 교체 | 새 비밀번호 해시(10.1-2)·새 TOTP(10.1-3)를 만들어 `UPDATE super_admin SET password_hash=…, totp_secret_enc=…, last_totp_step=-1, disabled_at=NULL;` — `totp_secret_enc` 는 앱의 `ENCRYPTION_KEY` 로 암호화한 값이어야 한다 (`lib/crypto.ts` `encrypt`) |
+| 5 | 세션 · 코드 무효화 | `UPDATE admin_session SET revoked_at = now() WHERE revoked_at IS NULL;` → 로그인 → `/admin/security` 복구 코드 전량 회전 |
+| 6 | 기록 | 사고 기록에 시각·범위·조치를 남긴다. 부스 연락처 열람(`admin.contact_revealed`)이 있었다면 개인정보 사고 절차([11](11-legal-privacy.md))로 넘긴다 |
+
+> 4 의 암호화 값 만들기와 SQL 은 **운영 DB 쓰기**다. 사용자 확인 없이 AI 가 실행하지 않는다.
+
+### 10.5 퇴직 · 권한 이전
+
+관리자는 1명이므로 "권한 이전" 은 **자격 증명 전부 교체**와 같다 — 10.4 의 4~5 를 수행하고 새 담당자가 10.2 보관을 다시 한다. 이메일을 바꿔야 하면 같은 UPDATE 에 `email` 을 넣는다(소문자). 두 번째 관리자 계정은 만들지 않는다 (`admin:status` 가 경고한다).
+
+### 10.6 점검
+
+| 주기 | 할 일 |
+|---|---|
+| 배포 전 · 분기 | `npm run admin:status` — 관리자 1명 · 활성 1 · 미사용 코드 5개 이상 · 모르는 살아 있는 세션 없음 |
+| 분기 | 봉인 인쇄본 2곳 실물 확인 · 복구 코드 전량 회전 |
+| 사고 후 | 10.4 전 과정 |
+
+### 10.7 알려진 빈틈
+
+| 빈틈 | 영향 | 처리 |
+|---|---|---|
+| TOTP 재등록 · 비밀번호 변경 화면 없음 | 교체가 소유자 SQL 로만 가능 | 재인증 + 감사 전용 명령으로 별도 작업 |
+| 관리자 로그인 제한이 IP 단위(15분 5회) | 공격자가 IP 를 바꾸면 계정 단위 제한은 없다 | 비밀번호 + TOTP 가 모두 필요해 위험은 낮음. 운영 경보(§11)에서 `admin.login_failed` 급증을 본다 |

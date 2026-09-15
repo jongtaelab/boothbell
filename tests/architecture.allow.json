@@ -57,9 +57,10 @@
     "files": []
   },
   "scriptsOwnerConnection": {
-    "_규칙": "scripts/ 에서 postgres() 로 DB 에 직접 붙는 것은 소유자 연결이 필요한 스크립트뿐이다 (남은 작업 W3 · S1-4). 줄어들기만 한다",
+    "_규칙": "scripts/ 에서 postgres() 로 DB 에 직접 붙는 것은 소유자 연결이 필요한 스크립트뿐이다 (남은 작업 W3 · S1-4). 새 항목은 이유가 있을 때만 — admin-status: super_admin 계열은 앱 역할에 RLS 로 0행이라 소유자 연결 · READ ONLY (B, 2026-09-15)",
     "files": [
       "scripts/admin-bootstrap.ts",
+      "scripts/admin-status.ts",
       "scripts/db-role.ts",
       "scripts/db-setup.ts"
     ]
