@@ -55,6 +55,9 @@ export async function withBooth<T>(
  * 슈퍼어드민 트랜잭션.
  * 전용 gateway가 세션을 재검증하고 조회·제한된 command를 수행한다. 계좌·비밀번호·전화번호를 수정하지 않는다.
  * 모든 호출이 사유와 함께 감사 로그에 남는다.
+ *
+ * ★ 2026-09-15 (W9-1) — 세션 토큰 해시도 넘긴다. 슈퍼어드민 RLS 정책은 actor_type 설정만 믿지 않고
+ *   app_superadmin_live() 로 그 해시가 살아 있는 세션인지 확인한다. 해시가 없거나 폐기·만료된 세션이면 0행.
  */
 export async function withSuperadmin<T>(
   ctx: Extract<ActorContext, { type: "superadmin" }>,
@@ -63,13 +66,14 @@ export async function withSuperadmin<T>(
   if (!ctx.reason?.trim()) {
     throw new Error("슈퍼어드민 조회에는 사유가 필요합니다.");
   }
+  if (!/^[0-9a-f]{64}$/.test(ctx.sessionTokenHash ?? "")) {
+    throw new Error("슈퍼어드민 트랜잭션에는 관리자 세션이 필요합니다.");
+  }
   return getDb().transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT set_config('app.actor_type', 'superadmin', true)`,
-    );
-    await tx.execute(
-      sql`SELECT set_config('app.superadmin_id', ${ctx.superadminId}, true)`,
-    );
+    await tx.execute(sql`SELECT
+      set_config('app.actor_type', 'superadmin', true),
+      set_config('app.superadmin_id', ${ctx.superadminId}, true),
+      set_config('app.admin_session_hash', ${ctx.sessionTokenHash}, true)`);
     return fn(tx);
   });
 }

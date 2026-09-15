@@ -1686,3 +1686,31 @@ Next.js 사이트는 제품·브랜드·SEO·가입의 장기 정본이다. 두 
 
 **영향** — `lib/team/service.ts` `acceptInvite` · `tests/team-invite.test.ts` · [04 §8](04-tenancy-security.md) 이메일 인증 행
 
+---
+
+### D-087 · DB 정책 경화 — 슈퍼어드민은 살아 있는 세션으로만, owner 는 부스를 직접 지우거나 상태를 바꾸지 못한다
+
+**2026.09.15 · 확정 (운영 검증 폴더 결정 S2 · S3 — 제안안 채택 · 구조 검토 W9)**
+
+**결정**
+
+| 항목 | 이전 | 지금 |
+|---|---|---|
+| 슈퍼어드민 읽기 정책 | `app.actor_type='superadmin'` 설정 하나 | 트랜잭션에 넘긴 **세션 토큰 해시**가 살아 있는 세션인지 `app_superadmin_live()` 로 확인 (`0011`) |
+| 슈퍼어드민 영업일 | 읽기·쓰기 정책 | 읽기만 |
+| owner 부스 삭제 | `booth_owner_delete` 정책 | 정책 없음 — 탈퇴 처리기(system)만 |
+| owner 부스 필드 | 행 전체 UPDATE | 상태는 setup→active · 부스 탈퇴 요청이 있을 때 deleting 만. 데모·결제 연결·slug 는 system·superadmin 만 (`0012`) |
+| 탈퇴 요청 INSERT | 계정·부스 일치만 | 처음 상태·유예 7일/즉시·owner 만 부스 탈퇴·이전 부스 상태 = 현재 상태 |
+| 탈퇴 처리 | 요청 시점의 마지막 owner 검사만 | 지우기 직전 같은 트랜잭션에서 다시 확인 · 실패는 `LAST_OWNER` |
+| 키오스크 주문 읽기 | 자기 주문 전부 · 호출 대상 전부 | 부스의 가장 최근 영업일 것만. 결제·완료된 주문에 항목 추가 금지 |
+| 폐기 세션 | `revoked_at` 을 되돌릴 수 있었다 | 한 번 폐기하면 소유자 연결로도 못 되돌린다 (`0013`) |
+| 정의자 함수 | 하나가 `pg_temp` 미고정 | 전부 `search_path=public, pg_temp` · 테스트가 강제 |
+
+**왜** — 앱 코드 한 곳의 실수(설정 한 줄)가 곧 전체 부스 노출이 되는 구조를 DB 가 한 번 더 막게 한다. owner 가 SQL 수준에서 정지를 풀거나 무료 데모로 바꾸거나 남의 결제 연결을 가져오는 길, 정지된 부스가 탈퇴→복구로 active 로 돌아오는 길을 없앤다.
+
+**하지 않은 것**
+- `REVOKE TEMP ON DATABASE` — 앱 역할만 따로 뺄 수 없고(PUBLIC 기본 권한) PUBLIC 에서 빼면 Supabase 내부 역할에 영향이 갈 수 있다. 정의자 함수의 `pg_temp` 고정 검사로 대신한다.
+- staff 에게서 `account.password_hash` 컬럼 읽기 회수 — 앱 DB 역할이 하나라 행위자별 컬럼 권한을 나눌 수 없다. 로그인(system)도 같은 역할로 이 칸을 읽는다. 비밀번호를 별도 테이블로 옮기는 구조 변경이 필요해 보류.
+
+**영향** — `drizzle/0011`~`0013` · `drizzle/0001_rls.sql` · `0002_app_role.sql` · `scripts/db-setup.ts` (정책 79) · `lib/db/tx.ts` `withSuperadmin` · `lib/admin/session.ts` · `lib/withdrawal/service.ts` · `tests/rls-hardening.test.ts` · [04 §2 · §5.3](04-tenancy-security.md)
+

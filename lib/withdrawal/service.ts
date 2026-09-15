@@ -149,10 +149,19 @@ export async function restoreWithdrawal(token: string, password: string): Promis
 
 export async function processDueWithdrawals(limit = 20): Promise<number> {
   let completed = 0;
+  // 이번 실행에서 이미 실패한 요청은 다시 고르지 않는다. 계속 실패하는 요청 하나가
+  // purge_at 이 가장 빨라 매번 먼저 뽑히면 뒤의 요청이 영영 처리되지 않았다 (2026-09-15).
+  // 기준 시각은 DB 시계 — updated_at 도 DB 가 쓴다 (앱 서버 시계가 앞서면 방금 실패한 요청을 다시 고른다)
+  const runStartedAt = await withdrawalSystem("processDue", async (tx) => {
+    const rows = await tx.execute(sql`SELECT clock_timestamp()::text AS at`);
+    return (rows as unknown as { at: string }[])[0]!.at;
+  });
   for (let i = 0; i < limit; i++) {
     const req = await withdrawalSystem("processDue", async (tx) => {
       const rows = await tx.execute(sql`WITH candidate AS (
-        SELECT id FROM withdrawal_request WHERE status IN ('pending','failed') AND purge_at <= now()
+        SELECT id FROM withdrawal_request
+        WHERE purge_at <= now()
+          AND (status = 'pending' OR (status = 'failed' AND updated_at < ${runStartedAt}::timestamptz))
         ORDER BY purge_at LIMIT 1 FOR UPDATE SKIP LOCKED
       ) UPDATE withdrawal_request wr SET status='processing', attempts=attempts+1,
         last_error_code=NULL, updated_at=now() FROM candidate WHERE wr.id=candidate.id
@@ -161,7 +170,20 @@ export async function processDueWithdrawals(limit = 20): Promise<number> {
     });
     if (!req) break;
     try {
-      await withdrawalSystem("processDue", async (tx) => {
+      const outcome = await withdrawalSystem("processDue", async (tx): Promise<"completed" | "last_owner"> => {
+        if (req.scope === "account") {
+          // 요청할 때는 다른 owner 가 있었어도 그 사이 그 owner 도 탈퇴했을 수 있다. 지우기 직전에 같은 트랜잭션에서
+          // 부스 행을 잠그고 다시 본다 — 같은 부스의 두 owner 삭제가 동시에 돌아도 한쪽만 통과한다 (W9-4 · G-4)
+          await tx.execute(sql`SELECT id FROM booth WHERE id = ${req.booth_id} FOR UPDATE`);
+          const rows = await tx.execute(sql`SELECT a.role,
+              (SELECT count(*) FROM account o WHERE o.booth_id = a.booth_id AND o.role = 'owner' AND o.id <> a.id)::int AS other_owners
+            FROM account a WHERE a.id = ${req.account_id}`);
+          const row = (rows as unknown as { role: string; other_owners: number }[])[0];
+          if (row?.role === "owner" && row.other_owners === 0) {
+            await tx.execute(sql`UPDATE withdrawal_request SET status='failed', last_error_code='LAST_OWNER', updated_at=now() WHERE id=${req.id}`);
+            return "last_owner";
+          }
+        }
         if (req.scope === "booth") {
           await tx.execute(sql`INSERT INTO legal_billing_record (withdrawal_request_id, provider, provider_ref, plan, status, period_start, period_end, retention_until)
             SELECT ${req.id}, provider, provider_ref, plan, status::text, period_start, period_end, now() + interval '5 years'
@@ -171,8 +193,9 @@ export async function processDueWithdrawals(limit = 20): Promise<number> {
         if (req.scope === "booth") await tx.execute(sql`DELETE FROM booth WHERE id=${req.booth_id}`);
         else await tx.execute(sql`DELETE FROM account WHERE id=${req.account_id}`);
         await tx.execute(sql`UPDATE withdrawal_request SET status='completed', completed_at=now(), recovery_token_hash=NULL, updated_at=now() WHERE id=${req.id}`);
+        return "completed";
       });
-      completed++;
+      if (outcome === "completed") completed++;
     } catch {
       await withdrawalSystem("processDue", (tx) => tx.execute(sql`UPDATE withdrawal_request SET status='failed', last_error_code='PURGE_FAILED', updated_at=now() WHERE id=${req.id}`).then(() => undefined));
     }

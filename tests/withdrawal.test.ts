@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { requestWithdrawal, restoreWithdrawal } from "@/lib/withdrawal";
-import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
+import { hasOwnerDatabase, hasRealDatabase, loadEnvLocal } from "./helpers/env";
+import { asLiveAdmin } from "./helpers/admin-session";
 
 loadEnvLocal();
 const HAS_DB = hasRealDatabase();
@@ -62,11 +63,14 @@ describe.skipIf(!HAS_DB)("회원 탈퇴 — 실 DB", () => {
     expect(requested.ok).toBe(true);
     if (!requested.ok || !requested.recoveryToken) throw new Error("복구 토큰 없음");
     const { withSuperadmin } = await import("@/lib/db/tx");
-    const audits = await withSuperadmin({ type: "superadmin", superadminId: "00000000-0000-0000-0000-00000000aaaa", reason: "탈퇴 감사 검증" }, (tx) => tx.execute(sql`
-      SELECT actor_type, actor_id FROM audit_log WHERE action = 'withdrawal.requested' AND target_id = ${ids.accountA}
-    `)) as unknown as { actor_type: string; actor_id: string }[];
-    expect(audits).toHaveLength(1);
-    expect(audits[0]).toMatchObject({ actor_type: "account", actor_id: ids.accountA });
+    // 감사 원장은 살아 있는 관리자 세션으로만 읽힌다 (W9-1)
+    if (hasOwnerDatabase()) {
+      const audits = await asLiveAdmin("탈퇴 감사 검증", (admin) => withSuperadmin(admin, (tx) => tx.execute(sql`
+        SELECT actor_type, actor_id FROM audit_log WHERE action = 'withdrawal.requested' AND target_id = ${ids.accountA}
+      `))) as unknown as { actor_type: string; actor_id: string }[];
+      expect(audits).toHaveLength(1);
+      expect(audits[0]).toMatchObject({ actor_type: "account", actor_id: ids.accountA });
+    }
     const restored = await restoreWithdrawal(requested.recoveryToken, "withdrawal-pass-123!");
     expect(restored.ok).toBe(true);
     const { withSystem } = await import("@/lib/db/tx");

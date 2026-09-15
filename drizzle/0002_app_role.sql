@@ -85,6 +85,8 @@ GRANT UPDATE (revoked_at) ON admin_session TO boothbell_app;
 GRANT SELECT,INSERT ON admin_recovery_code TO boothbell_app;
 GRANT UPDATE (used_at) ON admin_recovery_code TO boothbell_app;
 GRANT EXECUTE ON FUNCTION require_live_admin(uuid) TO boothbell_app;
+-- 슈퍼어드민 정책이 부르는 살아 있는 세션 확인 (0011 · 2026-09-15). 정책 식은 호출자 권한으로 실행된다.
+GRANT EXECUTE ON FUNCTION app_superadmin_live() TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_set_booth_state(uuid,uuid,boolean,text,text) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_adjust_subscription(uuid,uuid,uuid,timestamptz,text,text,text) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_reveal_contact(uuid,uuid,uuid,text,text) TO boothbell_app;

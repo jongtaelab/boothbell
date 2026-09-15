@@ -23,7 +23,8 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
   let token:typeof import("@/lib/admin/token");
   let tx:typeof import("@/lib/db/tx");
   let liveId:string;
-  const ctx={type:"superadmin",superadminId:adminId,reason:"고권한 격리 검증"} as const;
+  // sessionTokenHash 는 복구 로그인 테스트가 만든 살아 있는 세션으로 채운다 (W9-1 · 정책이 세션을 확인)
+  const ctx:{type:"superadmin";superadminId:string;sessionTokenHash:string;reason:string}={type:"superadmin",superadminId:adminId,sessionTokenHash:"0".repeat(64),reason:"고권한 격리 검증"};
   beforeAll(async()=>{
     process.env.ADMIN_SESSION_SECRET ??= "isolated-admin-test-key-".repeat(3);
     owner=postgres(process.env.DIRECT_URL!,{max:1,prepare:false,onnotice:()=>{}});
@@ -63,7 +64,8 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     await owner`INSERT INTO admin_recovery_code(admin_id,code_hash) VALUES(${adminId},${token.hashAdminSecret(token.normalizeRecovery(code),"recovery")})`;
     const results=await Promise.all([login({recoveryCode:code}),login({recoveryCode:code})]);
     const successes=results.filter(row=>row!==false);expect(successes).toHaveLength(1);
-    const resolved=await session.resolveAdminSession(successes[0]!.token);expect(resolved?.recovered).toBe(true);liveId=resolved!.sessionId;browser.token=successes[0]!.token;
+    const resolved=await session.resolveAdminSession(successes[0]!.token);expect(resolved?.recovered).toBe(true);liveId=resolved!.sessionId;browser.token=successes[0]!.token;ctx.sessionTokenHash=resolved!.tokenHash;
+    expect(resolved!.tokenHash).toBe(token.hashAdminSecret(successes[0]!.token,"session"));
     const [remaining]=await owner`SELECT count(*)::int AS n FROM admin_session WHERE admin_id=${adminId} AND revoked_at IS NULL`;
     expect(remaining?.n).toBe(1);
     const logs=await owner`SELECT * FROM audit_log WHERE target_id=${adminId}`;
@@ -76,10 +78,18 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT require_live_admin(${id}::uuid)`))).rejects.toThrow();
     await owner`UPDATE admin_session SET expires_at=now()+interval '1 hour',revoked_at=now() WHERE id=${id}`;
     expect(await session.resolveAdminSession(raw)).toBeNull();
-    await owner`UPDATE admin_session SET revoked_at=NULL WHERE id=${id}`;
+    // 폐기한 세션은 소유자 연결로도 되살리지 못한다 (0013 · W9-7)
+    await expect(owner`UPDATE admin_session SET revoked_at=NULL WHERE id=${id}`).rejects.toThrow(/revoked sessions cannot be restored/);
+    const raw2=token.newAdminToken();
+    await owner`INSERT INTO admin_session(admin_id,token_hash,expires_at) VALUES(${adminId},${token.hashAdminSecret(raw2,"session")},now()+interval '1 hour')`;
+    expect(await session.resolveAdminSession(raw2)).not.toBeNull();
     await owner`UPDATE super_admin SET disabled_at=now() WHERE id=${adminId}`;
-    expect(await session.resolveAdminSession(raw)).toBeNull();
+    expect(await session.resolveAdminSession(raw2)).toBeNull();
+    // 비활성 관리자는 살아 있는 세션 해시를 넣어도 RLS 에서 0행이다
+    const disabledRows=await tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT id FROM booth WHERE id=${boothId}`));
+    expect(disabledRows).toHaveLength(0);
     await owner`UPDATE super_admin SET disabled_at=NULL WHERE id=${adminId}`;
+    await owner`UPDATE admin_session SET revoked_at=now() WHERE token_hash=${token.hashAdminSecret(raw2,"session")}`;
   });
   it("부스 정지·해제는 원래 상태로 복원하고 일반 계정과 잘못된 세션은 거부한다",async()=>{
     const change=(suspend:boolean)=>tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,${suspend},'지원 요청 검증',NULL)`));

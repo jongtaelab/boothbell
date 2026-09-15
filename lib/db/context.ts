@@ -5,7 +5,8 @@
 export type ActorContext =
   | { type: "account"; boothId: string; accountId: string; role: "owner" | "staff" }
   | { type: "kiosk"; boothId: string; kioskId: string; mode: "order" | "display" }
-  | { type: "superadmin"; superadminId: string; reason: string }
+  // sessionTokenHash: 쿠키 원문 토큰의 HMAC 해시. 정책이 살아 있는 세션인지 DB 에서 확인한다 (0011 · W9-1)
+  | { type: "superadmin"; superadminId: string; sessionTokenHash: string; reason: string }
   | { type: "system" };
 
 export type BoothContext = Extract<ActorContext, { boothId: string }>;

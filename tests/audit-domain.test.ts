@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { allowDdl, hasOwnerDatabase, loadEnvLocal } from "./helpers/env";
+import { seedLiveAdmin, type LiveAdmin } from "./helpers/admin-session";
 loadEnvLocal();
 
 describe.skipIf(!hasOwnerDatabase())("운영 감사 — 실 DB", { timeout: 30000 }, () => {
@@ -10,15 +11,21 @@ describe.skipIf(!hasOwnerDatabase())("운영 감사 — 실 DB", { timeout: 3000
   let owner: ReturnType<typeof postgres>;
   const session = { boothId, accountId, sessionId: randomUUID(), role: "owner", emailVerified: true, boothStatus: "active", entitlement: "pilot" } as const;
   const ctx = { type: "account", boothId, accountId, role: "owner" } as const;
-  const admin = { type: "superadmin", superadminId: randomUUID(), reason: "격리 감사 테스트" } as const;
+  // 슈퍼어드민 읽기 정책은 살아 있는 관리자 세션을 확인한다 (W9-1) — 실제 관리자·세션 행을 만든다
+  let admin: LiveAdmin["ctx"];
+  let adminCleanup: (() => Promise<void>) | undefined;
   beforeAll(async () => {
     owner = postgres(process.env.DIRECT_URL!, { max: 1, prepare: false, onnotice: () => {} });
+    const live = await seedLiveAdmin(owner, "격리 감사 테스트");
+    admin = live.ctx;
+    adminCleanup = live.cleanup;
     await owner`INSERT INTO booth (id,name,slug,status) VALUES (${boothId},'감사 검증',${boothId},'active')`;
     await owner`INSERT INTO account (id,booth_id,email,password_hash,role,name,email_verified) VALUES (${accountId},${boothId},${`${accountId}@example.invalid`},'test-hash','owner','검증',true)`;
   });
   afterAll(async () => {
     if (allowDdl()) await owner.unsafe('DROP TRIGGER IF EXISTS audit_test_failure ON audit_log; DROP FUNCTION IF EXISTS audit_test_failure()');
     await owner`DELETE FROM booth WHERE id=${boothId}`;
+    await adminCleanup?.();
     await owner.end();
     const { getSqlClient } = await import("@/lib/db/client");
     await getSqlClient().end({ timeout: 5 });

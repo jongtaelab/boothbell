@@ -42,7 +42,7 @@ if (!url) {
  *   grep -c "^CREATE POLICY" drizzle/0001_rls.sql
  * 정책을 추가·삭제하면 이 숫자도 같이 고친다. → docs/08-architecture.md §13.3
  */
-const EXPECTED_POLICIES = 80;
+const EXPECTED_POLICIES = 79; // 2026-09-15 booth_owner_delete 제거 (W9-5)
 
 const DIR = join(process.cwd(), "drizzle");
 const JOURNAL = "0000_migration_journal.sql";

@@ -16,19 +16,19 @@ async function identity() {
 }
 export async function setBoothState(raw: unknown) {
   const input = boothStateInput.parse(raw); const session = await identity(); const meta = await clientMeta();
-  return withSuperadmin({type:"superadmin",superadminId:session.id,reason:input.reason}, async (tx) => {
+  return withSuperadmin({type:"superadmin",superadminId:session.id,sessionTokenHash:session.tokenHash,reason:input.reason}, async (tx) => {
     await tx.execute(sql`SELECT admin_set_booth_state(${session.sessionId}::uuid,${input.boothId}::uuid,${input.suspend},${input.reason},${meta.ip})`);
   });
 }
 export async function adjustSubscription(raw: unknown) {
   const input = subscriptionInput.parse(raw); const session = await identity(); const meta = await clientMeta();
-  return withSuperadmin({type:"superadmin",superadminId:session.id,reason:input.reason}, async (tx) => {
+  return withSuperadmin({type:"superadmin",superadminId:session.id,sessionTokenHash:session.tokenHash,reason:input.reason}, async (tx) => {
     await tx.execute(sql`SELECT admin_adjust_subscription(${session.sessionId}::uuid,${input.boothId}::uuid,${input.subscriptionId}::uuid,${input.periodEnd}::timestamptz,${input.status},${input.reason},${meta.ip})`);
   });
 }
 export async function revealContact(raw: unknown): Promise<string> {
   const input = contactInput.parse(raw); const session = await identity(); const meta = await clientMeta();
-  const encrypted = await withSuperadmin({type:"superadmin",superadminId:session.id,reason:input.reason}, async (tx) => {
+  const encrypted = await withSuperadmin({type:"superadmin",superadminId:session.id,sessionTokenHash:session.tokenHash,reason:input.reason}, async (tx) => {
     const [row] = await tx.execute(sql`SELECT admin_reveal_contact(${session.sessionId}::uuid,${input.boothId}::uuid,${input.orderId}::uuid,${input.reason},${meta.ip}) AS value`) as unknown as {value:string}[];
     if (!row?.value) throw new Error("연락처를 확인할 수 없습니다.");
     return row.value;
@@ -38,7 +38,7 @@ export async function revealContact(raw: unknown): Promise<string> {
 }
 export async function listAdminSessions() {
   const session = await identity();
-  return withSuperadmin({type:"superadmin",superadminId:session.id,reason:"관리자 세션 조회"}, async (tx) => {
+  return withSuperadmin({type:"superadmin",superadminId:session.id,sessionTokenHash:session.tokenHash,reason:"관리자 세션 조회"}, async (tx) => {
     await tx.execute(sql`SELECT require_live_admin(${session.sessionId}::uuid)`);
     await tx.insert(auditLog).values({actorType:"superadmin",actorId:session.id,action:"superadmin.read",targetType:"admin_session",targetId:session.id,reason:"관리자 세션 조회"});
     return tx.select({id:adminSession.id,createdAt:adminSession.createdAt,expiresAt:adminSession.expiresAt,ip:adminSession.ip,userAgent:adminSession.userAgent}).from(adminSession).where(and(eq(adminSession.adminId,session.id),isNull(adminSession.revokedAt),gt(adminSession.expiresAt,sql`now()`))).orderBy(desc(adminSession.createdAt));
@@ -47,7 +47,7 @@ export async function listAdminSessions() {
 export async function revokeAdminSessions(raw: unknown) {
   const input = z.object({id:z.string().uuid().optional(),reason:adminReason}).parse(raw);
   const session = await identity(); const meta = await clientMeta();
-  return withSuperadmin({type:"superadmin",superadminId:session.id,reason:input.reason}, async (tx) => {
+  return withSuperadmin({type:"superadmin",superadminId:session.id,sessionTokenHash:session.tokenHash,reason:input.reason}, async (tx) => {
     await tx.execute(sql`SELECT require_live_admin(${session.sessionId}::uuid)`);
     const rows = await tx.update(adminSession).set({revokedAt:sql`now()`}).where(and(eq(adminSession.adminId,session.id),isNull(adminSession.revokedAt),input.id ? eq(adminSession.id,input.id) : ne(adminSession.id,session.sessionId))).returning({id:adminSession.id});
     await tx.insert(auditLog).values({actorType:"superadmin",actorId:session.id,action:"admin.sessions_revoked",targetType:"superadmin",targetId:session.id,after:{count:rows.length},reason:safeAuditReason(input.reason),ip:meta.ip,userAgent:meta.userAgent?.slice(0,300)});
