@@ -4,22 +4,20 @@ import { z } from "zod";
 import { clientMeta } from "@/lib/auth";
 import { saveKioskContact } from "@/lib/domain/kiosk-orders";
 import { requireKiosk } from "@/lib/kiosk";
-import { actionError } from "@/lib/action-error";
-
-export type ContactState = { ok?: boolean; error?: string };
+import { actionError, fail, ok, type ActionResult } from "@/lib/action-error";
 
 export async function saveContactAction(
-  _previous: ContactState,
+  _previous: ActionResult | null,
   data: FormData,
-): Promise<ContactState> {
+): Promise<ActionResult> {
   let session;
   try {
     session = await requireKiosk("order");
   } catch {
-    return { error: "연결을 확인하지 못했어요. 잠시 후 다시 신청해 주세요" };
+    return fail("연결을 확인하지 못했어요. 잠시 후 다시 신청해 주세요");
   }
   if (!session)
-    return { error: "기기를 다시 연결해 주세요" };
+    return fail("기기를 다시 연결해 주세요");
   const parsed = z
     .object({
       orderId: z.string().uuid(),
@@ -40,9 +38,7 @@ export async function saveContactAction(
       consent: data.get("consent"),
     });
   if (!parsed.success)
-    return {
-      error: parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요",
-    };
+    return fail(parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요");
   try {
     const updated = await saveKioskContact(
       session,
@@ -51,9 +47,9 @@ export async function saveContactAction(
       await clientMeta(),
     );
     return updated
-      ? { ok: true }
-      : { error: "이미 저장했거나 알림을 신청할 수 없는 주문입니다" };
+      ? ok()
+      : fail("이미 저장했거나 알림을 신청할 수 없는 주문입니다");
   } catch (error) {
-    return { error: actionError(error, "알림 신청을 저장하지 못했습니다") };
+    return fail(actionError(error, "알림 신청을 저장하지 못했습니다"));
   }
 }

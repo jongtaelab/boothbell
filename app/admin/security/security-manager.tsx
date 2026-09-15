@@ -14,7 +14,7 @@ export function SecurityManager({ sessions, currentId }: { sessions: Session[]; 
   const { confirmOperation, operationDialog } = useOperationDialog(pending);
   async function revoke(id?: string) {
     if (!await confirmOperation(id ? "이 관리자 세션을 로그아웃할까요?" : "현재 기기를 제외한 모든 관리자 세션을 로그아웃할까요?")) return;
-    startTransition(async () => { const result = await revokeSessionAction(id); setError(result.error); });
+    startTransition(async () => { const result = await revokeSessionAction(id); setError(result.ok ? undefined : result.error); });
   }
   return <div className="space-y-6">
     {error && <Banner tone="danger">{error}</Banner>}
@@ -33,12 +33,12 @@ export function SecurityManager({ sessions, currentId }: { sessions: Session[]; 
 }
 
 function RecoveryCodes() {
-  const [state, action, pending] = useActionState(rotateCodesAction, {});
+  const [state, action, pending] = useActionState(rotateCodesAction, null);
   const [hidden, setHidden] = useState(false);
   return <Card className="space-y-4 p-5"><h2 className="text-lg font-bold">복구 코드 재발급</h2>
     <p className="text-sm text-ink-600">새 코드를 발급하면 기존 복구 코드는 모두 폐기됩니다. 비밀번호와 아직 사용하지 않은 인증 앱 코드가 필요합니다.</p>
-    {state.error && <Banner tone="danger">{state.error}</Banner>}
-    {state.codes ? hidden ? <p role="status">코드를 숨겼습니다. 다시 표시할 수 없습니다.</p> : <div className="space-y-3">
+    {state?.ok === false && <Banner tone="danger">{state.error}</Banner>}
+    {state?.ok ? hidden ? <p role="status">코드를 숨겼습니다. 다시 표시할 수 없습니다.</p> : <div className="space-y-3">
       <p role="status" className="font-semibold">이 화면을 떠나면 다시 볼 수 없습니다. 안전한 장소에 저장하세요.</p>
       <ul className="grid gap-2 font-mono sm:grid-cols-2">{state.codes.map(code => <li key={code}>{code}</li>)}</ul>
       <Button type="button" onClick={() => setHidden(true)}>저장 완료 · 코드 숨기기</Button>
