@@ -19,8 +19,8 @@ export function BoothManager({boothId}:{boothId:string}) {
   async function refresh() {
     setContact(undefined);
     const result=await readBoothAction({boothId,reason});
-    setData(result.data); setError(result.error);
-    return Boolean(result.data);
+    setData(result.ok ? result.data : undefined); setError(result.ok ? undefined : result.error);
+    return result.ok;
   }
   async function mutate(kind:"state"|"subscription",extra:Record<string,unknown>) {
     if (!validReason) {setError("사유를 3자 이상 300자 이하로 적어 주세요.");return;}
@@ -28,7 +28,7 @@ export function BoothManager({boothId}:{boothId:string}) {
     startTransition(async()=>{
       setError(undefined);setNotice(undefined);setContact(undefined);
       const result=await changeBoothAction(kind,{boothId,reason,...extra});
-      if (result.error) {setError(result.error);return;}
+      if (!result.ok) {setError(result.error);return;}
       const refreshed=await refresh();
       setNotice(refreshed ? "변경과 감사 기록을 저장했습니다." : "변경은 저장했습니다. 최신 정보 조회를 다시 시도해 주세요.");
     });
@@ -37,7 +37,7 @@ export function BoothManager({boothId}:{boothId:string}) {
     startTransition(async()=>{
       setContact(undefined);setError(undefined);
       const result=await revealContactAction({boothId,orderId:id,reason});
-      if (result.phone) setContact({id,phone:result.phone}); else setError(result.error);
+      if (result.ok) setContact({id,phone:result.phone}); else setError(result.error);
     });
   }
   return <div className="space-y-6">

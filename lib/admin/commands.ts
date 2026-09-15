@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { clientMeta } from "@/lib/auth";
+import { DomainError } from "@/lib/db/context";
 import { adminSession, auditLog } from "@/lib/db/schema";
 import { withSuperadmin } from "@/lib/db/tx";
 import { decrypt } from "@/lib/crypto";
@@ -11,7 +12,7 @@ import { adminReason, boothStateInput, contactInput, subscriptionInput } from ".
 
 async function identity() {
   const session = await requireAdmin();
-  if (!session) throw new Error("관리자 로그인이 필요합니다.");
+  if (!session) throw new DomainError("관리자 로그인이 필요합니다.", { code: "ADMIN_UNAUTHENTICATED", status: 401 });
   return session;
 }
 export async function setBoothState(raw: unknown) {
@@ -30,7 +31,7 @@ export async function revealContact(raw: unknown): Promise<string> {
   const input = contactInput.parse(raw); const session = await identity(); const meta = await clientMeta();
   const encrypted = await withSuperadmin({type:"superadmin",superadminId:session.id,sessionTokenHash:session.tokenHash,reason:input.reason}, async (tx) => {
     const [row] = await tx.execute(sql`SELECT admin_reveal_contact(${session.sessionId}::uuid,${input.boothId}::uuid,${input.orderId}::uuid,${input.reason},${meta.ip}) AS value`) as unknown as {value:string}[];
-    if (!row?.value) throw new Error("연락처를 확인할 수 없습니다.");
+    if (!row?.value) throw new DomainError("연락처를 확인할 수 없습니다.", { code: "CONTACT_UNAVAILABLE", status: 404 });
     return row.value;
   });
   // Only release plaintext after the transaction (including audit) committed.

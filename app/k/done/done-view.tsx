@@ -237,11 +237,11 @@ function ContactForm({
   orderId: string;
   onEngagedChange: (engaged: boolean) => void;
 }) {
-  const [state, action, pending] = useActionState(saveContactAction, {});
+  const [state, action, pending] = useActionState(saveContactAction, null);
   const { holdIdle } = useKioskCart();
   const [consent, setConsent] = useState(false);
   const [phone, setPhone] = useState("");
-  const engaged = !state.ok && (consent || phone.length > 0 || pending);
+  const engaged = !state?.ok && (consent || phone.length > 0 || pending);
   useEffect(() => {
     holdIdle(engaged);
     onEngagedChange(engaged);
@@ -260,7 +260,7 @@ function ContactForm({
           : `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`,
     );
   };
-  if (state.ok)
+  if (state?.ok)
     return (
       <Card className="border-brand-100 bg-brand-50 p-4 text-center font-semibold text-brand-800">
         준비 완료 알림을 신청했어요.
@@ -303,7 +303,7 @@ function ContactForm({
             required
           />
         </div>
-        {state.error && (
+        {state?.ok === false && (
           <p role="alert" className="text-sm font-medium text-danger">
             {state.error}
           </p>

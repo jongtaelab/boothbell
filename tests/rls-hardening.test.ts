@@ -75,7 +75,7 @@ describe.skipIf(!hasOwnerDatabase())("RLS 경화 (W9) — 실 DB", { timeout: 60
     });
 
     it("세션 해시 형식이 아니면 트랜잭션을 열지 않는다", async () => {
-      await expect(tx.withSuperadmin({ ...admin.ctx, sessionTokenHash: "" }, async () => 1)).rejects.toThrow(/관리자 세션/);
+      await expect(tx.withSuperadmin({ ...admin.ctx, sessionTokenHash: "" }, async () => 1)).rejects.toMatchObject({ code: "ADMIN_SESSION_REQUIRED" });
     });
 
     it("가짜 세션으로는 슈퍼어드민 감사 행도 쓰지 못한다", async () => {
