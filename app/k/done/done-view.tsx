@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { Button, Card, Checkbox, Input, Label } from "@/components/ui";
 import { formatWon } from "@/lib/format";
@@ -47,7 +47,12 @@ export function DoneView({
   });
   const current = status?.order ?? order;
   const awaitingPayment = current.status === "PENDING";
+  // 한 번만 떠난다. cart.clear() 가 cart 를 바꾸면 finish 가 새로 만들어지고, remaining 이 0 인 채로
+  // 아래 effect 가 다시 돌아 location.replace 를 두 번 불렀다 — 첫 이동이 중단(ERR_ABORTED)된다 (2026-09-15 E2E 에서 발견).
+  const finished = useRef(false);
   const finish = useCallback(() => {
+    if (finished.current) return;
+    finished.current = true;
     window.location.replace("/k/menu");
     cart.clear();
   }, [cart]);

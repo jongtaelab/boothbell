@@ -197,9 +197,16 @@ test.describe("E2E-10 공용 기기 — 주문 완료 · 60초 방치 · 뒤로�
     await page.waitForURL(/\/k\/done\?order=/);
     await expect(page.getByText("대기번호")).toBeVisible();
 
+    // 자동 복귀는 메뉴로 **한 번만** 이동한다. 두 번 이동하면 첫 이동이 중단(ERR_ABORTED)되어 이 테스트가 가끔 실패했다 (2026-09-15)
+    let menuNavigations = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && new URL(request.url()).pathname === "/k/menu") menuNavigations += 1;
+    });
     await page.clock.runFor(10_000);
-    await page.waitForURL(/\/k\/menu$/);
+    await expect(page).toHaveURL(/\/k\/menu$/);
     expect(await storedCart(page)).toMatchObject({ lines: [], attempt: null, receiptId: null });
     await expect(page.getByText("대기번호")).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(menuNavigations).toBe(1);
   });
 });
