@@ -302,6 +302,34 @@ describe.skipIf(!hasOwnerDatabase())("보존·파기·경보 — 실 DB", { time
     await owner`DELETE FROM super_admin WHERE id = ${ids.adminId}`;
   });
 
+  it("RET-01 · RET-02 전화번호: 마감 +7일·미마감 주문 +7일은 지우고, 기한 직전은 남긴다", async () => {
+    const booth = randomUUID();
+    await owner`INSERT INTO booth (id, name, slug, status) VALUES (${booth}, '번호 파기', ${`phones-${run}`}, 'active')`;
+    await owner`INSERT INTO business_day (booth_id, service_date, closed_at, phone_purge_at) VALUES
+      (${booth}, '2026-07-01', now() - interval '8 days', now() - interval '1 day'),
+      (${booth}, '2026-07-02', now() - interval '6 days', now() + interval '1 day')`;
+    await owner`INSERT INTO business_day (booth_id, service_date) VALUES (${booth}, '2026-07-03')`;
+    const ids = { closedPast: randomUUID(), closedFuture: randomUUID(), openOld: randomUUID(), openNew: randomUUID() };
+    await owner`INSERT INTO "order" (id, booth_id, service_date, queue_number, total_amount, idempotency_key, phone_enc, notify_consent, created_at) VALUES
+      (${ids.closedPast}, ${booth}, '2026-07-01', 1, 1000, ${ids.closedPast}, 'enc-a', true, now() - interval '9 days'),
+      (${ids.closedFuture}, ${booth}, '2026-07-02', 1, 1000, ${ids.closedFuture}, 'enc-b', true, now() - interval '7 days'),
+      (${ids.openOld}, ${booth}, '2026-07-03', 1, 1000, ${ids.openOld}, 'enc-c', true, now() - interval '7 days 1 hour'),
+      (${ids.openNew}, ${booth}, '2026-07-03', 2, 1000, ${ids.openNew}, 'enc-d', true, now() - interval '6 days 23 hours')`;
+    try {
+      const { withSystem } = await import("@/lib/db/tx");
+      const { system } = await import("@/lib/db/repo");
+      await withSystem((tx) => system.purgeExpiredPhones(tx));
+      const rows = await owner<{ id: string; phone_enc: string | null; notify_consent: boolean }[]>`SELECT id, phone_enc, notify_consent FROM "order" WHERE booth_id = ${booth}`;
+      const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+      expect(byId[ids.closedPast]).toMatchObject({ phone_enc: null, notify_consent: false });
+      expect(byId[ids.openOld]).toMatchObject({ phone_enc: null, notify_consent: false });
+      expect(byId[ids.closedFuture]?.phone_enc).toBe("enc-b");
+      expect(byId[ids.openNew]?.phone_enc).toBe("enc-d");
+    } finally {
+      await owner`DELETE FROM booth WHERE id = ${booth}`;
+    }
+  });
+
   it("RET-07 감사·세션·outbox 파기 함수는 system 문맥·batch 상한 밖에서 거부된다", async () => {
     const { withBooth, withSystem } = await import("@/lib/db/tx");
     const ctx = { type: "account", boothId: boothA, accountId: ownerA, role: "owner" } as const;
