@@ -23,6 +23,19 @@ describe("경로 쿠키 삭제", () => {
     expect(jar.calls).toEqual([[{ name: "bb_kiosk", path: "/k" }]]);
   });
 
+  it("운영의 세션 쿠키(__Host-)는 Secure 를 붙여 / 경로로 지운다 — 빠지면 브라우저가 삭제를 거부한다", async () => {
+    vi.resetModules();
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const { clearSessionCookie } = await import("@/lib/auth/cookie");
+      await clearSessionCookie();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+    expect(jar.calls).toEqual([[{ name: "__Host-bb_session", httpOnly: true, secure: true, sameSite: "lax", path: "/" }]]);
+  });
+
   it("탈퇴 복구 쿠키는 /account/restore 경로로 지운다", async () => {
     const { clearRecoveryCookie } = await import("@/lib/withdrawal/cookie");
     await clearRecoveryCookie();
