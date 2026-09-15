@@ -5,6 +5,7 @@ import { PageHeader, PageShell } from "@/components/app";
 import { Banner, Card } from "@/components/ui";
 import { boothContext, requireOwner } from "@/lib/auth";
 import { withBooth } from "@/lib/db/tx";
+import { festivalPlanByKey } from "@/lib/billing/plans";
 import { latestSubscription } from "@/lib/subscription";
 
 export const metadata: Metadata = { title: "내 이용권" };
@@ -26,15 +27,9 @@ const DATE = new Intl.DateTimeFormat("ko-KR", {
   hourCycle: "h23",
 });
 
+/** 알 수 없는 key(옛 플랜 포함)는 원문 그대로 보인다. */
 function planName(plan: string) {
-  const names: Record<string, string> = {
-    day: "축제 1일권",
-    festival: "축제 이용권",
-    "festival-1-day": "축제 1일권",
-    "festival-2-day": "축제 2일권",
-    "festival-3-day": "축제 3일권",
-  };
-  return names[plan] ?? plan;
+  return festivalPlanByKey(plan)?.name ?? plan;
 }
 
 export default async function AccountBillingPage() {

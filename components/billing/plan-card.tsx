@@ -2,7 +2,14 @@
 
 import { CalendarDays, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { FestivalPlan } from "@/lib/billing/plans";
+import {
+  comparePrice,
+  formatWon,
+  planDevicesLabel,
+  planPeriodLabel,
+  savingsRate,
+  type FestivalPlan,
+} from "@/lib/billing/plans";
 
 export function PlanCard({
   plan,
@@ -15,6 +22,8 @@ export function PlanCard({
   disabled?: boolean;
   onSelect: () => void;
 }) {
+  const compare = comparePrice(plan);
+  const rate = savingsRate(plan);
   return (
     <label
       className={cn(
@@ -42,13 +51,20 @@ export function PlanCard({
 
       <div className="mt-6 flex items-center gap-2 text-brand-700">
         <CalendarDays size={18} aria-hidden />
-        <strong className="text-2xl">{plan.days}일</strong>
+        <strong className="text-2xl">{plan.days === 1 ? "1일" : `최대 ${plan.days}일`}</strong>
       </div>
-      <p className="mt-2 text-sm text-ink-500">선택한 축제 시작일부터 이용</p>
+      <p className="mt-2 text-sm text-ink-500">{planPeriodLabel(plan)}</p>
+      <p className="mt-1 text-sm font-semibold text-ink-700">{planDevicesLabel(plan)}</p>
 
       <div className="mt-auto pt-6">
-        <p className="text-lg font-bold text-ink-900">가격 준비 중</p>
-        <p className="mt-1 text-xs text-ink-500">최종 가격 확정 후 결제가 열립니다</p>
+        {compare !== null && (
+          <p className="text-xs text-ink-500"><s>{formatWon(compare)}</s> 1일권 {plan.days}장 기준</p>
+        )}
+        <p className="mt-1 flex items-baseline gap-2">
+          <span className="text-2xl font-bold text-ink-900">{formatWon(plan.price)}</span>
+          {rate !== null && <span className="text-sm font-bold text-brand-700">{rate}% 절약</span>}
+        </p>
+        <p className="mt-1 text-xs text-ink-500">VAT 포함 · 결제 오픈 준비 중</p>
       </div>
 
       {selected && (
