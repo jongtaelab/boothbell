@@ -1,3 +1,5 @@
+import "server-only";
+
 import { withSystem, type Tx } from "@/lib/db/tx";
 
 // No booth exists at login. These are the only administrator auth exceptions.

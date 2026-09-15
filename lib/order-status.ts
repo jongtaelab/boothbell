@@ -141,7 +141,8 @@ export function cashEffectOfPaymentChange(
  */
 export function computeChange(totalAmount: number, cashReceived: number): number {
   if (!Number.isInteger(totalAmount) || !Number.isInteger(cashReceived)) {
-    throw new Error("금액은 원 단위 정수여야 합니다.");
+    // 입력 검증(zod)이 먼저 막는 내부 불변식이다. 사용자 문구가 아니므로 DomainError 로 두지 않는다.
+    throw new RangeError("금액은 원 단위 정수여야 합니다.");
   }
   if (cashReceived < totalAmount) {
     throw new DomainError("주문 금액보다 적어요.");

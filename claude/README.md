@@ -247,12 +247,14 @@ in-progress/{날짜}_{작업명}/  →  done/{YYYY-MM}/{주차}/{완료일}_{작
 | 단계 | 명령 | 통과 기준 |
 |---|---|---|
 | 타입 | `npm run typecheck` | 에러 0 |
+| 린트 | `npm run lint` | 오류 0 · 경고는 `--max-warnings` 상한 이하 (고치면 상한도 줄인다) |
 | 테스트 | `npm run test` | 전부 통과 |
-| 둘 다 | `npm run verify` | 위 두 개 |
+| 셋 다 | `npm run verify` | 위 세 개 |
 | 빌드 | `npm run build` | 성공 |
 
-> **린트는 아직 설정하지 않았다.** `next lint` 는 Next 16 에서 없어졌으므로
-> eslint + eslint-config-next 를 직접 넣어야 한다. 넣으면 이 표에 추가한다.
+> **린트 (2026-09-15 도입)** — `next lint` 는 Next 16 에서 없어져 `eslint.config.mjs` (eslint-config-next + typescript + prettier) 로 직접 돈다.
+> 도입 시점에 이미 걸린 규칙 3개는 경고로 시작했다 (이유는 설정 파일 주석).
+> **Prettier 는 설정만 있고 저장소 전체 서식은 아직 한 번도 돌리지 않았다.** 전체 서식 커밋은 열린 PR 0 · 다른 세션 미커밋 변경 0 일 때 단독 커밋으로 하고 `.git-blame-ignore-revs` 에 넣는다. 그 전에는 `npm run format` 을 전체에 돌리지 않는다.
 
 ### 격리되지 않는 것 — 실행하면 진짜 나간다
 

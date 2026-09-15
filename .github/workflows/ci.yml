@@ -8,7 +8,7 @@
 # ★ 운영 Supabase 와 같지 않은 점: 로컬 postgres 는 superuser 다. 앱 테스트는 BYPASSRLS 없는
 #   boothbell_app 으로 붙으므로 격리 검증은 유효하지만, Supabase 권한 차이는 사람이 확인한다.
 #
-# 린트는 아직 설정이 없어서 넣지 않았다. 설정하면 여기에 추가한다.
+# 린트는 2026-09-15 부터 npm run verify 안에서 돈다 (eslint.config.mjs · 오류 0 · 경고 상한).
 name: CI
 
 on:
@@ -35,9 +35,10 @@ jobs:
           --health-retries 20
 
     steps:
-      - uses: actions/checkout@v4
+      # v7 은 두 액션 모두 Node 24 런타임이다 (v4 의 Node 20 사용 중단 경고 해소 · 2026-09-15 공식 action.yml 확인)
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -58,7 +59,7 @@ jobs:
       # 타입 + 테스트. no-raw-db · architecture 가 소스 규칙을, 실 DB 테스트가 격리를 막는다.
       # TEST_LOCAL_DATABASE: localhost DB 를 테스트 대상으로 허용 (tests/helpers/db-guard.ts)
       # TEST_ALLOW_DDL: 일회용 DB 라 audit_log 에 트리거를 만드는 검증도 돌린다
-      - name: 타입 · 테스트 (실 DB 포함)
+      - name: 타입 · 린트 · 테스트 (실 DB 포함)
         env:
           DIRECT_URL: postgresql://postgres:ci-owner-password-not-secret@localhost:5432/postgres
           DATABASE_URL: postgresql://boothbell_app:ci-app-password-not-secret-000@localhost:5432/postgres

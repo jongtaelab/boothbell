@@ -327,7 +327,7 @@ export async function createOrder(
       notifyStatus: args.phoneEnc ? "pending" : "none",
     })
     .returning();
-  if (!created) throw new Error("주문 생성에 실패했습니다.");
+  if (!created) throw new DomainError("주문 생성에 실패했습니다.", { code: "ORDER_CREATE_FAILED", status: 500 });
 
   await tx.insert(orderItem).values(
     items.map((i) => ({

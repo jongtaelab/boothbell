@@ -5,7 +5,8 @@
 export type ActorContext =
   | { type: "account"; boothId: string; accountId: string; role: "owner" | "staff" }
   | { type: "kiosk"; boothId: string; kioskId: string; mode: "order" | "display" }
-  | { type: "superadmin"; superadminId: string; reason: string }
+  // sessionTokenHash: 쿠키 원문 토큰의 HMAC 해시. 정책이 살아 있는 세션인지 DB 에서 확인한다 (0011 · W9-1)
+  | { type: "superadmin"; superadminId: string; sessionTokenHash: string; reason: string }
   | { type: "system" };
 
 export type BoothContext = Extract<ActorContext, { boothId: string }>;
@@ -24,31 +25,40 @@ export function assertOrderKiosk(ctx: ActorContext): asserts ctx is Extract<Acto
   }
 }
 
-export class ForbiddenError extends Error {
-  readonly status = 403;
-  constructor(message = "접근 권한이 없습니다.") {
+/**
+ * 오류 모델 — 사용자에게 보여줄 오류는 전부 DomainError 계열이다.
+ *
+ *   DomainError   업무 규칙 위반 · 사용자용 한글 문구 + 안정된 code + HTTP status (기본 400)
+ *   ConflictError 다른 기기가 먼저 처리함 · 상태가 바뀜 (CONFLICT · 409)
+ *   ForbiddenError 권한 없음 (FORBIDDEN · 403)
+ *   PolicyError   lib/policy 의 권한 판단 (정책 code · 401/403) — DomainError 를 상속한다
+ *
+ * Server Action 의 actionError() 는 이 계열의 문구만 통과시키고, 그 밖의 오류(쿼리·드라이버·설정 오류)는
+ * 대체 문구로 바꾼다. 그래서 **message 에는 화면에 그대로 떠도 되는 문구만** 넣는다 —
+ * SQL·이메일·전화번호·설정값 이름을 넣지 않는다. 내부 불변식·설정 오류는 일반 Error 로 둔다.
+ * ★ 이 파일은 import 가 없다. 클라이언트 컴포넌트가 가져오는 lib/order-status.ts 도 이걸 쓴다.
+ */
+export class DomainError extends Error {
+  readonly code: string;
+  readonly status: number;
+  constructor(message: string, options: { code?: string; status?: number } = {}) {
     super(message);
+    this.name = "DomainError";
+    this.code = options.code ?? "DOMAIN_RULE";
+    this.status = options.status ?? 400;
+  }
+}
+
+export class ForbiddenError extends DomainError {
+  constructor(message = "접근 권한이 없습니다.") {
+    super(message, { code: "FORBIDDEN", status: 403 });
     this.name = "ForbiddenError";
   }
 }
 
-export class ConflictError extends Error {
-  readonly status = 409;
+export class ConflictError extends DomainError {
   constructor(message = "다른 기기에서 이미 처리했습니다.") {
-    super(message);
+    super(message, { code: "CONFLICT", status: 409 });
     this.name = "ConflictError";
-  }
-}
-
-/**
- * 운영자·손님에게 그대로 보여줄 업무 규칙 위반 (400).
- * Server Action 의 actionError() 가 이 문구를 통과시킨다. 내부 실패(쿼리 오류 등)에는 쓰지 않는다.
- * ★ 이 파일은 import 가 없다. 클라이언트 컴포넌트가 가져오는 lib/order-status.ts 도 이걸 쓴다.
- */
-export class DomainError extends Error {
-  readonly status = 400;
-  constructor(message: string) {
-    super(message);
-    this.name = "DomainError";
   }
 }

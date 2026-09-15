@@ -10,7 +10,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Banner, Button } from "@/components/ui";
-import { requestResetAction, resetAction, type FormState } from "../actions";
+import { requestResetAction, resetAction } from "../actions";
 import { Field } from "../_components/field";
 
 function readTokenFromHash(): string | null {
@@ -37,8 +37,8 @@ export function ResetForm() {
 }
 
 function RequestForm() {
-  const [state, action, pending] = useActionState<FormState, FormData>(requestResetAction, {});
-  if (state.done && state.email) {
+  const [state, action, pending] = useActionState(requestResetAction, null);
+  if (state?.ok) {
     return (
       <div className="space-y-4">
         <Banner tone="info">
@@ -75,8 +75,8 @@ function RequestForm() {
       <p className="text-sm leading-relaxed text-ink-600">
         가입한 이메일을 적어 주세요. 새 비밀번호를 정할 수 있는 링크를 보내드립니다.
       </p>
-      <Field label="이메일" name="email" type="email" defaultValue={state.email}
-        error={state.field === "email" ? state.error : undefined}
+      <Field label="이메일" name="email" type="email" defaultValue={state?.email}
+        error={state?.field === "email" ? state.error : undefined}
         required autoComplete="email" inputMode="email" />
       <Button type="submit" size="lg" className="w-full" loading={pending} loadingText="보내는 중">
         재설정 링크 받기
@@ -86,12 +86,13 @@ function RequestForm() {
 }
 
 function NewPasswordForm({ token }: { token: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(resetAction, {});
-  const linkDead = state.error && state.field !== "password";
+  const [state, action, pending] = useActionState(resetAction, null);
+  const failed = state?.ok === false ? state : undefined;
+  const linkDead = failed && failed.field !== "password";
   if (linkDead) {
     return (
       <div className="space-y-4">
-        <Banner tone="danger">{state.error}</Banner>
+        <Banner tone="danger">{failed.error}</Banner>
         {/* 같은 주소라 Link 로는 폼 상태가 안 풀린다 — 새로 불러온다 */}
         <a href="/reset" className="block text-center text-sm font-semibold text-brand-700">다시 요청하기</a>
       </div>
@@ -101,7 +102,7 @@ function NewPasswordForm({ token }: { token: string }) {
     <form action={action} className="space-y-4" noValidate>
       <input type="hidden" name="token" value={token} />
       <Field label="새 비밀번호" name="password" type="password" hint="10자 이상"
-        error={state.field === "password" ? state.error : undefined}
+        error={failed?.field === "password" ? failed.error : undefined}
         minLength={10} maxLength={128} required autoComplete="new-password" />
       <p className="text-[13px] text-ink-500">바꾸면 로그인된 모든 기기에서 로그아웃됩니다.</p>
       <Button type="submit" size="lg" className="w-full" loading={pending} loadingText="바꾸는 중">

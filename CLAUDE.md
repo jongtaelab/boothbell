@@ -39,8 +39,8 @@ PR 생성·머지·배포는 사용자 몫이다.
 |---|---|
 | 설계 문서 · 목업 | 완료 — 화면 25개 · 목업 40개(아트보드 91) |
 | 프로젝트 뼈대 | 완료 — 빌드 통과 · 라우트 목록은 `claude/docs/전체구조_코드.md` §4 |
-| DB 스키마 | 테이블 정의 정본은 `lib/db/schema.ts` · SQL 은 `drizzle/0000`~`0010` (빈 DB 재현 가능 · 적용 이력 `schema_migration`) · 개발 DB `boothbell-dev` baseline 완료 (2026.09.14) |
-| RLS 정책 | 정책 수 정본은 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` · 격리 테스트 `tests/isolation.test.ts` · 최소권한 `tests/rls-least-privilege.test.ts` |
+| DB 스키마 | 테이블 정의 정본은 `lib/db/schema.ts` · SQL 은 `drizzle/0000`~`0014` (빈 DB 재현 가능 · 적용 이력 `schema_migration`) · 개발 DB `boothbell-dev` baseline 완료 (2026.09.14) · **`0011`~`0014` 는 개발 DB 미적용** (사용자 승인 후) |
+| RLS 정책 | 정책 수 정본은 `scripts/lib/migrations.ts` 의 `EXPECTED_POLICIES` · 격리 테스트 `tests/isolation.test.ts` · 최소권한 `tests/rls-least-privilege.test.ts` · 경화 `tests/rls-hardening.test.ts` · 읽기 전용 점검 `npm run db:status` |
 | 인증 | **완료** (2026.09.10) — A1 가입 · A2 로그인 · A3 재설정(Resend) · `/app` 보호 · 흐름 테스트 12개 |
 | UI 컴포넌트 | **15개** — 자체 6 + shadcn 9 · 쓰지 않던 drawer·tabs·table·chart·collapsible 은 2026.09.14 제거 |
 | API | `app/api/` — health · 그로블 웹훅 · cron 4종 (`vercel.json`) · 그 밖에 `/app/report/export` · `/k/status` |

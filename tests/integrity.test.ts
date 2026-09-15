@@ -33,6 +33,8 @@ describe.skipIf(!HAS_DB)("정합성 감시 — 실 DB", { timeout: 30_000 }, () 
         INSERT INTO kiosk (booth_id, name, mode, token_hash, paired_at)
         VALUES (${b!.id}, 'A', 'order', ${`integrity-${randomUUID()}`}, now()) RETURNING id
       `) as unknown as { id: string }[];
+      // 실제 주문은 열린 영업일에만 생긴다. 키오스크 정책은 부스의 최근 영업일 주문만 보이게 한다 (W9-14)
+      await tx.execute(sql`INSERT INTO business_day (booth_id, service_date) VALUES (${b!.id}, CURRENT_DATE)`);
       const [o] = await tx.execute(sql`
         INSERT INTO "order" (booth_id, kiosk_id, service_date, queue_number, total_amount, idempotency_key)
         VALUES (${b!.id}, ${k!.id}, CURRENT_DATE, 1, 3000, ${`integrity-${randomUUID()}`}) RETURNING id

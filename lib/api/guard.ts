@@ -26,9 +26,20 @@ export type GuardResult = { ok: true } | { ok: false; status: 401 | 503; reason:
  * → docs/08-architecture.md §13.7
  */
 export function checkCronAuth(req: Request): GuardResult {
-  const secret = process.env.CRON_SECRET;
+  return checkBearer(req, process.env.CRON_SECRET, "CRON_SECRET");
+}
+
+/**
+ * 외부 heartbeat(업타임 감시 서비스) 인증 — `Authorization: Bearer <OPS_HEARTBEAT_SECRET>`.
+ * CRON_SECRET 과 나눈다. 외부 서비스에 cron 비밀을 넘기면 그 서비스가 파기 잡을 부를 수 있게 된다.
+ */
+export function checkHeartbeatAuth(req: Request): GuardResult {
+  return checkBearer(req, process.env.OPS_HEARTBEAT_SECRET, "OPS_HEARTBEAT_SECRET");
+}
+
+function checkBearer(req: Request, secret: string | undefined, name: string): GuardResult {
   if (!secret || secret.length < 16) {
-    return { ok: false, status: 503, reason: "CRON_SECRET 이 설정되지 않았습니다." };
+    return { ok: false, status: 503, reason: `${name} 이 설정되지 않았습니다.` };
   }
   const header = req.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";

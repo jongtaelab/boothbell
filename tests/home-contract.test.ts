@@ -5,6 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import postcss from 'postcss';
 import { HomeContent } from '@/components/marketing/home/home-content';
+import { toPreviewMarkup } from './fixtures/home-preview-paths';
 
 const markup = renderToStaticMarkup(createElement(HomeContent));
 
@@ -33,9 +34,13 @@ describe('공개 홈의 이관 계약', () => {
     });
   });
   it('검토 HTML은 실제 React 본문과 같고 외부 에셋에 의존하지 않는다', () => {
-    const html = readFileSync('claude/in-progress/2026-09-12_메인화면_디자인_재설계/preview/home-v3.html', 'utf8');
-    const expected = markup.replaceAll('/brand/', 'assets/v3/brand/').replaceAll('/illustrations/food/', 'assets/v3/food/').replace(/href="\/(login|signup|pricing)([^"]*)"/g, 'href="http://127.0.0.1:3004/$1$2"');
+    // 생성: npm run preview:home — 작업 폴더가 아니라 tests/fixtures 에 둔다 (작업 폴더를 done 으로 옮겨도 안 깨지게)
+    const html = readFileSync('tests/fixtures/home-v3.html', 'utf8');
+    const expected = toPreviewMarkup(markup);
     expect(html).toContain(expected.replace(/<link[^>]+rel="preload"[^>]*>/g, ''));
+    for (const match of html.matchAll(/(?:src|href)="(\.\.\/\.\.\/public\/[^"]+)"/g)) {
+      expect(existsSync(resolve('tests/fixtures', match[1]!)), match[1]).toBe(true);
+    }
     expect(html).not.toMatch(/<img[^>]+src="https?:\/\//);
     expect(html).not.toContain("cdn.jsdelivr.net");
     expect(readFileSync('app/page.tsx', 'utf8')).not.toMatch(/readFileSync|in-progress/);
