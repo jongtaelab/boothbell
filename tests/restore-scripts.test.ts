@@ -35,10 +35,11 @@ describe("복구 도구 — 순수 판정", () => {
   });
 
   it("격리 설정 문제를 빠짐없이 문장으로 만든다", () => {
-    expect(securityProblems({ policies: EXPECTED_POLICIES, expectedPolicies: EXPECTED_POLICIES, tablesWithoutPolicy: [], rlsOff: [], forceMissing: [], appRole: { exists: true, bypassRls: false, superuser: false } })).toEqual([]);
-    const bad = securityProblems({ policies: 1, expectedPolicies: 85, tablesWithoutPolicy: ["a"], rlsOff: ["b"], forceMissing: ["c"], appRole: { exists: true, bypassRls: true, superuser: true } });
-    expect(bad).toHaveLength(6);
-    expect(securityProblems({ policies: 85, expectedPolicies: 85, tablesWithoutPolicy: [], rlsOff: [], forceMissing: [], appRole: { exists: false, bypassRls: null, superuser: null } })[0]).toContain("boothbell_app 이 없다");
+    expect(securityProblems({ policies: EXPECTED_POLICIES, expectedPolicies: EXPECTED_POLICIES, tablesWithoutPolicy: [], rlsOff: [], forceMissing: [], appRole: { exists: true, bypassRls: false, superuser: false }, appRoleMissingSelect: [] })).toEqual([]);
+    const bad = securityProblems({ policies: 1, expectedPolicies: 85, tablesWithoutPolicy: ["a"], rlsOff: ["b"], forceMissing: ["c"], appRole: { exists: true, bypassRls: true, superuser: true }, appRoleMissingSelect: ["ops_alert"] });
+    expect(bad).toHaveLength(7);
+    expect(bad.at(-1)).toContain("읽을 수 없는 테이블: ops_alert");
+    expect(securityProblems({ policies: 85, expectedPolicies: 85, tablesWithoutPolicy: [], rlsOff: [], forceMissing: [], appRole: { exists: false, bypassRls: null, superuser: null }, appRoleMissingSelect: [] })[0]).toContain("boothbell_app 이 없다");
   });
 
   it("스냅숏 대조는 다른 항목만 [기대, 실제] 로", () => {

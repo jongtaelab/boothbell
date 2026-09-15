@@ -91,6 +91,11 @@ GRANT EXECUTE ON FUNCTION admin_set_booth_state(uuid,uuid,boolean,text,text) TO 
 GRANT EXECUTE ON FUNCTION admin_adjust_subscription(uuid,uuid,uuid,timestamptz,text,text,text) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_reveal_contact(uuid,uuid,uuid,text,text) TO boothbell_app;
 
+-- 운영 원장·보존 상태 테이블 (0014 · 2026-09-15). 어느 행인지는 RLS 가 정한다 (system 쓰기 · 살아 있는 관리자 읽기).
+-- ★ 명시적으로 준다. 빈 DB 에서는 0014 가 이 파일의 ALTER DEFAULT PRIVILEGES 보다 먼저 실행되어
+--   기본 권한이 붙지 않는다 (2026-09-15 빈 DB 검증에서 발견 — 오래 쓴 DB 에서는 가려졌다).
+GRANT SELECT, INSERT, UPDATE, DELETE ON ops_job_run, ops_alert, booth_retention TO boothbell_app;
+
 -- 보존 기한 파기 전용 함수 (0014 · 2026-09-15). 기한·문맥·batch 상한은 함수 안에 고정돼 있다.
 GRANT EXECUTE ON FUNCTION purge_expired_audit_log(integer) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION purge_expired_admin_sessions(integer) TO boothbell_app;

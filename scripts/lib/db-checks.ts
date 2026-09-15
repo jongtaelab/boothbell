@@ -12,6 +12,8 @@ export type SecurityReport = {
   rlsOff: string[];
   forceMissing: string[];
   appRole: { exists: boolean; bypassRls: boolean | null; superuser: boolean | null };
+  /** 앱 역할이 SELECT 할 수 없는 테이블 (schema_migration 제외) — 권한 누락이면 그 테이블 기능이 통째로 고장 난다 */
+  appRoleMissingSelect: string[];
 };
 
 export async function securityReport(sql: postgres.Sql): Promise<SecurityReport> {
@@ -25,7 +27,13 @@ export async function securityReport(sql: postgres.Sql): Promise<SecurityReport>
     SELECT c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relforcerowsecurity ORDER BY 1`;
   const [role] = await sql<{ rolbypassrls: boolean; rolsuper: boolean }[]>`SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname = 'boothbell_app'`;
+  // db:role 과 같은 검사 — 빈 DB 에서 새 테이블이 기본 권한보다 먼저 만들어지면 빠진다 (2026-09-15 0014 에서 실제로 겪음)
+  const missingSelect = role ? await sql<{ t: string }[]>`
+    SELECT t.tablename AS t FROM pg_tables t
+    WHERE t.schemaname = 'public' AND t.tablename <> 'schema_migration'
+      AND NOT has_table_privilege('boothbell_app', format('%I.%I', t.schemaname, t.tablename), 'SELECT') ORDER BY 1` : [];
   return {
+    appRoleMissingSelect: missingSelect.map((r) => r.t),
     policies,
     expectedPolicies: EXPECTED_POLICIES,
     tablesWithoutPolicy: withoutPolicy.map((r) => r.t),
@@ -44,6 +52,7 @@ export function securityProblems(r: SecurityReport): string[] {
   if (!r.appRole.exists) out.push("앱 역할 boothbell_app 이 없다 (npm run db:role)");
   if (r.appRole.bypassRls) out.push("앱 역할 boothbell_app 에 BYPASSRLS 가 켜져 있다 — 격리 무효");
   if (r.appRole.superuser) out.push("앱 역할 boothbell_app 이 superuser 다 — 격리 무효");
+  if (r.appRoleMissingSelect.length) out.push(`앱 역할이 읽을 수 없는 테이블: ${r.appRoleMissingSelect.join(", ")} (0002_app_role.sql 에 GRANT)`);
   return out;
 }
 
