@@ -213,7 +213,7 @@ GitHub 조직 `jongtaelab` = 사업용 저장소, Vercel 팀 `jongtaelab` = 사�
 
 무료 플랜의 활성 프로젝트 2개는 **운영 1 + Preview 1** 로 정확히 맞는다 (§10).
 
-**연간 약 42만원.** 축제권(29,000원) 기준 **연 15팀만 팔면 인프라비가 나온다.**
+**연간 약 42만원.** 축제권(19,900원, VAT 포함) 기준 VAT를 빼면 **연 약 24팀**을 팔아야 인프라비가 나온다 (그로블 수수료 별도 · D-086).
 
 ---
 
@@ -709,7 +709,7 @@ openssl rand -base64 32   # SESSION_SECRET 에 넣는다
 ### 13.3 스키마와 RLS 적용
 
 > **2026.09.14 바뀜** — 빈 DB 도 저장소 SQL 만으로 만든다. **`drizzle-kit push` 단계는 없앴다.**
-> → `claude/in-progress/2026-09-14_DB_기초_재현/`
+> → `claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-14_DB_기초_재현/`
 
 ```bash
 # 빈 DB · 이미 쓰던 DB 모두
@@ -753,7 +753,7 @@ CI(`.github/workflows/ci.yml`)도 같은 순서로 일회용 Postgres 에서 돈
 손으로 확인하려면 —
 
 ```sql
--- 정책 수가 scripts/db-setup.ts 의 EXPECTED_POLICIES 와 같은가
+-- 정책 수가 scripts/lib/migrations.ts 의 EXPECTED_POLICIES 와 같은가 (npm run db:status 가 한 번에 본다)
 SELECT count(*) FROM pg_policies WHERE schemaname = 'public';
 
 -- RLS 가 켜지지 않은 테이블이 있는가 (0행이어야 한다)
@@ -766,7 +766,7 @@ WHERE schemaname = 'public' AND NOT rowsecurity;
 > 서브쿼리에 `schemaname` 조건이 없어서, 다른 스키마에 같은 이름의 테이블이 RLS 켜진 채 있으면
 > **`public` 쪽이 꺼져 있어도 결과에서 빠졌다.** 못 잡고 지나가는 방향으로 틀린 쿼리였다.
 
-> **정책을 추가·삭제했다면 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다** (2026.09.14 기준 80).
+> **정책을 추가·삭제했다면 `scripts/lib/migrations.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다** (`tests/restore-scripts.test.ts` 가 0001 의 CREATE POLICY 개수와 대조한다) (2026.09.14 기준 80 → 2026.09.15 `booth_owner_delete` 제거 79 → **운영 원장 3테이블 추가 85**).
 > (37 → 42 : 2026.09.10 인증 — `session` 3 · `password_reset` 1 · `audit_log` system 읽기 1)
 > 숫자가 안 맞은 채로 두면 이 검증은 아무것도 못 잡는다.
 

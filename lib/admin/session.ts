@@ -7,14 +7,16 @@ import { adminConfigured, hashAdminSecret, validAdminToken } from "./token";
 export { adminConfigured } from "./token";
 
 const COOKIE = "bb_admin";
-export type AdminIdentity = { id: string; sessionId: string; recovered: boolean };
+// tokenHash: 원문 토큰이 아니라 DB 에 저장된 것과 같은 HMAC 해시. withSuperadmin 이 RLS 에 넘긴다 (W9-1)
+export type AdminIdentity = { id: string; sessionId: string; tokenHash: string; recovered: boolean };
 
 export async function resolveAdminSession(token: unknown): Promise<AdminIdentity | null> {
   if (!adminConfigured() || !validAdminToken(token)) return null;
+  const tokenHash = hashAdminSecret(token, "session");
   return adminSystem("resolveSession", async (tx) => {
     const [row] = await tx.select({ id: superAdmin.id, sessionId: adminSession.id, recovered: adminSession.recovered }).from(adminSession)
-      .innerJoin(superAdmin, eq(adminSession.adminId, superAdmin.id)).where(and(eq(adminSession.tokenHash,hashAdminSecret(token,"session")),isNull(adminSession.revokedAt),gt(adminSession.expiresAt,sql`clock_timestamp()`),isNull(superAdmin.disabledAt))).limit(1);
-    return row ?? null;
+      .innerJoin(superAdmin, eq(adminSession.adminId, superAdmin.id)).where(and(eq(adminSession.tokenHash,tokenHash),isNull(adminSession.revokedAt),gt(adminSession.expiresAt,sql`clock_timestamp()`),isNull(superAdmin.disabledAt))).limit(1);
+    return row ? { ...row, tokenHash } : null;
   });
 }
 export const getAdminSession = cache(async () => resolveAdminSession((await cookies()).get(COOKIE)?.value));

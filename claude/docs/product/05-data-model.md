@@ -658,7 +658,7 @@ SET LOCAL app.kiosk_mode = 'order';     -- 키오스크일 때만: order | displ
 
 ### 7.3 정책
 
-> **정본은 `drizzle/0001_rls.sql`** 이다 (정책 수는 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES`). 아래 SQL 은 설계 당시 요약이라 다르다:
+> **정본은 `drizzle/0001_rls.sql`** 이다 (정책 수는 `scripts/lib/migrations.ts` 의 `EXPECTED_POLICIES`). 아래 SQL 은 설계 당시 요약이라 다르다:
 > `order` 는 account 가 SELECT·UPDATE, superadmin 은 SELECT 만 · 키오스크 자기 주문 읽기 정책 추가 · `order_item` system 읽기(2026.09.14, 정합성 감시용).
 
 ```sql

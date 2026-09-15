@@ -1,14 +1,14 @@
 "use client";
 import { useActionState, useState } from "react";
 import { Banner, Button, Checkbox, Input, Label } from "@/components/ui";
-import { requestWithdrawalAction, type WithdrawalFormState } from "./actions";
+import { requestWithdrawalAction } from "./actions";
 
 export function WithdrawalForm({ boothName, accountEmail, isLastOwner }: { boothName: string; accountEmail: string; isLastOwner: boolean }) {
-  const [state, action, pending] = useActionState<WithdrawalFormState, FormData>(requestWithdrawalAction, {});
+  const [state, action, pending] = useActionState(requestWithdrawalAction, null);
   const [scope, setScope] = useState<"account" | "booth">(isLastOwner ? "booth" : "account");
   return <form action={action} className="mt-6 space-y-5 rounded-2xl border border-danger-line bg-white p-5">
     <input type="email" name="email" value={accountEmail} readOnly autoComplete="username" className="sr-only" tabIndex={-1} aria-hidden />
-    {state.error && <Banner tone="danger">{state.error}</Banner>}
+    {state?.ok === false && <Banner tone="danger">{state.error}</Banner>}
     <div><Label htmlFor="scope">삭제 범위</Label><select id="scope" name="scope" value={scope} onChange={(e) => setScope(e.target.value as "account" | "booth")} className="mt-2 h-11 w-full rounded-lg border px-3">
       {!isLastOwner && <option value="account">내 계정만 탈퇴</option>}<option value="booth">부스와 모든 데이터 삭제</option>
     </select></div>

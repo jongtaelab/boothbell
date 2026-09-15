@@ -61,7 +61,8 @@ shadcn 은 `bg-primary` `border-input` `ring-ring` 같은 **의미 이름**을 �
 → 색 정의는 여전히 [02-color.md](02-color.md) 와 `globals.css` 위쪽이 유일한 출처다.
 
 > `@theme static` 인 이유 — Tailwind v4 는 쓰이지 않은 토큰을 지운다.
-> 차트는 유틸리티가 아니라 `var(--color-chart-1)` 로 직접 참조해서 강제로 내보내야 한다.
+> 일부 shadcn 부품은 유틸리티가 아니라 `var(--color-*)` 로 직접 참조해서 강제로 내보내야 한다.
+> 차트 토큰 `--color-chart-1..5` 는 `chart` 부품 제거(2026-09-14)로 쓰는 곳이 없어 2026-09-15 `globals.css` 에서 지웠다. `chart` 를 다시 넣으면 토큰도 함께 되살린다.
 
 ### 0.4 shadcn 기본값을 **일부러 안 따른 세 곳**
 

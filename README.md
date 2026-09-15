@@ -92,17 +92,40 @@ RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 `app/globals.css` 의 토큰만 씁니다. `bg-brand-700`, `text-ink-600` 처럼.
 완료 상태는 초록이 아니라 **회색**입니다 — 브랜드색과 충돌합니다.
 
+### 7. Server Action 은 `ActionResult` 로 답하고, 사용자 문구는 `DomainError` 로 던진다
+
+```ts
+export async function saveMenuAction(input: unknown): Promise<ActionResult> {
+  const session = await requireAccount();                 // 관문 먼저
+  const parsed = itemSchema.safeParse(input);              // .parse() 대신 safeParse
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요");
+  try { await menuDomain.saveMenu(session, parsed.data); return ok(); }
+  catch (error) { return fail(actionError(error, "메뉴를 저장하지 못했습니다")); }
+}
+```
+
+- 응답은 `lib/action-error.ts` 의 `ActionResult` 하나 — 성공 `ok({...})`, 실패 `fail(문구, { code?, field?, ...플래그 })`. `useActionState` 초기값은 `null`.
+- 예외에서 문구를 꺼낼 때는 **반드시 `actionError()`**. `DomainError` 계열(`ConflictError` `ForbiddenError` `PolicyError`)만 문구가 나가고, 나머지는 대체 문구가 된다 — DB 오류·이메일·전화번호가 응답에 실리지 않는다.
+- 저장소·도메인에서 화면에 보여줄 문구는 `throw new DomainError("…", { code, status })`. 한글 문구를 일반 `Error` 로 던지면 화면에서 사라진다. 설정·암호문 같은 내부 오류는 일반 `Error` 로 둔다.
+- `tests/action-messages.test.ts` 가 저장소·도메인의 한글 `throw new Error(` 와 Action 의 `ZodError`·`.parse()`·예외 `message` 노출을 막습니다.
+
 ## 명령어
 
 | 명령 | 하는 일 |
 |---|---|
 | `npm run dev` | 개발 서버 |
-| `npm run verify` | 타입 검사 + 테스트 (커밋 전에 돌리세요) |
+| `npm run verify` | 타입 검사 + 린트 + 테스트 (커밋 전에 돌리세요) |
+| `npm run lint` | ESLint (오류 0 · 경고 상한) — Prettier 는 설정만 있고 전체 서식은 아직 돌리지 않았다 (`claude/README.md §9`) |
+| `npm run test:e2e` | 브라우저 E2E (Playwright · `tests/e2e/`). **로컬 일회용 DB 에서만** 돈다 — `TEST_LOCAL_DATABASE=true` + localhost 가 아니면 시작하지 않는다. `next build` 후 3107 포트로 띄운다(`E2E_SKIP_BUILD=1` 로 빌드 생략). 처음 한 번 `npx playwright install chromium`. `verify` 에는 들어 있지 않다 |
 | ~~`npm run db:push`~~ | 🔴 **막혀 있습니다.** RLS 가 걸린 DB 에 쓰면 정책이 전부 지워집니다 → `08` §13.1.4 |
-| `npm run db:setup` | 적용 이력(`schema_migration`)에 없는 `drizzle/00NN_*.sql` 을 파일별 트랜잭션으로 적용 → RLS 정책(`0001`) → 권한(`0002`) → 검사. 빈 DB 도 이것 하나로 만든다 · 정책 수는 `EXPECTED_POLICIES` |
+| `npm run db:setup` | 적용 이력(`schema_migration`)에 없는 `drizzle/00NN_*.sql` 을 파일별 트랜잭션으로 적용 → RLS 정책(`0001`) → 권한(`0002`) → 검사. 빈 DB 도 이것 하나로 만든다 · 정책 수는 `scripts/lib/migrations.ts` 의 `EXPECTED_POLICIES` |
+| `npm run db:status` | **읽기 전용** — 대상 DB 가 저장소 SQL·정책 수·RLS/FORCE·앱 역할과 같은지. 배포 전 게이트 (`10-operations.md §4.4`) |
+| `npm run admin:status` | **읽기 전용** — 관리자 수·활성·미사용 복구 코드·살아 있는 세션 수 (`§10`) |
+| `npm run backup:tools -- snapshot\|ledger\|manifest\|verify` | 백업 직전 스냅숏 · 삭제 원장 · 덤프 SHA-256 manifest · 복원 전 무결성 확인 (`§3.6`) |
+| `npm run restore:verify` | 격리 복원 DB 검사 · `--apply` 로 삭제 원장·전화번호 파기 재적용 (확인 문자열 필요 · `§3.6`) |
 | `npm run db:setup -- --baseline` | 이 방식을 처음 쓰는 기존 DB 에 한 번. 반영된 SQL 을 실행하지 않고 기록만 (`--baseline=0009` 는 0009 까지만 기록하고 0010 부터 적용) |
 | `npm run db:role` | 앱 역할 비밀번호 설정 · 권한 재적용 · BYPASSRLS 확인 |
-| ~~`npm run db:generate`~~ | 막혀 있다. 스키마 SQL 을 참고하려면 `npm run db:generate:review` (저장소 밖 출력) |
+| ~~`npm run db:generate`~~ | 막혀 있다. 스키마 SQL 을 참고하려면 `npm run db:generate:review` (git 에 안 잡히는 `node_modules/.cache/boothbell-drizzle-review` 에 출력) |
 | `npm run db:studio` | DB 내용 브라우저로 보기 |
 
 ## 설계 문서 — `claude/docs/`

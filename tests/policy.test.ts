@@ -29,7 +29,7 @@ describe("중앙 capability 정책", () => {
     }
     expect(allowed(account("owner", { boothStatus: "suspended" }), "account.withdraw")).toBe(true);
     expect(allowed(kiosk("order"), "account.withdraw")).toBe(false);
-    expect(allowed({ actor: { type: "superadmin", superadminId: "admin", reason: "검증" } }, "account.withdraw")).toBe(false);
+    expect(allowed({ actor: { type: "superadmin", superadminId: "admin", sessionTokenHash: "0".repeat(64), reason: "검증" } }, "account.withdraw")).toBe(false);
   });
 
   it("owner·staff의 미인증 및 인증 상태 누락은 모든 부스 권한에서 거부한다", () => {
@@ -109,7 +109,7 @@ describe("중앙 capability 정책", () => {
   });
 
   it("superadmin과 system의 전용 권한을 섞지 않는다", () => {
-    const superadmin: AccessContext = { actor: { type: "superadmin", superadminId: "admin", reason: "지원" } };
+    const superadmin: AccessContext = { actor: { type: "superadmin", superadminId: "admin", sessionTokenHash: "0".repeat(64), reason: "지원" } };
     const system: AccessContext = { actor: { type: "system" } };
     expect(allowed(superadmin, "audit.read")).toBe(true);
     expect(allowed(superadmin, "report.export")).toBe(false);

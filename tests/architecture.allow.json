@@ -1,5 +1,5 @@
 {
-  "_설명": "구조 규칙의 현재 위반 목록. 새 위반은 막고 기존 위반은 고칠 때마다 이 목록에서 지운다. 목록에 있는데 더 이상 위반이 아니면 테스트가 실패해 목록을 줄이게 한다. 근거: claude/in-progress/2026-09-14_전체_구조_검토/01_진단.md",
+  "_설명": "구조 규칙의 현재 위반 목록. 새 위반은 막고 기존 위반은 고칠 때마다 이 목록에서 지운다. 목록에 있는데 더 이상 위반이 아니면 테스트가 실패해 목록을 줄이게 한다. 근거: claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-14_전체_구조_검토/01_진단.md",
   "pageImportsRepo": {
     "_규칙": "화면(page·layout)·라우트(route)는 저장소(@/lib/db/repo)를 직접 부르지 않고 도메인을 지난다 (진단 B-5, 남은 작업 W6)",
     "files": [
@@ -50,6 +50,22 @@
     "files": [
       "lib/db/repo/business-day.ts",
       "lib/db/repo/orders.ts"
+    ]
+  },
+  "serverOnlyMissing": {
+    "_규칙": "lib/**/service.ts · system.ts 는 import \"server-only\" 로 시작한다 (남은 작업 W3 · S1-3). 2026-09-15 전부 넣어 빈 목록으로 시작",
+    "files": []
+  },
+  "scriptsOwnerConnection": {
+    "_규칙": "scripts/ 에서 postgres() 로 DB 에 직접 붙는 것은 소유자 연결이 필요한 스크립트뿐이다 (남은 작업 W3 · S1-4). 새 항목은 이유가 있을 때만 — admin-status: super_admin 계열은 앱 역할에 RLS 로 0행이라 소유자 연결 · READ ONLY (B, 2026-09-15) · db-status·backup-tools: pg_roles·schema_migration·전체 건수를 읽는 READ ONLY · restore-verify: 격리 복원 DB 에만 확인 문자열로 쓰기 (D, 2026-09-15)",
+    "files": [
+      "scripts/admin-bootstrap.ts",
+      "scripts/admin-status.ts",
+      "scripts/backup-tools.ts",
+      "scripts/db-status.ts",
+      "scripts/restore-verify.ts",
+      "scripts/db-role.ts",
+      "scripts/db-setup.ts"
     ]
   },
   "cssColorLiterals": {

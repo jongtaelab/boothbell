@@ -3,7 +3,7 @@
  *
  * 기존 위반은 tests/architecture.allow.json 에 있다. 새 위반은 실패하고,
  * 목록에 있는데 이미 고쳐진 항목도 실패한다(목록을 줄이라는 뜻). 목록은 줄어들기만 한다.
- * → claude/in-progress/2026-09-14_전체_구조_검토/01_진단.md
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-14_전체_구조_검토/01_진단.md
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -76,6 +76,24 @@ describe("구조 규칙", () => {
     const repos = walk(join(ROOT, "lib/db/repo"), (n) => /\.ts$/.test(n));
     const actual = repos.filter((rel) => /from ["']@\/lib\/(order-status|queue|domain)/.test(read(rel))).sort();
     expectMatchesAllowList(actual, allow.repoImportsUpperLayer.files, "repoImportsUpperLayer");
+  });
+
+  it("서비스·system 관문 파일은 server-only 를 import 한다", () => {
+    // 클라이언트 번들에 섞이면 Next 빌드가 실패하게 한다. 테스트는 vitest.config.ts alias 로 빈 모듈을 쓴다.
+    const files = walk(join(ROOT, "lib"), (n) => n === "service.ts" || n === "system.ts");
+    const actual = files.filter((rel) => !/^import ["']server-only["'];?$/m.test(read(rel))).sort();
+    expectMatchesAllowList(actual, allow.serverOnlyMissing.files, "serverOnlyMissing");
+  });
+
+  it("scripts/ 는 허용된 소유자 연결 스크립트만 DB 에 직접 붙고, 서버 전용 모듈을 import 하지 않는다", () => {
+    const scripts = walk(join(ROOT, "scripts"), (n) => /\.tsx?$/.test(n));
+    const connects = scripts.filter((rel) => /\bpostgres\s*\(/.test(codeOnly(read(rel)))).sort();
+    expectMatchesAllowList(connects, allow.scriptsOwnerConnection.files, "scriptsOwnerConnection");
+    // tsx 로 실행되는 스크립트가 server-only 모듈을 부르면 import 순간 throw 한다
+    const serverOnly = scripts.filter((rel) =>
+      /from ["'](?:\.\.\/lib|@\/lib)\/(?:[\w-]+\/)*(?:service|system)["']|from ["'](?:\.\.\/lib|@\/lib)\/db\/tx["']/.test(read(rel)),
+    );
+    expect(serverOnly, `scripts/ 가 서버 전용 모듈을 import 합니다:\n  ${serverOnly.join("\n  ")}`).toEqual([]);
   });
 
   it("globals.css 밖의 CSS 에 새 색 값을 쓰지 않는다", () => {

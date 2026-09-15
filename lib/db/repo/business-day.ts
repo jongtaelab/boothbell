@@ -11,7 +11,7 @@
 import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { businessDay } from "../schema";
 import type { Tx } from "../tx";
-import { ConflictError } from "../context";
+import { ConflictError, DomainError } from "../context";
 import { expectedCash } from "@/lib/order-status";
 import * as orders from "./orders";
 
@@ -98,7 +98,7 @@ export async function openBusinessDay(
       })
       .where(eq(businessDay.id, existing.id))
       .returning();
-    if (!reopened) throw new Error("영업일을 다시 여는 데 실패했습니다.");
+    if (!reopened) throw new DomainError("영업일을 다시 여는 데 실패했습니다.", { code: "BUSINESS_DAY_REOPEN_FAILED", status: 500 });
     return { day: reopened, reopened: true as const };
   }
 
@@ -112,7 +112,7 @@ export async function openBusinessDay(
       openedBy: args.openedBy,
     })
     .returning();
-  if (!created) throw new Error("영업 시작에 실패했습니다.");
+  if (!created) throw new DomainError("영업 시작에 실패했습니다.", { code: "BUSINESS_DAY_OPEN_FAILED", status: 500 });
   return { day: created, reopened: false as const };
 }
 
