@@ -69,6 +69,8 @@ describe.skipIf(!HAS_DB)("팀원 초대 수락 — 실 DB", { timeout: 30_000 },
 
     const session = await resolveSession(result.token);
     expect(session).toMatchObject({ boothId: boothA.boothId, role: "staff" });
+    // 초대 메일 링크로 수락했으므로 이메일 인증 완료 — /app 진입 시 /verify 로 가지 않는다 (R-8 · 결정 S4)
+    expect(session!.emailVerified).toBe(true);
 
     const rows = await withSuperadmin({ type: "superadmin", superadminId: randomUUID(), reason: "초대 수락 감사 검증" }, (tx) => tx.execute(sql`
       SELECT actor_type, actor_id, target_id FROM audit_log

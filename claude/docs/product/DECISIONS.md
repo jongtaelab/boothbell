@@ -1672,3 +1672,17 @@ Next.js 사이트는 제품·브랜드·SEO·가입의 장기 정본이다. 두 
 
 **영향** — [07 P1 · P3](07-screens.md) · `components/marketing/home/hero.tsx` · `components/marketing/home/pricing.tsx` · `claude/in-progress/2026-09-13_메인_스크롤_전환_보완/`
 
+---
+
+### D-086 · 팀 초대를 수락한 계정은 이메일 인증 완료로 만든다
+
+**2026.09.15 · 확정 (운영 검증 폴더 결정 S4 — 제안안 채택)**
+
+**결정** — `acceptInvite` 가 만드는 staff 계정은 `email_verified = true` 로 만든다. 수락 직후 `/verify` 로 다시 보내지 않는다.
+
+**왜** — 초대 토큰은 owner 가 입력한 그 이메일로 보낸 링크로만 전달된다. 링크를 열어 비밀번호를 정한 것이 곧 주소 확인이다. 인증 메일을 한 번 더 받게 하면 현장에서 팀원 합류가 늦어질 뿐 확인되는 사실이 없다.
+
+**전제** — 초대 토큰을 화면에 보여 주거나 다른 경로(채팅 복사 등)로 넘기는 기능이 생기면 이 결정을 다시 본다. 그때는 수락 뒤 인증을 요구한다.
+
+**영향** — `lib/team/service.ts` `acceptInvite` · `tests/team-invite.test.ts` · [04 §8](04-tenancy-security.md) 이메일 인증 행
+
