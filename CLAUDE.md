@@ -43,7 +43,8 @@ PR 생성·머지·배포는 사용자 몫이다.
 | RLS 정책 | 정책 수 정본은 `scripts/lib/migrations.ts` 의 `EXPECTED_POLICIES` · 격리 테스트 `tests/isolation.test.ts` · 최소권한 `tests/rls-least-privilege.test.ts` · 경화 `tests/rls-hardening.test.ts` · 읽기 전용 점검 `npm run db:status` |
 | 인증 | **완료** (2026.09.10) — A1 가입 · A2 로그인 · A3 재설정(Resend) · `/app` 보호 · 흐름 테스트 12개 |
 | UI 컴포넌트 | **15개** — 자체 6 + shadcn 9 · 쓰지 않던 drawer·tabs·table·chart·collapsible 은 2026.09.14 제거 |
-| API | `app/api/` — health · 그로블 웹훅 · cron 4종 (`vercel.json`) · 그 밖에 `/app/report/export` · `/k/status` |
+| API | `app/api/` — health · health/jobs(외부 heartbeat) · 그로블 웹훅 · cron 6종 (`vercel.json` · 실행마다 `ops_job_run`) · 그 밖에 `/app/report/export` · `/k/status` |
+| 운영 준비 | 2026.09.15 `develop` 병합 — 브라우저 E2E · 관리자 런북 · 보존 기한 파기·경보 · 복구 도구 · 출시 게이트 (`10-operations.md` §3.6 · §4.4 · §10 · §11) · **운영 DB 적용·배포·경보 채널·외부 heartbeat 는 사용자 대기** → `claude/in-progress/2026-09-13_운영_검증_관리자_보존_복구/04_작업완료_보고서.md` |
 | 화면 내용 | 공개·인증·부스 어드민·키오스크·슈퍼어드민 화면 구현 · 결제 실연동·Storage·실제 문자 발송은 미완(fail-closed) · 상세는 `claude/done/README.md` |
 | Supabase | `jongtaelab/boothbell-dev` · `ap-northeast-2` |
 | Vercel | `jongtaelab/boothbell` · `icn1` · Pro 체험판 |
