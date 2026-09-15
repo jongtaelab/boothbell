@@ -2,7 +2,7 @@
  * 보존·파기·경보 (운영 검증 C) — 2026-09-15
  *
  * 순수 판정(경보 모양·감시 규칙·기한 상수)은 DB 없이, 파기 경계·실행 원장·경보 원장은 실 DB 로 본다.
- * → claude/in-progress/2026-09-13_운영_검증_관리자_보존_복구/05_수용_시나리오.md §3 (RET-01 ~ RET-12)
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_운영_검증_관리자_보존_복구!/05_수용_시나리오.md §3 (RET-01 ~ RET-12)
  */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";

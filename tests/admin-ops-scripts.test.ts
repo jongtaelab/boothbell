@@ -4,7 +4,7 @@
  * ★ 공유 테스트 DB 가 아니라 **이 테스트가 만든 빈 DB** 에서 돈다.
  *   bootstrap 은 "관리자가 한 명이라도 있으면 거부" 하므로, 다른 테스트 파일이 동시에 관리자 행을 넣으면
  *   결과가 흔들린다. CREATE DATABASE 가 필요해 일회용 DB(TEST_ALLOW_DDL=true)에서만 실행한다.
- * → claude/in-progress/2026-09-13_운영_검증_관리자_보존_복구/05_수용_시나리오.md ADM-01 · ADM-02
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_운영_검증_관리자_보존_복구!/05_수용_시나리오.md ADM-01 · ADM-02
  */
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";

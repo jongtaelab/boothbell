@@ -3,7 +3,7 @@
  *
  * 각 항목은 "막혀야 할 것이 막힌다" 와 "실제 앱 경로는 그대로 된다" 를 함께 본다.
  * 소유자 연결(DIRECT_URL)로 준비하고, 앱 역할(boothbell_app)의 행위자 문맥으로 시도한다.
- * → claude/in-progress/2026-09-13_운영_검증_관리자_보존_복구/07_구조_개선_통합.md §4 S2-2
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_운영_검증_관리자_보존_복구!/07_구조_개선_통합.md §4 S2-2
  */
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
