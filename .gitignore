@@ -10,3 +10,9 @@ drizzle/meta/
 next-env.d.ts
 node_modules/
 out/
+
+# 브라우저 E2E 실패 산출물 (스크린샷·영상·trace) — 커밋하지 않는다
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

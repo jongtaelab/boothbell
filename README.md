@@ -98,6 +98,7 @@ RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 |---|---|
 | `npm run dev` | 개발 서버 |
 | `npm run verify` | 타입 검사 + 테스트 (커밋 전에 돌리세요) |
+| `npm run test:e2e` | 브라우저 E2E (Playwright · `tests/e2e/`). **로컬 일회용 DB 에서만** 돈다 — `TEST_LOCAL_DATABASE=true` + localhost 가 아니면 시작하지 않는다. `next build` 후 3107 포트로 띄운다(`E2E_SKIP_BUILD=1` 로 빌드 생략). 처음 한 번 `npx playwright install chromium`. `verify` 에는 들어 있지 않다 |
 | ~~`npm run db:push`~~ | 🔴 **막혀 있습니다.** RLS 가 걸린 DB 에 쓰면 정책이 전부 지워집니다 → `08` §13.1.4 |
 | `npm run db:setup` | 적용 이력(`schema_migration`)에 없는 `drizzle/00NN_*.sql` 을 파일별 트랜잭션으로 적용 → RLS 정책(`0001`) → 권한(`0002`) → 검사. 빈 DB 도 이것 하나로 만든다 · 정책 수는 `EXPECTED_POLICIES` |
 | `npm run db:setup -- --baseline` | 이 방식을 처음 쓰는 기존 DB 에 한 번. 반영된 SQL 을 실행하지 않고 기록만 (`--baseline=0009` 는 0009 까지만 기록하고 0010 부터 적용) |
