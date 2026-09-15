@@ -102,7 +102,7 @@ RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 | `npm run db:setup` | 적용 이력(`schema_migration`)에 없는 `drizzle/00NN_*.sql` 을 파일별 트랜잭션으로 적용 → RLS 정책(`0001`) → 권한(`0002`) → 검사. 빈 DB 도 이것 하나로 만든다 · 정책 수는 `EXPECTED_POLICIES` |
 | `npm run db:setup -- --baseline` | 이 방식을 처음 쓰는 기존 DB 에 한 번. 반영된 SQL 을 실행하지 않고 기록만 (`--baseline=0009` 는 0009 까지만 기록하고 0010 부터 적용) |
 | `npm run db:role` | 앱 역할 비밀번호 설정 · 권한 재적용 · BYPASSRLS 확인 |
-| ~~`npm run db:generate`~~ | 막혀 있다. 스키마 SQL 을 참고하려면 `npm run db:generate:review` (저장소 밖 출력) |
+| ~~`npm run db:generate`~~ | 막혀 있다. 스키마 SQL 을 참고하려면 `npm run db:generate:review` (git 에 안 잡히는 `node_modules/.cache/boothbell-drizzle-review` 에 출력) |
 | `npm run db:studio` | DB 내용 브라우저로 보기 |
 
 ## 설계 문서 — `claude/docs/`

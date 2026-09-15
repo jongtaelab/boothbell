@@ -227,6 +227,11 @@ export const withdrawalRequest = pgTable("withdrawal_request", {
 }, (t) => [
   uniqueIndex("withdrawal_recovery_token_uq").on(t.recoveryTokenHash),
   index("withdrawal_due_idx").on(t.status, t.purgeAt),
+  // 진행 중인 탈퇴는 계정·부스당 하나 — 0004 의 부분 고유 인덱스와 같은 조건 (2026-09-15 선언 · S2-5)
+  uniqueIndex("withdrawal_active_account_uq").on(t.accountId)
+    .where(sql`status IN ('pending', 'processing', 'failed')`),
+  uniqueIndex("withdrawal_active_booth_uq").on(t.boothId)
+    .where(sql`scope = 'booth' AND status IN ('pending', 'processing', 'failed')`),
 ]);
 
 export const legalBillingRecord = pgTable("legal_billing_record", {
