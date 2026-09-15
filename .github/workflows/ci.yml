@@ -35,9 +35,10 @@ jobs:
           --health-retries 20
 
     steps:
-      - uses: actions/checkout@v4
+      # v7 은 두 액션 모두 Node 24 런타임이다 (v4 의 Node 20 사용 중단 경고 해소 · 2026-09-15 공식 action.yml 확인)
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
