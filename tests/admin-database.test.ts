@@ -3,7 +3,6 @@ import postgres from "postgres";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { allowDdl, hasOwnerDatabase, loadEnvLocal } from "./helpers/env";
-vi.mock("server-only",()=>({}));
 const browser=vi.hoisted(()=>({token:""}));
 vi.mock("next/headers",()=>({cookies:async()=>({get:()=>browser.token ? {value:browser.token} : undefined}),headers:async()=>({get:()=>null})}));
 loadEnvLocal();
@@ -24,7 +23,8 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
   let token:typeof import("@/lib/admin/token");
   let tx:typeof import("@/lib/db/tx");
   let liveId:string;
-  const ctx={type:"superadmin",superadminId:adminId,reason:"고권한 격리 검증"} as const;
+  // sessionTokenHash 는 복구 로그인 테스트가 만든 살아 있는 세션으로 채운다 (W9-1 · 정책이 세션을 확인)
+  const ctx:{type:"superadmin";superadminId:string;sessionTokenHash:string;reason:string}={type:"superadmin",superadminId:adminId,sessionTokenHash:"0".repeat(64),reason:"고권한 격리 검증"};
   beforeAll(async()=>{
     process.env.ADMIN_SESSION_SECRET ??= "isolated-admin-test-key-".repeat(3);
     owner=postgres(process.env.DIRECT_URL!,{max:1,prepare:false,onnotice:()=>{}});
@@ -64,7 +64,8 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     await owner`INSERT INTO admin_recovery_code(admin_id,code_hash) VALUES(${adminId},${token.hashAdminSecret(token.normalizeRecovery(code),"recovery")})`;
     const results=await Promise.all([login({recoveryCode:code}),login({recoveryCode:code})]);
     const successes=results.filter(row=>row!==false);expect(successes).toHaveLength(1);
-    const resolved=await session.resolveAdminSession(successes[0]!.token);expect(resolved?.recovered).toBe(true);liveId=resolved!.sessionId;browser.token=successes[0]!.token;
+    const resolved=await session.resolveAdminSession(successes[0]!.token);expect(resolved?.recovered).toBe(true);liveId=resolved!.sessionId;browser.token=successes[0]!.token;ctx.sessionTokenHash=resolved!.tokenHash;
+    expect(resolved!.tokenHash).toBe(token.hashAdminSecret(successes[0]!.token,"session"));
     const [remaining]=await owner`SELECT count(*)::int AS n FROM admin_session WHERE admin_id=${adminId} AND revoked_at IS NULL`;
     expect(remaining?.n).toBe(1);
     const logs=await owner`SELECT * FROM audit_log WHERE target_id=${adminId}`;
@@ -77,10 +78,18 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT require_live_admin(${id}::uuid)`))).rejects.toThrow();
     await owner`UPDATE admin_session SET expires_at=now()+interval '1 hour',revoked_at=now() WHERE id=${id}`;
     expect(await session.resolveAdminSession(raw)).toBeNull();
-    await owner`UPDATE admin_session SET revoked_at=NULL WHERE id=${id}`;
+    // 폐기한 세션은 소유자 연결로도 되살리지 못한다 (0013 · W9-7)
+    await expect(owner`UPDATE admin_session SET revoked_at=NULL WHERE id=${id}`).rejects.toThrow(/revoked sessions cannot be restored/);
+    const raw2=token.newAdminToken();
+    await owner`INSERT INTO admin_session(admin_id,token_hash,expires_at) VALUES(${adminId},${token.hashAdminSecret(raw2,"session")},now()+interval '1 hour')`;
+    expect(await session.resolveAdminSession(raw2)).not.toBeNull();
     await owner`UPDATE super_admin SET disabled_at=now() WHERE id=${adminId}`;
-    expect(await session.resolveAdminSession(raw)).toBeNull();
+    expect(await session.resolveAdminSession(raw2)).toBeNull();
+    // 비활성 관리자는 살아 있는 세션 해시를 넣어도 RLS 에서 0행이다
+    const disabledRows=await tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT id FROM booth WHERE id=${boothId}`));
+    expect(disabledRows).toHaveLength(0);
     await owner`UPDATE super_admin SET disabled_at=NULL WHERE id=${adminId}`;
+    await owner`UPDATE admin_session SET revoked_at=now() WHERE token_hash=${token.hashAdminSecret(raw2,"session")}`;
   });
   it("부스 정지·해제는 원래 상태로 복원하고 일반 계정과 잘못된 세션은 거부한다",async()=>{
     const change=(suspend:boolean)=>tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_set_booth_state(${liveId}::uuid,${boothId}::uuid,${suspend},'지원 요청 검증',NULL)`));
@@ -127,6 +136,18 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     expect(JSON.stringify(detail)).not.toContain(encrypted);
     expect(JSON.stringify(detail)).not.toContain("accountNumberEnc");
   });
+  // F-7a — 마감 안 한 영업일이어도 주문 +7일이 지나면 관리자도 번호를 볼 수 없다 (0014 · purge-phones 와 같은 기준)
+  it("마감하지 않은 영업일의 7일 지난 연락처는 관리자도 공개할 수 없다",async()=>{
+    const {encrypt}=await import("@/lib/crypto");
+    const stale=randomUUID(), fresh=randomUUID();
+    await owner`INSERT INTO business_day(booth_id,service_date,opened_by) VALUES(${boothId},'2026-09-01',${accountId})`;
+    await owner`INSERT INTO "order"(id,booth_id,service_date,queue_number,total_amount,idempotency_key,phone_enc,created_at) VALUES
+      (${stale},${boothId},'2026-09-01',1,1000,${stale},${encrypt("01011112222")},now()-interval '8 days'),
+      (${fresh},${boothId},'2026-09-01',2,1000,${fresh},${encrypt("01033334444")},now()-interval '6 days')`;
+    const read=(order:string)=>tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_reveal_contact(${liveId}::uuid,${boothId}::uuid,${order}::uuid,'고객 요청 처리',NULL) AS value`));
+    await expect(read(stale)).rejects.toThrow();
+    await expect(read(fresh)).resolves.toHaveLength(1);
+  });
   it("복구 코드 재발급은 재인증 후 기존 코드를 전부 폐기한다",async()=>{
     const {rotateRecoveryCodes}=await import("@/lib/admin/recovery");
     await owner`UPDATE super_admin SET last_totp_step=-1 WHERE id=${adminId}`;
@@ -155,6 +176,56 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     const changed=await tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE booth SET status='closed' WHERE id=${boothId} RETURNING id`));
     expect(changed).toHaveLength(0);
     await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE super_admin SET password_hash='forbidden' WHERE id=${adminId}`))).rejects.toThrow();
+  });
+
+  // ADM-07 — 개별 폐기는 지정한 세션만, 전체 폐기는 현재 세션을 남긴다. 다른 관리자의 세션은 건드리지 못한다.
+  // (화면은 현재 기기에 개별 로그아웃 버튼을 두지 않는다. 서버가 현재 세션 id 를 받으면 그것은 로그아웃과 같다.)
+  it("ADM-07 개별·전체 세션 폐기는 현재 세션을 보호하고 감사에 건수만 남긴다",async()=>{
+    const {revokeAdminSessions,listAdminSessions}=await import("@/lib/admin/commands");
+    const [live]=await owner`SELECT token_hash FROM admin_session WHERE id=${liveId}`;expect(live).toBeDefined();
+    const extra=[randomUUID(),randomUUID()];
+    for (const id of extra) await owner`INSERT INTO admin_session(id,admin_id,token_hash,expires_at) VALUES(${id},${adminId},${token.hashAdminSecret(token.newAdminToken(),"session")},now()+interval '1 hour')`;
+    const otherAdmin=randomUUID(), otherSession=randomUUID();
+    await owner`INSERT INTO super_admin(id,email,password_hash,totp_secret_enc) VALUES(${otherAdmin},${`${otherAdmin}@example.invalid`},'x','x')`;
+    await owner`INSERT INTO admin_session(id,admin_id,token_hash,expires_at) VALUES(${otherSession},${otherAdmin},${token.hashAdminSecret(token.newAdminToken(),"session")},now()+interval '1 hour')`;
+    try {
+      const listed=(await listAdminSessions()).map(s=>s.id);
+      expect(listed).toEqual(expect.arrayContaining([liveId,...extra]));
+      expect(listed).not.toContain(otherSession);
+      expect(await revokeAdminSessions({id:extra[0],reason:"개별 폐기 검증"})).toBe(1);
+      expect(await revokeAdminSessions({id:otherSession,reason:"다른 관리자 세션 거부 검증"})).toBe(0);
+      // 앞 테스트가 살려 둔 세션이 있을 수 있다 — 현재 세션을 뺀 나머지 전부
+      expect(await revokeAdminSessions({reason:"전체 폐기 검증"})).toBe(listed.length-2);
+      const rows=await owner`SELECT id, revoked_at IS NOT NULL AS revoked FROM admin_session WHERE id IN (${liveId},${extra[0]!},${extra[1]!},${otherSession})`;
+      const state=Object.fromEntries(rows.map(r=>[r.id,r.revoked]));
+      expect(state).toEqual({[liveId]:false,[extra[0]!]:true,[extra[1]!]:true,[otherSession]:false});
+      const [alive]=await owner`SELECT count(*)::int AS n FROM admin_session WHERE admin_id=${adminId} AND revoked_at IS NULL AND expires_at>now()`;
+      expect(alive?.n).toBe(1);
+      expect(await session.resolveAdminSession(browser.token)).not.toBeNull();
+      const logs=await owner`SELECT after,reason FROM audit_log WHERE action='admin.sessions_revoked' AND target_id=${adminId} ORDER BY created_at`;
+      expect(logs.map(l=>l.after.count)).toEqual([1,0,listed.length-2]);
+    } finally {
+      await owner`DELETE FROM super_admin WHERE id=${otherAdmin}`;
+    }
+  });
+
+  // ADM-03 — 같은 IP 에서 15분에 5회 실패하면 맞는 자격 증명도 거부한다. 없는 이메일도 같은 결과(false)다.
+  // 복구 코드를 "맞는 자격 증명" 으로 쓴다: 차단이 자격 증명 확인보다 먼저라는 증거로 코드가 소모되지 않아야 한다.
+  // ★ 성공하면 모든 세션을 폐기하므로 이 파일의 마지막에 둔다.
+  it("ADM-03 5회 실패 뒤 15분 제한 · 계정 존재 여부를 드러내지 않는다",async()=>{
+    const ip=`test-rate-${randomUUID()}`;
+    const attempt=(input:{email?:string;password?:string;recoveryCode?:string})=>auth.authenticateAdmin({email:input.email??`${adminId}@example.invalid`,password:input.password??password,totp:"000000",recoveryCode:input.recoveryCode},{ip,userAgent:"test"});
+    expect(await attempt({email:`nobody-${randomUUID()}@example.invalid`,password:"wrong"})).toBe(false);
+    for (let i=0;i<4;i++) expect(await attempt({password:"wrong"})).toBe(false);
+    const code=token.newRecoveryCodes()[0]!;
+    await owner`INSERT INTO admin_recovery_code(admin_id,code_hash) VALUES(${adminId},${token.hashAdminSecret(token.normalizeRecovery(code),"recovery")})`;
+    expect(await attempt({recoveryCode:code})).toBe(false);
+    const [unused]=await owner`SELECT used_at FROM admin_recovery_code WHERE code_hash=${token.hashAdminSecret(token.normalizeRecovery(code),"recovery")}`;
+    expect(unused?.used_at).toBeNull();
+    const [failed]=await owner`SELECT count(*)::int AS n FROM audit_log WHERE action='admin.login_failed' AND ip=${ip}`;
+    expect(failed?.n).toBe(5);
+    // 다른 IP 는 영향받지 않는다 — 같은 코드로 로그인된다
+    expect(await auth.authenticateAdmin({email:`${adminId}@example.invalid`,password,totp:"",recoveryCode:code},{ip:`test-rate-other-${randomUUID()}`,userAgent:"test"})).not.toBe(false);
   });
 
 });

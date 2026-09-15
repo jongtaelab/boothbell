@@ -14,6 +14,8 @@
  * 예외를 하나 더 만들어야 한다면 — 먼저 withBooth 로 안 되는 이유를 문서에 쓴다.
  * → in-progress/2026-09-10_인증_세션_기반/02_설계.md §4
  */
+import "server-only";
+
 import { sql } from "drizzle-orm";
 import { withSystem, type Tx } from "@/lib/db/tx";
 

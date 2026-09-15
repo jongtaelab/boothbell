@@ -20,10 +20,10 @@
  *   → docs/08-architecture.md §13.1.4
  * ★ 직접 연결(DIRECT_URL, 5432, 소유자)로 실행한다. 풀러로는 DDL 이 막힐 수 있다.
  */
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
+import { EXPECTED_POLICIES, JOURNAL, REPEATABLE, migrationChecksum as checksum, onceMigrations, readMigration as read } from "./lib/migrations";
 
 // Next.js 밖에서 실행되는 tsx 스크립트는 .env.local 을 자동으로 읽지 않는다.
 // 이미 주입된 환경 변수는 Node가 덮어쓰지 않으므로 CI/운영 실행도 그대로 유지된다.
@@ -37,25 +37,9 @@ if (!url) {
   process.exit(1);
 }
 
-/**
- * 기대하는 정책 수. drizzle/0001_rls.sql 의 CREATE POLICY 개수와 같아야 한다.
- *   grep -c "^CREATE POLICY" drizzle/0001_rls.sql
- * 정책을 추가·삭제하면 이 숫자도 같이 고친다. → docs/08-architecture.md §13.3
- */
-const EXPECTED_POLICIES = 80;
-
-const DIR = join(process.cwd(), "drizzle");
-const JOURNAL = "0000_migration_journal.sql";
-/** 매번 다시 적용하는 파일. 순서가 중요하다 — 정책 다음에 권한. */
-const REPEATABLE = ["0001_rls.sql", "0002_app_role.sql"];
-
-const read = (name: string) => readFileSync(join(DIR, name), "utf8");
-const checksum = (name: string) => createHash("sha256").update(readFileSync(join(DIR, name))).digest("hex");
-
-/** 한 번만 적용하는 파일. 배열에 손으로 적지 않고 디렉터리에서 읽는다. */
-const ONCE = readdirSync(DIR)
-  .filter((name) => /^\d{4}_[\w-]+\.sql$/.test(name) && name !== JOURNAL && !REPEATABLE.includes(name))
-  .sort();
+// 기대 정책 수(EXPECTED_POLICIES) · 파일 목록 · checksum 은 scripts/lib/migrations.ts 가 정본이다
+// (db:status · restore-verify 가 같은 기준으로 읽기 전용 검사를 한다 — 2026-09-15)
+const ONCE = onceMigrations();
 
 /** `--baseline` 은 전부, `--baseline=0009` 는 번호 0009 이하만 "이미 반영됨" 으로 기록한다. */
 const baselineArg = process.argv.find((a) => a === "--baseline" || a.startsWith("--baseline="));
@@ -152,7 +136,7 @@ async function main() {
     if (applied !== EXPECTED_POLICIES) {
       console.warn(
         `⚠️  기대한 정책 수는 ${EXPECTED_POLICIES}개인데 ${applied}개입니다.\n` +
-        "   0001_rls.sql 을 고쳤다면 이 파일의 EXPECTED_POLICIES 도 함께 고치세요.\n" +
+        "   0001_rls.sql 을 고쳤다면 scripts/lib/migrations.ts 의 EXPECTED_POLICIES 도 함께 고치세요.\n" +
         "   숫자가 안 맞은 채로 두면 이 검증은 아무것도 못 잡습니다.",
       );
       process.exitCode = 1;

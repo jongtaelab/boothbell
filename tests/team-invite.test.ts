@@ -6,11 +6,11 @@
  * 사용자는 "이미 가입된 이메일" 로만 봤다. 이 경로를 실행하는 테스트가 없었다.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
+import { hasOwnerDatabase, hasRealDatabase, loadEnvLocal } from "./helpers/env";
+import { asLiveAdmin } from "./helpers/admin-session";
 
-vi.mock("server-only", () => ({}));
 loadEnvLocal();
 const HAS_DB = hasRealDatabase() && !!process.env.SESSION_SECRET;
 const RUN = randomUUID().slice(0, 8);
@@ -70,13 +70,18 @@ describe.skipIf(!HAS_DB)("팀원 초대 수락 — 실 DB", { timeout: 30_000 },
 
     const session = await resolveSession(result.token);
     expect(session).toMatchObject({ boothId: boothA.boothId, role: "staff" });
+    // 초대 메일 링크로 수락했으므로 이메일 인증 완료 — /app 진입 시 /verify 로 가지 않는다 (R-8 · 결정 S4)
+    expect(session!.emailVerified).toBe(true);
 
-    const rows = await withSuperadmin({ type: "superadmin", superadminId: randomUUID(), reason: "초대 수락 감사 검증" }, (tx) => tx.execute(sql`
-      SELECT actor_type, actor_id, target_id FROM audit_log
-      WHERE booth_id = ${boothA.boothId} AND action = 'team.invite_accepted'
-    `)) as unknown as { actor_type: string; actor_id: string; target_id: string }[];
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ actor_type: "account", actor_id: session!.accountId, target_id: session!.accountId });
+    // 감사 원장은 슈퍼어드민만 읽는다. 정책이 살아 있는 관리자 세션을 확인하므로(W9-1) 소유자 연결로 세션을 만든다
+    if (hasOwnerDatabase()) {
+      const rows = await asLiveAdmin("초대 수락 감사 검증", (admin) => withSuperadmin(admin, (tx) => tx.execute(sql`
+        SELECT actor_type, actor_id, target_id FROM audit_log
+        WHERE booth_id = ${boothA.boothId} AND action = 'team.invite_accepted'
+      `))) as unknown as { actor_type: string; actor_id: string; target_id: string }[];
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ actor_type: "account", actor_id: session!.accountId, target_id: session!.accountId });
+    }
 
     // 같은 링크는 다시 쓸 수 없다
     const again = await acceptInvite({ token: invite.token, name: "두 번째", password: PW }, meta);

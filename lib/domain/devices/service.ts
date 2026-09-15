@@ -4,7 +4,7 @@ import { randomInt } from "node:crypto";
 import type { ClientMeta, ResolvedSession } from "@/lib/auth";
 import { accountAccess, boothContext } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
-import { ConflictError } from "@/lib/db/context";
+import { ConflictError, DomainError } from "@/lib/db/context";
 import { kiosk } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { assertAuthorized } from "@/lib/policy";
@@ -21,7 +21,7 @@ export async function issuePairing(
     try {
       return await withBooth(boothContext(session), async (tx) => {
         const row = await kiosk.createPairing(tx, { ...value, code, expiresAt: new Date(Date.now() + 5 * 60 * 1000) });
-        if (!row) throw new Error("연결 코드를 만들지 못했습니다.");
+        if (!row) throw new DomainError("연결 코드를 만들지 못했습니다.", { code: "PAIRING_CREATE_FAILED", status: 500 });
         await writeAudit(tx, {
           actor: boothContext(session), action: "kiosk.pairing_issued", targetType: "kiosk", targetId: row.id,
           before: { pendingDeviceIds: row.replacedIds },
@@ -33,7 +33,7 @@ export async function issuePairing(
       if (!isUniqueViolation(error, "kiosk_pairing_uq") || attempt === 2) throw error;
     }
   }
-  throw new Error("연결 코드를 만들지 못했습니다.");
+  throw new DomainError("연결 코드를 만들지 못했습니다.", { code: "PAIRING_CREATE_FAILED", status: 500 });
 }
 
 export async function changeDeviceMode(session: ResolvedSession, id: string, mode: "order" | "display", meta?: ClientMeta) {

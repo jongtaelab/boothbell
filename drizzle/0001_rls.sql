@@ -9,6 +9,10 @@
 --   app.actor_type : account | kiosk | superadmin | system
 --   app.booth_id   : uuid
 --   app.kiosk_mode : order | display  (키오스크일 때만)
+--   app.superadmin_id · app.admin_session_hash : 슈퍼어드민일 때 (2026-09-15 · 0011)
+--
+-- ★ 슈퍼어드민 정책은 app_actor()='superadmin' 만 보지 않는다. (SELECT app_superadmin_live()) 로
+--   살아 있는 관리자 세션 토큰 해시까지 확인한다 (0011_superadmin_live_session.sql · W9-1).
 -- ═══════════════════════════════════════════════════════════════
 
 -- 헬퍼 : 컨텍스트 읽기 ---------------------------------------------------
@@ -49,18 +53,19 @@ DROP POLICY IF EXISTS booth_owner_update ON "booth";
 CREATE POLICY booth_owner_update ON "booth" FOR UPDATE
   USING (app_actor() = 'account' AND id = app_booth())
   WITH CHECK (app_actor() = 'account' AND app_account_role() = 'owner' AND id = app_booth());
+-- 부스 삭제는 탈퇴 처리기(system)만 한다. owner 직접 삭제 정책은 두지 않는다 (2026-09-15 · W9-5 · 결정 S3)
+-- 상태·데모·결제 연결 필드는 0012 의 booth_protected_update 트리거가 막는다.
 DROP POLICY IF EXISTS booth_owner_delete ON "booth";
-CREATE POLICY booth_owner_delete ON "booth" FOR DELETE
-  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND id = app_booth());
 
--- 키오스크는 자기 부스의 표시용 정보만 읽는다 (계좌번호는 컬럼 권한으로 따로 막는다)
+-- 키오스크는 자기 부스 행을 읽는다. 컬럼 권한은 없다(앱 역할이 하나라 행위자별로 나눌 수 없다) —
+-- 키오스크 코드가 결제 안내에 필요한 칸만 고른다 (lib/db/repo/booth.ts kioskPaymentInfo). 2026-09-15 주석 정정 (W9-9)
 DROP POLICY IF EXISTS booth_kiosk_read ON "booth";
 CREATE POLICY booth_kiosk_read ON "booth" FOR SELECT
   USING (app_actor() = 'kiosk' AND id = app_booth());
 
 DROP POLICY IF EXISTS booth_superadmin_read ON "booth";
 CREATE POLICY booth_superadmin_read ON "booth" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 
 DROP POLICY IF EXISTS booth_system ON "booth";
 CREATE POLICY booth_system ON "booth" FOR ALL
@@ -94,7 +99,7 @@ CREATE POLICY account_owner_delete ON "account" FOR DELETE
 -- 슈퍼어드민은 계정의 존재만 본다. 비밀번호 해시 변경 경로는 만들지 않는다.
 DROP POLICY IF EXISTS account_superadmin_read ON "account";
 CREATE POLICY account_superadmin_read ON "account" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 
 DROP POLICY IF EXISTS account_system ON "account";
 CREATE POLICY account_system ON "account" FOR ALL
@@ -168,7 +173,7 @@ CREATE POLICY team_invite_system ON "team_invite" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 DROP POLICY IF EXISTS team_invite_superadmin_read ON "team_invite";
 CREATE POLICY team_invite_superadmin_read ON "team_invite" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 
 -- ── subscription ────────────────────────────────────────────────────────
 ALTER TABLE "subscription" ENABLE ROW LEVEL SECURITY;
@@ -179,7 +184,7 @@ CREATE POLICY sub_account_read ON "subscription" FOR SELECT
   USING (app_actor() = 'account' AND is_my_booth(booth_id));
 DROP POLICY IF EXISTS sub_superadmin_read ON "subscription";
 CREATE POLICY sub_superadmin_read ON "subscription" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 -- 구독 변경은 웹훅(system)만 한다. 사람이 손으로 바꾸지 않는다.
 DROP POLICY IF EXISTS sub_system ON "subscription";
 CREATE POLICY sub_system ON "subscription" FOR ALL
@@ -205,7 +210,7 @@ CREATE POLICY kiosk_self_read ON "kiosk" FOR SELECT
   USING (app_actor() = 'kiosk' AND id = app_kiosk() AND is_my_booth(booth_id));
 DROP POLICY IF EXISTS kiosk_superadmin_read ON "kiosk";
 CREATE POLICY kiosk_superadmin_read ON "kiosk" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 DROP POLICY IF EXISTS kiosk_system ON "kiosk";
 CREATE POLICY kiosk_system ON "kiosk" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
@@ -243,7 +248,7 @@ CREATE POLICY menu_kiosk_read ON "menu_item" FOR SELECT
   );
 DROP POLICY IF EXISTS menu_superadmin_read ON "menu_item";
 CREATE POLICY menu_superadmin_read ON "menu_item" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 
 -- ── order ───────────────────────────────────────────────────────────────
 -- 전화번호(phone_enc)는 account 만 본다. kiosk·superadmin 은 불가.
@@ -279,6 +284,8 @@ CREATE POLICY order_kiosk_read_own ON "order" FOR SELECT
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'order'
     AND is_my_booth(booth_id)
     AND kiosk_id::text = current_setting('app.kiosk_id', true)
+    -- 지난 영업일의 주문은 기기에서 다시 보이지 않는다 (2026-09-15 · W9-14)
+    AND service_date = (SELECT max(d.service_date) FROM business_day d WHERE d.booth_id = "order".booth_id)
   );
 -- 호출 디스플레이: 호출 대상만 읽기 (PENDING·CANCELLED 는 보이지 않는다)
 DROP POLICY IF EXISTS order_kiosk_display ON "order";
@@ -287,10 +294,12 @@ CREATE POLICY order_kiosk_display ON "order" FOR SELECT
     app_actor() = 'kiosk' AND app_kiosk_mode() = 'display'
     AND is_my_booth(booth_id)
     AND status IN ('PAID','PREPARING','COMPLETED')
+    -- 호출 화면은 열린(없으면 가장 최근) 영업일만 보여 준다 — 화면 코드와 같은 범위 (2026-09-15 · W9-14)
+    AND service_date = (SELECT max(d.service_date) FROM business_day d WHERE d.booth_id = "order".booth_id)
   );
 DROP POLICY IF EXISTS order_superadmin_read ON "order";
 CREATE POLICY order_superadmin_read ON "order" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 DROP POLICY IF EXISTS order_system ON "order";
 CREATE POLICY order_system ON "order" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
@@ -311,11 +320,13 @@ CREATE POLICY order_item_kiosk_insert ON "order_item" FOR INSERT
       WHERE o.id = "order_item".order_id
         AND o.booth_id = "order_item".booth_id
         AND o.kiosk_id = app_kiosk()
+        -- 결제·완료된 주문에 항목을 덧붙이지 못한다 (2026-09-15 · W9-14)
+        AND o.status = 'PENDING'
     )
   );
 DROP POLICY IF EXISTS order_item_superadmin_read ON "order_item";
 CREATE POLICY order_item_superadmin_read ON "order_item" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 -- 정합성 감시(/api/cron/integrity)가 금액 불일치·고아 항목·부스 불일치(2·3·5번 검사)를 읽는다.
 -- 이 정책이 없으면 system 에게 order_item 이 0행으로 보여 격리 경보가 영원히 울리지 않는다 (2026-09-14 발견).
 -- 읽기만 준다. 쓰기는 키오스크 주문 경로 하나뿐이다.
@@ -339,13 +350,14 @@ DROP POLICY IF EXISTS business_day_account_update ON "business_day";
 CREATE POLICY business_day_account_update ON "business_day" FOR UPDATE
   USING (app_actor() = 'account' AND is_my_booth(booth_id))
   WITH CHECK (app_actor() = 'account' AND is_my_booth(booth_id));
--- 키오스크는 열려 있는지만 확인한다 (주문·호출 모드 모두). 시재는 컬럼 권한으로 API 에서 거른다.
+-- 키오스크는 열려 있는지만 확인한다 (주문·호출 모드 모두). 시재 칸은 컬럼 권한이 아니라 키오스크 코드가 고르지 않는 것으로 막는다.
 DROP POLICY IF EXISTS business_day_kiosk_read ON "business_day";
 CREATE POLICY business_day_kiosk_read ON "business_day" FOR SELECT
   USING (app_actor() = 'kiosk' AND is_my_booth(booth_id));
+-- 슈퍼어드민은 영업일을 읽기만 한다. 쓰기 명령이 없으므로 쓰기 정책도 두지 않는다 (2026-09-15 · W9-3 · G-6)
 DROP POLICY IF EXISTS business_day_superadmin ON "business_day";
-CREATE POLICY business_day_superadmin ON "business_day" FOR ALL
-  USING (app_actor() = 'superadmin') WITH CHECK (app_actor() = 'superadmin');
+CREATE POLICY business_day_superadmin ON "business_day" FOR SELECT
+  USING ((SELECT app_superadmin_live()));
 -- 전화번호 파기 잡이 phone_purge_at 을 읽는다
 DROP POLICY IF EXISTS business_day_system ON "business_day";
 CREATE POLICY business_day_system ON "business_day" FOR ALL
@@ -387,7 +399,7 @@ CREATE POLICY notification_system ON "notification_outbox" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 DROP POLICY IF EXISTS notification_superadmin_read ON "notification_outbox";
 CREATE POLICY notification_superadmin_read ON "notification_outbox" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 
 -- ── audit_log : append-only ─────────────────────────────────────────────
 ALTER TABLE "audit_log" ENABLE ROW LEVEL SECURITY;
@@ -401,6 +413,7 @@ CREATE POLICY audit_insert ON "audit_log" FOR INSERT
     OR (
       app_actor() = 'superadmin' AND actor_type = 'superadmin'
       AND actor_id::text = current_setting('app.superadmin_id', true)
+      AND (SELECT app_superadmin_live())
     )
     OR (app_actor() = 'system' AND actor_type = 'system' AND actor_id IS NULL)
   );
@@ -409,7 +422,7 @@ CREATE POLICY audit_account_read ON "audit_log" FOR SELECT
   USING (false);
 DROP POLICY IF EXISTS audit_superadmin_read ON "audit_log";
 CREATE POLICY audit_superadmin_read ON "audit_log" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 
 -- IP 기준 로그인 제한(lib/auth/throttle.ts)이 실패 횟수를 센다.
 -- 서버리스라 메모리에 둘 수 없고, 감사 기록 한 줄로 감사 + 제한을 같이 한다.
@@ -445,7 +458,7 @@ CREATE POLICY webhook_system ON "webhook_event" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 DROP POLICY IF EXISTS webhook_superadmin_read ON "webhook_event";
 CREATE POLICY webhook_superadmin_read ON "webhook_event" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 
 -- ── withdrawal_request : 본인은 상태만, 변경은 전용 system 처리기만 ──────
 ALTER TABLE "withdrawal_request" ENABLE ROW LEVEL SECURITY;
@@ -454,14 +467,30 @@ DROP POLICY IF EXISTS withdrawal_account_read ON "withdrawal_request";
 CREATE POLICY withdrawal_account_read ON "withdrawal_request" FOR SELECT
   USING (app_actor() = 'account' AND account_id = app_account() AND booth_id = app_booth());
 DROP POLICY IF EXISTS withdrawal_account_insert ON "withdrawal_request";
+-- 요청 행은 서비스가 만드는 모양 그대로만 들어간다 (2026-09-15 · W9-4 · G-4)
+--   · 처리 상태·시도 횟수는 처음 값 · 부스 탈퇴는 owner 만
+--   · purge_at 은 유예 7일(±1시간) 또는 즉시(±1시간) — 먼 미래로 미뤄 두는 요청 금지
+--   · previous_booth_status 는 지금 부스 상태 — 정지된 부스가 복구를 이용해 active 로 돌아가는 길을 막는다
 CREATE POLICY withdrawal_account_insert ON "withdrawal_request" FOR INSERT
-  WITH CHECK (app_actor() = 'account' AND account_id = app_account() AND booth_id = app_booth());
+  WITH CHECK (
+    app_actor() = 'account' AND account_id = app_account() AND booth_id = app_booth()
+    AND status = 'pending' AND attempts = 0
+    AND cancelled_at IS NULL AND completed_at IS NULL AND last_error_code IS NULL
+    AND (scope = 'account' OR app_account_role() = 'owner')
+    AND (
+      (mode = 'grace' AND recovery_token_hash IS NOT NULL
+        AND purge_at BETWEEN now() + interval '7 days' - interval '1 hour' AND now() + interval '7 days' + interval '1 hour')
+      OR (mode = 'immediate' AND recovery_token_hash IS NULL
+        AND purge_at BETWEEN now() - interval '1 hour' AND now() + interval '1 hour')
+    )
+    AND previous_booth_status IS NOT DISTINCT FROM (SELECT b.status::text FROM booth b WHERE b.id = withdrawal_request.booth_id)
+  );
 DROP POLICY IF EXISTS withdrawal_system ON "withdrawal_request";
 CREATE POLICY withdrawal_system ON "withdrawal_request" FOR ALL
   USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
 DROP POLICY IF EXISTS withdrawal_superadmin_read ON "withdrawal_request";
 CREATE POLICY withdrawal_superadmin_read ON "withdrawal_request" FOR SELECT
-  USING (app_actor() = 'superadmin');
+  USING ((SELECT app_superadmin_live()));
 
 -- 결제 보존 레코드는 개인정보를 갖지 않으며 system과 읽기 전용 운영자만 본다.
 ALTER TABLE "legal_billing_record" ENABLE ROW LEVEL SECURITY;
@@ -476,7 +505,7 @@ ALTER TABLE super_admin ENABLE ROW LEVEL SECURITY;
 ALTER TABLE super_admin FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS admin_identity_read ON super_admin;
 CREATE POLICY admin_identity_read ON super_admin FOR SELECT USING (
-  app_actor()='system' OR (app_actor()='superadmin' AND id::text=current_setting('app.superadmin_id',true))
+  app_actor()='system' OR (app_actor()='superadmin' AND id::text=current_setting('app.superadmin_id',true) AND (SELECT app_superadmin_live()))
 );
 DROP POLICY IF EXISTS admin_identity_auth_update ON super_admin;
 CREATE POLICY admin_identity_auth_update ON super_admin FOR UPDATE USING (app_actor()='system') WITH CHECK (app_actor()='system');
@@ -484,14 +513,14 @@ ALTER TABLE admin_session ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_session FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS admin_session_read ON admin_session;
 CREATE POLICY admin_session_read ON admin_session FOR SELECT USING (
-  app_actor()='system' OR (app_actor()='superadmin' AND admin_id::text=current_setting('app.superadmin_id',true))
+  app_actor()='system' OR (app_actor()='superadmin' AND admin_id::text=current_setting('app.superadmin_id',true) AND (SELECT app_superadmin_live()))
 );
 DROP POLICY IF EXISTS admin_session_insert ON admin_session;
 CREATE POLICY admin_session_insert ON admin_session FOR INSERT WITH CHECK (app_actor()='system');
 DROP POLICY IF EXISTS admin_session_revoke ON admin_session;
 CREATE POLICY admin_session_revoke ON admin_session FOR UPDATE USING (
-  app_actor()='system' OR (app_actor()='superadmin' AND admin_id::text=current_setting('app.superadmin_id',true))
-) WITH CHECK (app_actor()='system' OR (app_actor()='superadmin' AND admin_id::text=current_setting('app.superadmin_id',true)));
+  app_actor()='system' OR (app_actor()='superadmin' AND admin_id::text=current_setting('app.superadmin_id',true) AND (SELECT app_superadmin_live()))
+) WITH CHECK (app_actor()='system' OR (app_actor()='superadmin' AND admin_id::text=current_setting('app.superadmin_id',true) AND (SELECT app_superadmin_live())));
 ALTER TABLE admin_recovery_code ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_recovery_code FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS admin_recovery_read ON admin_recovery_code;
@@ -500,6 +529,35 @@ DROP POLICY IF EXISTS admin_recovery_insert ON admin_recovery_code;
 CREATE POLICY admin_recovery_insert ON admin_recovery_code FOR INSERT WITH CHECK (app_actor()='system');
 DROP POLICY IF EXISTS admin_recovery_consume ON admin_recovery_code;
 CREATE POLICY admin_recovery_consume ON admin_recovery_code FOR UPDATE USING (app_actor()='system') WITH CHECK (app_actor()='system');
+
+-- ── 운영 원장 · 보존 상태 (2026-09-15 · 0014) ────────────────────────────
+-- cron(system)이 쓰고, 살아 있는 관리자 세션만 읽는다. 부스·키오스크는 0행.
+ALTER TABLE ops_job_run ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ops_job_run FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ops_job_run_system ON ops_job_run;
+CREATE POLICY ops_job_run_system ON ops_job_run FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS ops_job_run_superadmin_read ON ops_job_run;
+CREATE POLICY ops_job_run_superadmin_read ON ops_job_run FOR SELECT
+  USING ((SELECT app_superadmin_live()));
+
+ALTER TABLE ops_alert ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ops_alert FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ops_alert_system ON ops_alert;
+CREATE POLICY ops_alert_system ON ops_alert FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS ops_alert_superadmin_read ON ops_alert;
+CREATE POLICY ops_alert_superadmin_read ON ops_alert FOR SELECT
+  USING ((SELECT app_superadmin_live()));
+
+ALTER TABLE booth_retention ENABLE ROW LEVEL SECURITY;
+ALTER TABLE booth_retention FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS booth_retention_system ON booth_retention;
+CREATE POLICY booth_retention_system ON booth_retention FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS booth_retention_superadmin_read ON booth_retention;
+CREATE POLICY booth_retention_superadmin_read ON booth_retention FOR SELECT
+  USING ((SELECT app_superadmin_live()));
 
 -- ── schema_migration : 적용 이력 (2026-09-14) ─────────────────────────────
 -- db:setup 이 소유자 연결로만 쓰고 읽는다. 앱 역할은 0002 에서 권한 자체를 회수한다.

@@ -136,8 +136,9 @@
    → 이 블록을 지우면 shadcn 컴포넌트만 색을 잃고, 우리 화면은 그대로다.
    ═══════════════════════════════════════════════════════════════ */
 
-/* static — 일부 컴포넌트가 유틸리티가 아니라 var(--color-chart-1) 처럼
-   직접 참조한다. Tailwind v4 는 쓰이지 않은 토큰을 빼버리므로 강제로 내보낸다. */
+/* static — 일부 shadcn 컴포넌트가 유틸리티가 아니라 var(--color-*) 로
+   직접 참조한다. Tailwind v4 는 쓰이지 않은 토큰을 빼버리므로 강제로 내보낸다.
+   (차트 토큰 --color-chart-1..5 는 chart 부품 제거(2026-09-14)로 쓰는 곳이 없어 2026-09-15 삭제) */
 @theme static {
   /* 면 */
   --color-background:  var(--color-ink-25);   /* #FAFAF9 페이지 배경 */
@@ -167,13 +168,6 @@
   --color-border: var(--color-ink-200);   /* #E7E7E5 */
   --color-input:  var(--color-ink-200);
   --color-ring:   var(--color-brand-700); /* 포커스 링도 브랜드색 */
-
-  /* 차트 — 목업 막대와 같은 계열 (B6) */
-  --color-chart-1: var(--color-brand-700);
-  --color-chart-2: var(--color-brand-500);
-  --color-chart-3: var(--color-brand-300);
-  --color-chart-4: var(--color-ink-400);
-  --color-chart-5: var(--color-warn);
 
   /* 사이드바 — 우리는 안 쓰지만 일부 컴포넌트가 참조한다 */
   --color-sidebar:                     var(--color-ink-0);

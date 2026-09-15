@@ -27,6 +27,7 @@ export const AUDIT_ACTIONS = [
   "withdrawal.requested",
   "admin.contact_revealed",
   "admin.booth_suspended",
+  "retention.booth_purged",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

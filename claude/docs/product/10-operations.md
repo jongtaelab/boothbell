@@ -135,9 +135,9 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 | 스케줄 | `vercel.json` — `0 * * * *` |
 | 인증 | `CRON_SECRET` (없으면 503 — 열어두지 않는다) |
 | 4·5 번 위반 | 응답의 `isolationBroken: true` · 로그 `severity: critical` |
-| **알림** | **없다.** §9 의 알림 채널이 미정이라 **응답과 로그로만 남는다** |
+| ~~**알림**~~ | ~~없다~~ → **2026.09.15 경보 연결** — 격리 위반 critical · 그 밖의 위반 high 로 `ops_alert` 에 남기고 설정된 채널로 보낸다 (§11) |
 
-> **감지는 하는데 알릴 곳이 없다.** 채널이 정해지기 전까지는 사람이 확인해야 한다.
+> ~~감지는 하는데 알릴 곳이 없다.~~ 2026.09.15 부터 경보 원장·채널 adapter 가 있다. **실제 수신 채널(`OPS_ALERT_WEBHOOK_URL`)은 아직 설정하지 않았다** — 설정 전까지는 구조화 로그와 `ops_alert.delivery_error = NO_CHANNEL` 로만 남는다.
 
 ### 2.3 알림
 
@@ -208,6 +208,8 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 [ ] 절차를 런북에 기록
 ```
 
+→ 2026.09.15 부터 위 체크리스트는 **§3.6 의 명령 8단계**로 한다 (스냅숏 대조·삭제 재적용·격리 테스트까지).
+
 ### 3.5 탈퇴 데이터가 백업에서 되살아나지 않게 한다
 
 백업 안의 행은 활성 DB에서 즉시 지워도 백업 보존 기한까지 남을 수 있다. 이것을 숨기지 않고 처리방침에 알린다.
@@ -221,6 +223,48 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 
 법정 보존 거래기록은 일반 백업으로 보존하지 않는다. 별도 권한의 `legal_billing_record`에 필요한 최소 항목만 두고
 기한별 파기한다 ([11 §4.4](11-legal-privacy.md)).
+
+### 3.6 복구 절차와 도구 (2026.09.15)
+
+> 도구: `npm run backup:tools -- snapshot|ledger|manifest|verify` · `npm run restore:verify` · `npm run db:status`
+> 테스트: `tests/restore-scripts.test.ts` (빈 DB 두 개에서 스냅숏 → 복사 → 백업 뒤 탈퇴 → 검사 → 재적용)
+> **복원은 서비스 중인 DB 위에 하지 않는다.** 대시보드의 "같은 프로젝트로 복원" 은 현재 데이터를 덮어쓸 수 있으므로 쓰지 않는다.
+
+**백업할 때 (축제 전날 수동 · 당일 시간별)** — 운영 `DIRECT_URL` 로, 모두 읽기 전용이다
+
+```bash
+npm run backup:tools -- snapshot ./backup/2026-09-30T0900Z.snapshot.json
+pg_dump "$DIRECT_URL" --schema=public -Fc --no-owner --no-privileges -f ./backup/2026-09-30T0900Z.dump
+npm run backup:tools -- manifest ./backup/2026-09-30T0900Z.dump
+npm run backup:tools -- ledger ./ledger/2026-09-30T0900Z.ledger.json
+```
+
+- 덤프·스냅숏·manifest 는 암호화 저장소에, **삭제 원장은 그와 다른 곳**에 둔다 (§3.5-1). 파일은 0600 · 덮어쓰지 않는다.
+- 삭제 원장은 **복원 직전에도 한 번 더** 운영 DB 에서 내보낸다 — 백업 뒤에 완료된 탈퇴까지 담기 위해서다.
+- `pg_dump` 의 메이저 버전은 서버(Supabase 17)와 같거나 높아야 한다.
+
+**복원할 때** — 새 격리 DB(새 Supabase 프로젝트 또는 로컬), 외부 트래픽·cron 연결 없음
+
+| # | 명령 | 통과 기준 |
+|---|---|---|
+| 1 | `npm run backup:tools -- verify <dump>` | ✅ 무결성 (한 바이트라도 다르면 여기서 멈춘다 · DR-01) |
+| 2 | 새 DB 생성 → `pg_restore --no-owner --no-privileges --exit-on-error -d "$RESTORE_DIRECT_URL" <dump>` | 오류 0 |
+| 3 | 그 DB 를 `DIRECT_URL` 로 `npm run db:setup` → `npm run db:role` | 정책 수 일치 · BYPASSRLS false (권한은 덤프에서 빼고 여기서 다시 준다) |
+| 4 | `npm run restore:verify -- --snapshot <snap> --ledger <ledger>` | `ok: true` · `snapshotDiff: {}` (DR-05·06) |
+| 5 | `RESTORE_FORBIDDEN_TARGETS="Supabase <운영 ref>,Supabase <운영 ref> (풀러)" RESTORE_TARGET_CONFIRM="<4 가 출력한 target>" npm run restore:verify -- --ledger <최신 ledger> --apply` | `ledgerBoothsRemaining 0` · `integrityViolations []` (DR-03·04·07) |
+| 6 | 그 DB 로 `DATABASE_URL`/`DIRECT_URL` 을 바꿔 `npx vitest run tests/isolation.test.ts tests/rls-least-privilege.test.ts tests/rls-hardening.test.ts tests/admin-database.test.ts tests/schema-drift.test.ts` | 전부 통과 (DR-08) — 원격이면 `TEST_DB_ALLOWED_REFS` 에 그 ref |
+| 7 | `npm run db:status` | "저장소와 일치 · 격리 설정 이상 없음" |
+| 8 | 걸린 시간 기록 (1 시작 → 7 끝) | RTO 30분 이내 · 백업 시각 기준 RPO (DR-09) |
+
+- 하나라도 실패하면 **그 복원본은 서비스로 승격하지 않는다.** 격리한 채 두거나 지운다.
+- 승격은 사용자가 한다 — Vercel 환경변수의 DB 주소를 바꾸고 §4.5 smoke.
+
+**리허설 기록**
+
+| 날짜 | 환경 | 데이터 | 1→5 걸린 시간 | 결과 |
+|---|---|---|---|---|
+| 2026-09-15 | 로컬 Postgres 17 (Homebrew) · `pg_dump -Fc`/`pg_restore` | 부스 2 · 주문 251 · 덤프 162KB · 백업 뒤 부스 탈퇴 1건 | 약 26초 (명령 사이 대기 포함) | 스냅숏 일치 · 재적용 전 탈퇴 부스 1·기한 지난 번호 1 **되살아남 확인** → `--apply` 뒤 0 · 격리/RLS/관리자 테스트 51개 통과 · `db:status` 일치 · `--apply` 확인 문자열 없음/금지 대상 거부 · FORCE 누락 시 `db:status` 실패 |
+| — | **Supabase 새 프로젝트 · 실제 운영 크기** | — | **미실시** | Pro 전환·복원 프로젝트 예산(결정 O4) 뒤 사용자가 실행 |
 
 ---
 
@@ -254,6 +298,56 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 - 이전 배포로 즉시 되돌리기
 - **마이그레이션이 하위 호환이어야 롤백이 가능하다** ([08 §7.1](08-architecture.md))
 - 롤백 후에도 데이터 정합성 검사(§2.2) 재실행
+
+### 4.4 출시 게이트 (2026.09.15) — 하나라도 안 되면 배포하지 않는다
+
+> 코드는 PR·merge·배포를 하지 않는다 (사용자 몫). 아래는 사용자가 PR 을 열기 전·merge 전·배포 뒤에 확인하는 표다.
+
+| # | 게이트 | 확인 방법 | 통과 기준 |
+|---|---|---|---|
+| G1 | Git | PR 의 대상 commit · GitHub Actions | 대상 commit 고정 · CI 초록 (타입·린트·실 DB 테스트·빌드) · 다른 작업 변경 혼입 0 |
+| G2 | 브라우저 | 로컬 `npm run test:e2e` (로컬 일회용 DB) | 26개 전부 통과 · 외부 발송 0 (키를 비운 채 실행된다) |
+| G3 | 대상 DB | 대상 `DIRECT_URL` 로 `npm run db:status` (**읽기 전용**) | 반영 안 된 SQL 이 **배포에 필요한 것뿐**이고, 바뀐 SQL 0 · 정책 수 · RLS/FORCE · BYPASSRLS false |
+| G4 | DB 적용 | 사용자 승인 뒤 `npm run db:setup` → `npm run db:role` → 다시 `db:status` | "저장소와 일치 · 격리 설정 이상 없음" |
+| G5 | 환경 | Vercel → Settings → Environment Variables (값을 화면에 띄우지 않고 **존재만**) | `CRON_SECRET` · `ADMIN_SESSION_SECRET` · `ENCRYPTION_KEY` · `SESSION_SECRET` · `OPS_HEARTBEAT_SECRET` 존재 · `DATABASE_URL` 은 `boothbell_app` · Preview/Production 이 가리키는 DB 확인 |
+| G6 | 관리자 | `npm run admin:status` | 관리자 1명 · 활성 · 미사용 복구 코드 5개 이상 (§10.6) |
+| G7 | 복구 | 최근 리허설 기록 (§3.6) | 90일 안 · RTO/RPO 목표 이내 · 삭제 재적용 통과 |
+| G8 | 변경 금지 | 달력 | 축제 D-1·당일 아님, 또는 긴급 승인 (§4.2) |
+
+**migration 순서** — 새 SQL 은 **추가만** 한다 (테이블·함수·정책 추가). 앱 코드보다 먼저 적용해도 이전 앱이 깨지지 않게 쓴다.
+DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → contract). 2026.09.15 의 `0011`~`0014` 는:
+
+| 파일 | 이전 앱에 주는 영향 | 먼저 적용해도 되나 |
+|---|---|---|
+| `0011` 살아 있는 관리자 세션 확인 | ⚠️ **이전 앱의 슈퍼어드민 화면이 동작하지 않는다** — 이전 `withSuperadmin` 은 세션 해시를 넘기지 않아 조회는 0행, 조회 감사 기록(`superadmin.read`)은 거부되어 화면이 오류가 난다. 관리자 로그인·로그아웃은 된다 | 관리자 화면이 배포 전까지 멈추는 것을 감수하면 가능. **부스·키오스크·cron 은 영향 없음.** 가장 안전한 순서는 SQL 적용 직후 곧바로 앱 배포 |
+| `0012` 부스 보호 필드 | 없음 (이전 앱도 허용된 전이만 쓴다) | 가능 |
+| `0013` 함수·세션 경화 | 없음 | 가능 |
+| `0014` 운영 원장·보존 | 없음 (이전 앱은 새 테이블을 모른다) · `admin_reveal_contact` 기준이 좁아짐 | 가능 |
+
+**반대 방향(새 앱 + 아직 `0010` 인 DB)은 안전하다 — 실측.** 2026-09-15 `develop` 병합 코드를 `0000`~`0010` 만 적용한 빈 DB 에 붙여 브라우저 E2E 28개가 전부 통과했다 (부스·키오스크·격리·관리자 로그인·세션 폐기 포함). 새 테이블(`ops_*` · `booth_retention`)을 쓰는 곳은 Production cron 뿐이라, 앱을 먼저 배포하고 SQL 을 뒤에 적용해도 된다.
+그 사이 기존 cron(전화번호 파기·정합성·탈퇴·문자)은 **실행 기록만 못 남기고 잡은 그대로 수행한다** — 원장 쓰기가 실패해도 잡을 막지 않게 했고, `0010` 만 있는 DB 에서 `purge-phones` 가 실제로 번호를 지우는 것을 확인했다 (로그 `opsLedger: start`). 새 cron 2개(`process-retention` · `monitor-jobs`)는 SQL 적용 전까지 실패(500)한다.
+→ **권장 순서: 앱 배포(`main`) → 곧바로 `db:setup` · `db:role` → `db:status` → smoke.** (SQL 을 먼저 넣으면 옛 앱의 관리자 화면이 멈춘다)
+
+### 4.5 배포 뒤 smoke (Production · 5분)
+
+| # | 확인 | 기대 |
+|---|---|---|
+| S1 | `GET /api/health` | `{"ok":true,"db":true}` |
+| S2 | 부스 계정 로그인 → `/app` | 대시보드 표시 · 로그아웃 뒤 다시 `/app` 은 `/login` |
+| S3 | 시험 부스 키오스크 `/k/menu` | 메뉴 표시 (실제 주문은 넣지 않거나 시험 부스에서만) |
+| S4 | `/admin/login` → 관리자 로그인 → 부스 목록 | 목록이 보인다 (0011 의 세션 확인이 운영에서 동작) |
+| S5 | Vercel → Cron Jobs 에서 `monitor-jobs` 수동 Run | 200 · 이후 `GET /api/health/jobs` (heartbeat 비밀) 가 200 |
+| S6 | Vercel 함수 로그 5분 | 5xx 0 · `opsAlert` critical 0 |
+
+### 4.6 롤백 판정
+
+| 증상 | 조치 |
+|---|---|
+| S1~S4 실패 · 5xx 급증 | Vercel → Deployments → 직전 배포 **Promote/Instant Rollback** → §2.2 정합성 수동 실행 |
+| 관리자 화면만 오류·0행 | 앱이 0011 이전 코드인지 확인 → 새 배포로 올리거나, 급하면 관리자 조회를 미룬다 (부스 운영 영향 없음) |
+| 새 cron(`process-retention`·`monitor-jobs`) 이상 | `vercel.json` 에서 그 schedule 만 빼고 재배포. 라우트는 `CRON_SECRET` 없이는 503 이라 열리지 않는다 |
+| 파기 과다 의심 | **파기 cron 일시 중지 → 원인 확인.** 이미 지운 개인정보를 백업에서 되살리지 않는다 |
+| SQL 적용 뒤 오류 | 적용한 SQL 을 되돌리지 않고 **되돌리는 새 번호 파일**을 쓴다. 테이블·함수는 바로 DROP 하지 않는다 |
 
 ---
 
@@ -446,7 +540,7 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 | 매일 (축제 시즌) | 대시보드 확인, 정합성 검사 결과, **전화번호 파기 잡 실행 여부** (§2.2-6 이 0행), 멈춘 탈퇴 작업 0건 |
 | 매주 | 오류 로그 리뷰, 느린 쿼리 확인 |
 | 매월 | 의존성 취약점 스캔, 백업 무결성 확인, **Vercel·Supabase 사용량 확인** |
-| 분기 | **복구 리허설**, 접근 권한 재검토 |
+| 분기 | **복구 리허설**, 접근 권한 재검토, **관리자 점검** (`npm run admin:status` · 복구 코드 봉인본 확인 · 전량 회전 — §10.6) |
 | 축제 전 | [09 §9](09-reliability.md) 리허설 체크리스트 전체 |
 | **축제 2주 전** | **Supabase Pro 상향** ([08 §5](08-architecture.md)) — **이때부터 자동 백업이 생긴다.** 그 전에는 없다 |
 | **축제 2주 전** | **Vercel·Supabase 결제 수단 유효성 확인** — 체크카드라 잔액 부족 시 결제가 그냥 실패한다. **실제로 겪었다**: Supabase `jong_fj` 조직의 2026-05-12 자 $11.29 가 넉 달간 미납으로 남아 "service disruption" 경고가 떠 있었다. Vercel 은 결제 실패 시 팀이 Hobby 로 내려가 **배포가 멈춘다** ([08 §5.1.2](08-architecture.md)) |
@@ -462,6 +556,169 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 |---|---|
 | 오류 추적 도구 (Sentry 등) | [08](08-architecture.md) 스택 확정 후 |
 | 로그 저장소 | 미정 |
-| 알림 채널 (Slack / 카카오 / SMS) | 미정 |
+| 알림 채널 (Slack / 카카오 / SMS) | 미정 — **코드는 2026.09.15 준비됨** (https 웹훅 adapter · §11.3). 실제 채널·담당자는 사용자 결정 O2 |
 | 시간별 백업 구현 방식 | 미정 |
 | 트랜잭션 메일 발송 | **결정 — Resend** (2026.09.10). 비밀번호 재설정(A3)용. ⚠️ **운영 전 도메인 인증(SPF/DKIM) 필요** — 스팸함으로 가면 유일한 복구 경로가 막힌다 |
+
+---
+
+## 10. 관리자 운영 런북 (2026.09.15)
+
+> 관리자는 **DB 계정 1명**이다 (`super_admin` · `/admin` · 비밀번호 + TOTP · 세션 8시간 · 복구 코드 10개 1회용).
+> 부스 계정과 완전히 분리돼 있고, 계좌 수정 · 대리 로그인 · 부스 CSV 권한은 **없다**.
+> 코드: `lib/admin/*` · `scripts/admin-bootstrap.ts` · `scripts/admin-status.ts` · 테스트 `tests/admin-database.test.ts` · `tests/admin-ops-scripts.test.ts`
+
+### 10.0 원칙
+
+| 원칙 | 이유 |
+|---|---|
+| 복구 코드·TOTP 비밀키를 **화면 공유 · 채팅 · git · 클라우드 메모 · 사진**에 두지 않는다 | 이 둘이 있으면 비밀번호만으로 관리자가 된다 |
+| 운영 DB 에 대한 쓰기(`admin:bootstrap` · 아래 비상 SQL)는 **대상 DB 를 `npm run admin:status` 로 먼저 확인**한다 | 개발 DB 와 운영 DB 를 헷갈리는 사고가 가장 흔하다 |
+| 장애 중에는 **읽기 먼저**. 기존 세션이 살아 있으면 폐기하지 않는다 | 유일한 접근 경로를 스스로 끊지 않기 위해 |
+| `ADMIN_SESSION_SECRET` 은 바꾸지 않는다 (바꾸면 모든 관리자 세션 **과 복구 코드**가 무효) | 교체가 필요하면 10.4 절차 안에서만 |
+
+### 10.1 초기 등록 (한 번만)
+
+1. 대상 DB 에 `0010_superadmin.sql` 까지 적용됐는지 확인 — `npm run admin:status` 가 `관리자: 0명` 을 출력해야 한다.
+2. 비밀번호 해시를 만든다. 비밀번호가 셸 기록에 남지 않게 `read -s` 로 받는다.
+   ```bash
+   read -s ADMIN_PW; export ADMIN_PW
+   npx tsx -e 'import("./lib/auth/password.ts").then(async (m) => console.log(await (m.hashPassword ?? m.default.hashPassword)(process.env.ADMIN_PW)))'
+   unset ADMIN_PW
+   ```
+3. TOTP 비밀키(Base32 32자)를 만들어 인증 앱에 **직접 입력**으로 등록한다 (QR 사진을 남기지 않는다).
+   ```bash
+   node -e 'const b=require("crypto").randomBytes(20),a="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let s="",o="";for(const x of b)s+=x.toString(2).padStart(8,"0");for(let i=0;i+5<=s.length;i+=5)o+=a[parseInt(s.slice(i,i+5),2)];console.log(o)'
+   ```
+4. `ADMIN_EMAIL` · `ADMIN_PASSWORD_HASH` · `ADMIN_TOTP_SECRET` · `DIRECT_URL` · `ENCRYPTION_KEY` · `ADMIN_SESSION_SECRET` 을 환경에 넣고 **존재하지 않는 새 파일 경로**를 준다.
+   ```bash
+   npm run admin:bootstrap -- ./admin-recovery-codes.txt
+   ```
+   - 관리자가 이미 있으면 **아무것도 바꾸지 않고 거부**한다. 출력 파일이 이미 있어도 거부한다.
+   - 성공하면 복구 코드 10개가 **권한 0600 파일**에만 쓰이고 화면에는 나오지 않는다. 감사 로그 `admin.bootstrapped` 1건.
+5. 파일을 두 부 인쇄해 **봉인**하고(10.2), 원본 파일을 삭제한다. 환경에서 세 `ADMIN_*` 값과 TOTP 비밀키 메모를 지운다.
+6. `/admin/login` 에서 비밀번호 + TOTP 로 로그인해 본다. `npm run admin:status` 가 `이상 없음` 이어야 한다.
+
+### 10.2 복구 코드 보관 · 회전
+
+| 항목 | 기준 (결정 O5 기본안 · 책임자 이름은 사용자가 정한다) |
+|---|---|
+| 보관 | 봉인 인쇄본 2부를 **서로 다른 물리 장소 2곳** (1차 책임자 · 2차 장소) |
+| 허용 매체 | 봉인 인쇄본 또는 오프라인 암호화 매체. 클라우드 · 사진 · 메신저 금지 |
+| 전량 회전 시점 | ① 코드를 1개라도 **사용**했을 때 ② 보관처가 **노출**됐을 수 있을 때 ③ `admin:status` 가 미사용 5개 미만을 경고할 때 ④ 분기 정기 점검 |
+| 회전 방법 | `/admin/security` → 비밀번호 + **새** TOTP 코드 → 10개 재발급. 기존 코드는 전부 즉시 폐기된다. 화면을 떠나면 다시 볼 수 없다 |
+| 회전 후 | 옛 인쇄본 2부를 회수해 파쇄. 새 인쇄본 봉인 |
+
+### 10.3 TOTP 기기 분실
+
+1. 봉인한 복구 코드 1개로 `/admin/login` 복구 로그인. **이 순간 기존 관리자 세션이 전부 폐기된다** (분실 기기의 세션 포함).
+2. `/admin/security` 에서 복구 코드 전량 회전 → **TOTP 코드가 필요하다.** 분실 상태에서는 회전할 수 없다.
+3. ⚠️ **현재 TOTP 재등록 화면이 없다.** 새 기기로 옮기려면 10.5 의 소유자 SQL 로 `totp_secret_enc` 를 새 비밀키 암호문으로 바꾼 뒤 로그인하고, 이어서 복구 코드를 회전한다.
+   — 재인증 · 감사가 붙은 TOTP 재등록 명령은 **별도 작업 후보**다 (운영 검증 폴더 곁가지).
+
+### 10.4 탈취 의심 (비밀번호 · 세션 · 복구 코드 노출)
+
+| 순서 | 조치 | 방법 |
+|---|---|---|
+| 1 | **즉시 차단** | 소유자 연결로 `UPDATE super_admin SET disabled_at = now();` — 모든 관리자 로그인·세션이 바로 거부된다 (`resolveAdminSession` · `require_live_admin` 이 `disabled_at` 을 본다) |
+| 2 | 확인 | `npm run admin:status` 가 `활성 관리자가 없습니다` 를 출력하는지 |
+| 3 | 흔적 확인 | 소유자 연결로 `audit_log` 에서 `admin.login%` · `admin.sessions_revoked` · `superadmin.read` · `admin.contact_revealed` 를 시간순으로 본다. IP·시각만 보고 원문 값은 없다 |
+| 4 | 자격 증명 교체 | 새 비밀번호 해시(10.1-2)·새 TOTP(10.1-3)를 만들어 `UPDATE super_admin SET password_hash=…, totp_secret_enc=…, last_totp_step=-1, disabled_at=NULL;` — `totp_secret_enc` 는 앱의 `ENCRYPTION_KEY` 로 암호화한 값이어야 한다 (`lib/crypto.ts` `encrypt`) |
+| 5 | 세션 · 코드 무효화 | `UPDATE admin_session SET revoked_at = now() WHERE revoked_at IS NULL;` → 로그인 → `/admin/security` 복구 코드 전량 회전 |
+| 6 | 기록 | 사고 기록에 시각·범위·조치를 남긴다. 부스 연락처 열람(`admin.contact_revealed`)이 있었다면 개인정보 사고 절차([11](11-legal-privacy.md))로 넘긴다 |
+
+> 4 의 암호화 값 만들기와 SQL 은 **운영 DB 쓰기**다. 사용자 확인 없이 AI 가 실행하지 않는다.
+
+### 10.5 퇴직 · 권한 이전
+
+관리자는 1명이므로 "권한 이전" 은 **자격 증명 전부 교체**와 같다 — 10.4 의 4~5 를 수행하고 새 담당자가 10.2 보관을 다시 한다. 이메일을 바꿔야 하면 같은 UPDATE 에 `email` 을 넣는다(소문자). 두 번째 관리자 계정은 만들지 않는다 (`admin:status` 가 경고한다).
+
+### 10.6 점검
+
+| 주기 | 할 일 |
+|---|---|
+| 배포 전 · 분기 | `npm run admin:status` — 관리자 1명 · 활성 1 · 미사용 코드 5개 이상 · 모르는 살아 있는 세션 없음 |
+| 분기 | 봉인 인쇄본 2곳 실물 확인 · 복구 코드 전량 회전 |
+| 사고 후 | 10.4 전 과정 |
+
+### 10.7 알려진 빈틈
+
+| 빈틈 | 영향 | 처리 |
+|---|---|---|
+| TOTP 재등록 · 비밀번호 변경 화면 없음 | 교체가 소유자 SQL 로만 가능 | 재인증 + 감사 전용 명령으로 별도 작업 |
+| 관리자 로그인 제한이 IP 단위(15분 5회) | 공격자가 IP 를 바꾸면 계정 단위 제한은 없다 | 비밀번호 + TOTP 가 모두 필요해 위험은 낮음. `admin.login_failed` 급증 경보는 **아직 없다** — 감사 로그 화면(/admin/audit)으로 본다. 경보 규칙 추가는 별도 작업 후보 |
+
+---
+
+## 11. 보존 기한 파기 · 잡 감시 · 경보 (2026.09.15)
+
+> 목적: **"cron 이 안 돈다" 와 "기한 지난 개인정보가 남아 있다" 를 사람보다 먼저 안다.**
+> 코드: `lib/retention/*` · `lib/ops/*` · `app/api/cron/{process-retention,monitor-jobs}` · `app/api/health/jobs` · `drizzle/0014_ops_retention.sql` · 테스트 `tests/ops-retention.test.ts`
+
+### 11.1 잡과 주기 (정본 `lib/ops/jobs.ts` = `vercel.json`)
+
+| 잡 | 주기 (UTC) | 하는 일 | 경보 기준 (마지막 성공 경과) |
+|---|---|---|---|
+| `purge-phones` | 매일 04:00 | 전화번호 마감/주문 +7일 파기 | 26시간 high · 50시간 critical |
+| `process-retention` | 매일 04:30 | 아래 11.2 파기 | 26시간 high · 50시간 critical |
+| `integrity` | 매시 정각 | 정합성 7종 — **위반 즉시 경보** (격리 critical · 그 밖 high) | 2시간 high · 6시간 critical |
+| `process-withdrawals` | 매시 15분 | 탈퇴 기한 처리 | 2시간 high |
+| `process-notifications` | 매분 | 문자 outbox | 10분 high · 60분 critical |
+| `monitor-jobs` | 10분마다 | 감시 — 자기 자신은 **외부 heartbeat** 가 본다 | — |
+
+모든 잡은 실행마다 `ops_job_run` 에 시작·끝·처리 건수·오류 코드(원문 메시지 아님)를 남긴다.
+감시는 추가로 **연속 3회 실패 · 30분 넘게 running · 실패한 탈퇴 · 30분 넘은 문자 outbox · 24시간 넘은 미처리 웹훅 · 통지 대기/Storage 로 막힌 보존 파기**를 경보한다.
+막 배포해 한 번도 안 돈 잡은 감시가 기준 시간 이상 돈 뒤부터 경보한다.
+
+### 11.2 보존 기한 (정본 `lib/retention/policy.ts` · 결정 O3 — [11 §4](11-legal-privacy.md) 기한을 **상한**으로)
+
+| 데이터 | 기한 | 방식 |
+|---|---|---|
+| 로그인 세션 · 재설정 · 이메일 인증 · 팀 초대 | 만료·폐기·사용 +30일 | batch 1000 DELETE |
+| 관리자 세션 | 만료·폐기 +30일 | 전용 함수 `purge_expired_admin_sessions` |
+| 끝난 문자 outbox (sent·failed·skipped) | +90일 | 전용 함수 · **pending·processing 은 남긴다** |
+| 결제 웹훅 원문 | 처리 완료 +90일 | **미처리는 기한이 지나도 지우지 않고** 경보 |
+| 탈퇴 작업 원장 (completed·cancelled) | +1년 | batch DELETE |
+| 법정 결제 기록 `legal_billing_record` | 행별 `retention_until` | batch DELETE |
+| 감사 로그 | +1년 | 전용 함수 `purge_expired_audit_log` (불변 트리거는 이 함수 안에서만 우회) |
+| 운영 원장 `ops_job_run` · `ops_alert` | +30일 | batch DELETE |
+| **부스 운영 데이터** (주문·항목·영업일·계좌) | 구독 만료 +60일 **통지** → 통지 뒤 30일 이상 · 만료 +90일 **파기** | `booth_retention` 상태기. **`RETENTION_BOOTH_PURGE_ENABLED=true` 일 때만 지운다** |
+
+- 전용 함수는 `app.actor_type='system'` 이 아니면 거부하고, 기한을 함수 안에 고정하고, 한 번에 최대 5000행이다. 대상 ID 를 받지 않는다.
+- 데이터군 하나가 실패해도 앞에서 지운 것은 되돌리지 않는다. 원장은 `failed` + 처리 건수 유지 + high 경보(`RETENTION_GROUP_FAILED`). 다음 날 같은 조건으로 다시 돈다.
+- **부스 운영 데이터 파기는 기본으로 꺼져 있다.** 이유: ① 만료 60일 통지 메일 경로가 아직 없다 ② 법률 검토 전이다 ③ QR·메뉴 사진 Storage 삭제가 없다(사진이 있으면 `blocked_storage` 로 멈추고 경보). 꺼져 있어도 만료 표시와 `RETENTION_NOTICE_PENDING`(보통) 경보는 돈다.
+- 집계값 분리 보존(11 §4.1 "집계값만 보존")용 테이블은 아직 없다 — 파기하면 그 부스의 매출 집계도 사라진다. 켜기 전에 결정한다.
+
+### 11.3 경보 전달 (결정 O2 — 채널·담당자는 사용자가 정한다)
+
+| 심각도 | 제안 채널 (10 §2.3) | 지금 코드 | 같은 경보 재전송 억제 |
+|---|---|---|---|
+| critical | 푸시 + SMS | `OPS_ALERT_WEBHOOK_URL` (https) 로 JSON POST · 없으면 로그 + `NO_CHANNEL` | 15분 |
+| high | 푸시 | 같음 | 60분 |
+| normal | 이메일 | 같음 | 24시간 |
+
+- 경보 내용은 **심각도·코드·잡·건수·시각·실행 ID 만**이다. 테스트가 개인정보·원문이 섞이지 않는지 본다.
+- SMS 경보는 **구현하지 않았다** — 실제 발송·과금이 생긴다. 필요하면 웹훅 수신 서비스(예: 메신저 봇)의 푸시로 받는다.
+- 전달이 실패해도 원래 잡 결과는 바뀌지 않는다. `ops_alert.delivery_error` 에 코드가 남는다.
+
+### 11.4 외부 heartbeat — "cron 전체가 멈춤" 잡기
+
+1. `OPS_HEARTBEAT_SECRET` (16자 이상, `CRON_SECRET` 과 다르게) 을 Vercel Production 에 넣는다.
+2. 외부 업타임 감시 서비스에 `GET https://<도메인>/api/health/jobs` · 헤더 `Authorization: Bearer <OPS_HEARTBEAT_SECRET>` · 5~10분 간격 · **200 이 아니면 알림**을 등록한다.
+3. 200 조건: `monitor-jobs` 가 30분 안에 성공 · 최근 30분 critical 경보 0. 응답은 숫자 두 개(`monitorAgeMinutes` · `criticalAlerts`)뿐이다.
+
+> 1·2 는 **사용자가 한다** (외부 서비스 가입·비밀값 입력). 하기 전까지 cron 전체 무실행은 감지되지 않는다.
+
+### 11.5 경보를 받았을 때
+
+| 코드 | 먼저 할 일 |
+|---|---|
+| `ISOLATION_VIOLATION_4` · `_5` (critical) | **모든 배포·파기 중단** → §5.4 |
+| `INTEGRITY_VIOLATION_6` | `purge-phones` 수동 재실행 (Vercel Cron 화면에서 Run) → 다음 정각 integrity 가 0인지 |
+| `JOB_STALE` · `JOB_NEVER_SUCCEEDED` | Vercel → Cron Jobs 에서 마지막 실행·로그 확인 · `CRON_SECRET` 설정 확인 · 수동 Run |
+| `JOB_CONSECUTIVE_FAILURES` · `JOB_FAILED` · `RETENTION_GROUP_FAILED` | Vercel 함수 로그에서 `job` 필드로 찾기 (오류 클래스만 남는다) → DB 상태(§5.0) 확인 |
+| `JOB_STUCK` | Supabase 잠금·긴 트랜잭션 확인 (`pg_stat_activity`) |
+| `WITHDRAWAL_FAILED` | §5.7 · `last_error_code = LAST_OWNER` 면 부스의 owner 구성 확인 (마지막 owner 는 부스 전체 탈퇴로 안내) |
+| `NOTIFICATION_BACKLOG` | §5.0.2 |
+| `WEBHOOK_UNPROCESSED` | §5.5 — 원문은 지우지 않는다 |
+| `RETENTION_NOTICE_PENDING` · `RETENTION_BLOCKED_STORAGE` | 통지 발송·Storage 삭제가 구현되기 전에는 **파기를 켜지 않는다** · 목록은 `booth_retention` (관리자 세션으로만 조회) |

@@ -85,6 +85,7 @@ describe("부스 격리 — 소스 규칙", () => {
       "lib/withdrawal/system.ts",            // 탈퇴 복구·만료 처리 전용 관문
       "lib/admin/system.ts",                 // 관리자 로그인 제한·감사 전용 관문
       "lib/notify/system.ts",                // 문자 outbox claim·완료 전용 관문
+      "lib/ops/system.ts",                   // 실행 원장·경보·감시·보존 파기 전용 관문 (2026-09-15)
       "app/api/health/route.ts",             // DB 생존 확인
       "app/api/cron/purge-phones/route.ts",  // 전화번호 파기
       "app/api/cron/integrity/route.ts",     // 정합성 점검

@@ -1,4 +1,6 @@
 /** 탈퇴 만료 처리·복구는 세션이 이미 끊긴 뒤 실행되므로 이 관문만 system을 쓴다. */
+import "server-only";
+
 import { withSystem, type Tx } from "@/lib/db/tx";
 
 export const WITHDRAWAL_SYSTEM_EXCEPTIONS = ["processDue", "restore"] as const;

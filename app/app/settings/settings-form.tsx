@@ -4,7 +4,7 @@ import { useActionState, useEffect } from "react";
 import { Bell, Building2, ClipboardList, Landmark, List, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Banner, Button, Card, Input, Label, Switch } from "@/components/ui";
-import { saveSettingsAction, type SettingsState } from "./actions";
+import { saveSettingsAction } from "./actions";
 
 type Values = {
   name: string;
@@ -25,15 +25,15 @@ const STEPS = [
 ] as const;
 
 export function SettingsForm({ values, readOnly }: { values: Values; readOnly: boolean }) {
-  const [state, action, pending] = useActionState<SettingsState, FormData>(saveSettingsAction, {});
+  const [state, action, pending] = useActionState(saveSettingsAction, null);
   useEffect(() => {
-    if (state.ok) toast.success("저장되었습니다");
-  }, [state.ok]);
+    if (state?.ok) toast.success("저장되었습니다");
+  }, [state?.ok]);
 
   return (
     <form action={action} className="space-y-5">
       {readOnly && <Banner tone="warn">현재 부스는 읽기 전용입니다. 기록은 볼 수 있지만 설정은 바꿀 수 없어요.</Banner>}
-      {state.error && <Banner tone="danger">{state.error}</Banner>}
+      {state?.ok === false && <Banner tone="danger">{state.error}</Banner>}
 
       <Card className="p-5 sm:p-6">
         <SectionTitle icon={Building2} title="부스 정보" />
