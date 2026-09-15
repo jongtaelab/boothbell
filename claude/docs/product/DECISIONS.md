@@ -1698,3 +1698,70 @@ Next.js 사이트는 제품·브랜드·SEO·가입의 장기 정본이다. 두 
 
 **영향** — [03 §3](03-pricing.md) · `lib/billing/plans.ts`(플랜 key·이름·일수 — 코드 변경 전) · `components/marketing/home/pricing.tsx`(`가격 미정` — 화면 변경 전) · `claude/in-progress/2026-09-13_그로블_결제_실연동/` 결정 #3·#4 · 기기 수 제한 별도 작업 폴더(예정)
 
+---
+
+> D-087 은 `in-progress/2026-09-15_공개_사이트_재밋_선행_보완` 이 「30초 체험하기 보조 CTA」 결정용으로 예약해 둔 번호라 비워 둔다 (2026-09-15 병합 때).
+
+---
+
+### D-088 · 팀 초대를 수락한 계정은 이메일 인증 완료로 만든다
+
+**2026.09.15 · 확정 (운영 검증 폴더 결정 S4 — 제안안 채택)**
+
+**결정** — `acceptInvite` 가 만드는 staff 계정은 `email_verified = true` 로 만든다. 수락 직후 `/verify` 로 다시 보내지 않는다.
+
+**왜** — 초대 토큰은 owner 가 입력한 그 이메일로 보낸 링크로만 전달된다. 링크를 열어 비밀번호를 정한 것이 곧 주소 확인이다. 인증 메일을 한 번 더 받게 하면 현장에서 팀원 합류가 늦어질 뿐 확인되는 사실이 없다.
+
+**전제** — 초대 토큰을 화면에 보여 주거나 다른 경로(채팅 복사 등)로 넘기는 기능이 생기면 이 결정을 다시 본다. 그때는 수락 뒤 인증을 요구한다.
+
+**영향** — `lib/team/service.ts` `acceptInvite` · `tests/team-invite.test.ts` · [04 §8](04-tenancy-security.md) 이메일 인증 행
+
+---
+
+### D-089 · DB 정책 경화 — 슈퍼어드민은 살아 있는 세션으로만, owner 는 부스를 직접 지우거나 상태를 바꾸지 못한다
+
+**2026.09.15 · 확정 (운영 검증 폴더 결정 S2 · S3 — 제안안 채택 · 구조 검토 W9)**
+
+**결정**
+
+| 항목 | 이전 | 지금 |
+|---|---|---|
+| 슈퍼어드민 읽기 정책 | `app.actor_type='superadmin'` 설정 하나 | 트랜잭션에 넘긴 **세션 토큰 해시**가 살아 있는 세션인지 `app_superadmin_live()` 로 확인 (`0011`) |
+| 슈퍼어드민 영업일 | 읽기·쓰기 정책 | 읽기만 |
+| owner 부스 삭제 | `booth_owner_delete` 정책 | 정책 없음 — 탈퇴 처리기(system)만 |
+| owner 부스 필드 | 행 전체 UPDATE | 상태는 setup→active · 부스 탈퇴 요청이 있을 때 deleting 만. 데모·결제 연결·slug 는 system·superadmin 만 (`0012`) |
+| 탈퇴 요청 INSERT | 계정·부스 일치만 | 처음 상태·유예 7일/즉시·owner 만 부스 탈퇴·이전 부스 상태 = 현재 상태 |
+| 탈퇴 처리 | 요청 시점의 마지막 owner 검사만 | 지우기 직전 같은 트랜잭션에서 다시 확인 · 실패는 `LAST_OWNER` |
+| 키오스크 주문 읽기 | 자기 주문 전부 · 호출 대상 전부 | 부스의 가장 최근 영업일 것만. 결제·완료된 주문에 항목 추가 금지 |
+| 폐기 세션 | `revoked_at` 을 되돌릴 수 있었다 | 한 번 폐기하면 소유자 연결로도 못 되돌린다 (`0013`) |
+| 정의자 함수 | 하나가 `pg_temp` 미고정 | 전부 `search_path=public, pg_temp` · 테스트가 강제 |
+
+**왜** — 앱 코드 한 곳의 실수(설정 한 줄)가 곧 전체 부스 노출이 되는 구조를 DB 가 한 번 더 막게 한다. owner 가 SQL 수준에서 정지를 풀거나 무료 데모로 바꾸거나 남의 결제 연결을 가져오는 길, 정지된 부스가 탈퇴→복구로 active 로 돌아오는 길을 없앤다.
+
+**하지 않은 것**
+- `REVOKE TEMP ON DATABASE` — 앱 역할만 따로 뺄 수 없고(PUBLIC 기본 권한) PUBLIC 에서 빼면 Supabase 내부 역할에 영향이 갈 수 있다. 정의자 함수의 `pg_temp` 고정 검사로 대신한다.
+- staff 에게서 `account.password_hash` 컬럼 읽기 회수 — 앱 DB 역할이 하나라 행위자별 컬럼 권한을 나눌 수 없다. 로그인(system)도 같은 역할로 이 칸을 읽는다. 비밀번호를 별도 테이블로 옮기는 구조 변경이 필요해 보류.
+
+**영향** — `drizzle/0011`~`0013` · `drizzle/0001_rls.sql` · `0002_app_role.sql` · `scripts/db-setup.ts` (정책 79) · `lib/db/tx.ts` `withSuperadmin` · `lib/admin/session.ts` · `lib/withdrawal/service.ts` · `tests/rls-hardening.test.ts` · [04 §2 · §5.3](04-tenancy-security.md)
+
+---
+
+### D-090 · 보존 기한은 문서 기한을 상한으로 자동 파기하고, 부스 운영 데이터 파기만 통지·플래그 뒤로 미룬다
+
+**2026.09.15 · 확정 (운영 검증 폴더 결정 O2 · O3 — 제안안 채택)**
+
+**결정**
+
+| 항목 | 결정 |
+|---|---|
+| 기한 | [11 §4.1](11-legal-privacy.md) 의 기한을 **상한**으로 구현한다. 법률 검토 전에는 삭제 범위를 넓히지 않는다 |
+| 자동 파기 (매일) | 인증 토큰·세션 +30일 · 관리자 세션 +30일 · 끝난 문자 outbox +90일 · 처리 완료 웹훅 +90일 · 탈퇴 원장 +1년 · 감사 로그 +1년 · 법정 기록 `retention_until` · 운영 원장 +30일 |
+| 지우지 않는 것 | 미처리 웹훅 (경보) · pending/processing outbox |
+| 부스 운영 데이터 (+90일) | 만료 +60일 표시와 경보는 켠다. **실제 파기는 `RETENTION_BOOTH_PURGE_ENABLED=true` + 통지 발송 기록이 있을 때만** |
+| 경보 | 모든 cron 이 실행 원장을 남기고 10분마다 감시한다. 전달은 https 웹훅 adapter 하나 — 실제 채널·담당자는 사용자가 정한다. SMS 경보는 만들지 않는다 |
+| cron 전체 무실행 | 외부 heartbeat(`/api/health/jobs`, 별도 비밀)로만 잡는다 |
+
+**왜** — 기한이 지난 개인정보가 남는 것도, 법정 보존 기록·결제 증거를 지나치게 지우는 것도 사고다. 통지(§4.3) 없이 부스 주문 기록을 지우면 정산하러 돌아온 팀이 기록을 잃는다. 앱 안의 감시는 자기가 멈춘 것을 알릴 수 없다.
+
+**영향** — `drizzle/0014_ops_retention.sql` · `lib/retention/*` · `lib/ops/*` · `app/api/cron/{process-retention,monitor-jobs}` · `app/api/health/jobs` · `vercel.json` · `.env.example` · `tests/ops-retention.test.ts` · [10 §11](10-operations.md) · [11 §4](11-legal-privacy.md)
+

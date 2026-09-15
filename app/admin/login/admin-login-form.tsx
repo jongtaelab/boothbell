@@ -5,10 +5,10 @@ import { Banner, Button, Input, Label } from "@/components/ui";
 import { adminLoginAction } from "./actions";
 
 export function AdminLoginForm() {
-  const [state, action, pending] = useActionState(adminLoginAction, {});
+  const [state, action, pending] = useActionState(adminLoginAction, null);
   const [recovery, setRecovery] = useState(false);
   return <form action={action} className="mt-6 space-y-4">
-    {state.error && <Banner tone="danger">{state.error}</Banner>}
+    {state?.ok === false && <Banner tone="danger">{state.error}</Banner>}
     <div><Label htmlFor="admin-email">관리자 이메일</Label><Input id="admin-email" name="email" type="email" className="mt-2" autoComplete="username" required /></div>
     <div><Label htmlFor="admin-password">비밀번호</Label><Input id="admin-password" name="password" type="password" className="mt-2" autoComplete="current-password" required /></div>
     {recovery ? <div>

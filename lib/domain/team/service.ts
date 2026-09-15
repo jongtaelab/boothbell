@@ -3,7 +3,7 @@ import "server-only";
 import type { ClientMeta, ResolvedSession } from "@/lib/auth";
 import { accountAccess, boothContext } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
-import { ConflictError } from "@/lib/db/context";
+import { ConflictError, DomainError } from "@/lib/db/context";
 import { team } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { assertAuthorized } from "@/lib/policy";
@@ -76,7 +76,7 @@ export async function inviteTeamMember(session: ResolvedSession, email: string, 
     const created = await team.createInvite(tx, {
       email, tokenHash, createdBy: session.accountId, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     });
-    if (!created) throw new Error("초대를 만들지 못했습니다.");
+    if (!created) throw new DomainError("초대를 만들지 못했습니다.", { code: "INVITE_CREATE_FAILED", status: 500 });
     await writeAudit(tx, {
       actor: boothContext(session), action: "team.invited", targetType: "team_invite", targetId: created.id,
       after: { inviteCreated: true }, meta,

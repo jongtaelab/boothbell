@@ -1,3 +1,4 @@
+import { DomainError } from "@/lib/db/context";
 import type { AccessContext, Authorization, Capability } from "./types";
 
 const STAFF = new Set<Capability>([
@@ -159,12 +160,12 @@ export function assertAuthorized(ctx: AccessContext, capability: Capability): vo
   if (!result.allowed) throw new PolicyError(result.code, result.reason);
 }
 
-export class PolicyError extends Error {
-  readonly status: number;
+/** 권한 거부. 사유 문구는 사용자용이라 DomainError 로 통과시킨다 (lib/db/context.ts 오류 모델). */
+export class PolicyError extends DomainError {
+  declare readonly code: Exclude<Authorization, { allowed: true }>["code"];
 
-  constructor(readonly code: Exclude<Authorization, { allowed: true }>["code"], message: string) {
-    super(message);
+  constructor(code: Exclude<Authorization, { allowed: true }>["code"], message: string) {
+    super(message, { code, status: code === "UNAUTHENTICATED" ? 401 : 403 });
     this.name = "PolicyError";
-    this.status = code === "UNAUTHENTICATED" ? 401 : 403;
   }
 }

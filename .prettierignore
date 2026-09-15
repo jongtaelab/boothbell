@@ -1,0 +1,9 @@
+# 문서·생성물·적용된 SQL 은 서식을 건드리지 않는다 (적용된 drizzle/*.sql 은 checksum 이 바뀌면 db:setup 이 멈춘다)
+claude/
+.claude/
+drizzle/
+public/
+tests/fixtures/*.html
+.next/
+node_modules/
+package-lock.json

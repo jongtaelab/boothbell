@@ -4,9 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { clientMeta, requireOwner } from "@/lib/auth";
 import * as boothDomain from "@/lib/domain/booth";
-import { actionError } from "@/lib/action-error";
-
-export type SettingsState = { ok?: boolean; error?: string };
+import { actionError, fail, ok, type ActionResult } from "@/lib/action-error";
 
 const schema = z.object({
   name: z.string().trim().min(1, "부스 이름을 적어 주세요").max(40, "부스 이름은 40자까지 적을 수 있어요"),
@@ -24,10 +22,10 @@ const text = (data: FormData, key: string) => {
   return typeof value === "string" ? value : "";
 };
 
-export async function saveSettingsAction(_: SettingsState, data: FormData): Promise<SettingsState> {
+export async function saveSettingsAction(_: ActionResult | null, data: FormData): Promise<ActionResult> {
   const session = await requireOwner();
   if (session.boothStatus !== "setup" && session.boothStatus !== "active") {
-    return { error: "지금은 설정을 바꿀 수 없습니다" };
+    return fail("지금은 설정을 바꿀 수 없습니다");
   }
   const parsed = schema.safeParse({
     name: text(data, "name"),
@@ -39,7 +37,7 @@ export async function saveSettingsAction(_: SettingsState, data: FormData): Prom
     pageSize: text(data, "pageSize"),
     notifyEnabled: data.get("notifyEnabled") === "on",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "입력값을 다시 확인해 주세요" };
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "입력값을 다시 확인해 주세요");
 
   const value = parsed.data;
   try {
@@ -48,8 +46,8 @@ export async function saveSettingsAction(_: SettingsState, data: FormData): Prom
       orderSteps: value.orderSteps as 1 | 2 | 3,
     }, await clientMeta());
     revalidatePath("/app", "layout");
-    return { ok: true };
+    return ok();
   } catch (error) {
-    return { error: actionError(error, "설정을 저장하지 못했습니다") };
+    return fail(actionError(error, "설정을 저장하지 못했습니다"));
   }
 }

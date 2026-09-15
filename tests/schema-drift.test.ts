@@ -39,8 +39,8 @@ describe.skipIf(!hasOwnerDatabase())("스키마 드리프트 — 실 DB", { time
       SELECT table_name, column_name, data_type, udt_name, is_nullable
       FROM information_schema.columns WHERE table_schema = 'public'
     `;
-    const indexes = await owner<{ tablename: string; indexname: string }[]>`
-      SELECT tablename, indexname FROM pg_indexes WHERE schemaname = 'public'
+    const indexes = await owner<{ tablename: string; indexname: string; indexdef: string }[]>`
+      SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public'
     `;
     const uniques = await owner<{ table_name: string; conname: string }[]>`
       SELECT c.conrelid::regclass::text AS table_name, c.conname
@@ -72,10 +72,20 @@ describe.skipIf(!hasOwnerDatabase())("스키마 드리프트 — 실 DB", { time
       for (const name of dbCols.keys()) {
         if (!codeNames.has(name)) problems.push(`${config.name}.${name}: schema.ts 에 없는 컬럼이 DB 에 있다`);
       }
-      const dbIndexes = new Set(indexes.filter((i) => i.tablename === config.name).map((i) => i.indexname));
+      const dbIndexes = new Map(indexes.filter((i) => i.tablename === config.name).map((i) => [i.indexname, i.indexdef]));
       for (const index of config.indexes) {
         const name = index.config.name;
-        if (name && !dbIndexes.has(name)) problems.push(`${config.name}: 인덱스 ${name} 이 DB 에 없다`);
+        if (!name) continue;
+        const def = dbIndexes.get(name);
+        if (def === undefined) {
+          problems.push(`${config.name}: 인덱스 ${name} 이 DB 에 없다`);
+          continue;
+        }
+        // 부분 인덱스 여부까지 같아야 한다 — 조건이 빠지면 고유 제약이 테이블 전체로 넓어진다 (2026-09-15)
+        const codePartial = Boolean(index.config.where);
+        const dbPartial = / WHERE /i.test(def);
+        if (codePartial !== dbPartial) problems.push(`${config.name}: 인덱스 ${name} 부분 조건 코드=${codePartial} DB=${dbPartial}`);
+        if (index.config.unique !== /^CREATE UNIQUE INDEX/i.test(def)) problems.push(`${config.name}: 인덱스 ${name} UNIQUE 코드=${index.config.unique} DB=${!index.config.unique}`);
       }
       const dbUniques = new Set(uniques.filter((u) => u.table_name.replace(/"/g, "") === config.name).map((u) => u.conname));
       const codeUniques = [

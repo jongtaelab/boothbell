@@ -1,5 +1,8 @@
 # Design QA — 메인 V3 최종 적용
 
+> 2026-09-15 저장소 루트 `design-qa.md` 에서 이 폴더로 옮겼다 (구조 개선 W0-8 · 운영 검증 폴더 S2-4). 내용은 그대로다.
+> 옮긴 시점에는 이 폴더가 `in-progress/` 에 있었고, 같은 날 폴더가 done 으로 이동해 병합 때 여기로 들어왔다 — 이 작업의 산출물을 제자리에 둔 것이고 기존 아카이브 파일은 고치지 않았다.
+
 - source visual truth: `claude/in-progress/2026-09-12_메인화면_디자인_재설계/preview/home-v3.html`
 - implementation URL: `http://127.0.0.1:3005/`
 - implementation: `components/marketing/home/`

@@ -7,6 +7,7 @@
  * ★ 해시는 트랜잭션을 열기 **전에** 계산한다. 계산 동안 커넥션을 쥐지 않는다.
  */
 import { randomBytes } from "node:crypto";
+import { DomainError } from "@/lib/db/context";
 import { account, booth } from "@/lib/db/schema";
 import { writeAuthAudit, type ClientMeta } from "./audit";
 import { isUniqueViolation } from "./errors";
@@ -39,7 +40,7 @@ export async function signUp(raw: unknown, meta: ClientMeta): Promise<AuthResult
       }
       const [b] = await tx.insert(booth).values({ name: boothName, slug: newSlug() })
         .returning({ id: booth.id });
-      if (!b) throw new Error("부스를 만들지 못했습니다.");
+      if (!b) throw new DomainError("부스를 만들지 못했습니다.", { code: "BOOTH_CREATE_FAILED", status: 500 });
       const [a] = await tx.insert(account).values({
         boothId: b.id,
         email,
@@ -47,7 +48,7 @@ export async function signUp(raw: unknown, meta: ClientMeta): Promise<AuthResult
         role: "owner",
         name: email.split("@")[0] ?? "대표",
       }).returning({ id: account.id });
-      if (!a) throw new Error("계정을 만들지 못했습니다.");
+      if (!a) throw new DomainError("계정을 만들지 못했습니다.", { code: "ACCOUNT_CREATE_FAILED", status: 500 });
 
       const s = await createSession(tx, { boothId: b.id, accountId: a.id, meta });
       await assumeAuthenticatedAccount(tx, { boothId: b.id, accountId: a.id });

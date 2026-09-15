@@ -85,9 +85,21 @@ GRANT UPDATE (revoked_at) ON admin_session TO boothbell_app;
 GRANT SELECT,INSERT ON admin_recovery_code TO boothbell_app;
 GRANT UPDATE (used_at) ON admin_recovery_code TO boothbell_app;
 GRANT EXECUTE ON FUNCTION require_live_admin(uuid) TO boothbell_app;
+-- 슈퍼어드민 정책이 부르는 살아 있는 세션 확인 (0011 · 2026-09-15). 정책 식은 호출자 권한으로 실행된다.
+GRANT EXECUTE ON FUNCTION app_superadmin_live() TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_set_booth_state(uuid,uuid,boolean,text,text) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_adjust_subscription(uuid,uuid,uuid,timestamptz,text,text,text) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_reveal_contact(uuid,uuid,uuid,text,text) TO boothbell_app;
+
+-- 운영 원장·보존 상태 테이블 (0014 · 2026-09-15). 어느 행인지는 RLS 가 정한다 (system 쓰기 · 살아 있는 관리자 읽기).
+-- ★ 명시적으로 준다. 빈 DB 에서는 0014 가 이 파일의 ALTER DEFAULT PRIVILEGES 보다 먼저 실행되어
+--   기본 권한이 붙지 않는다 (2026-09-15 빈 DB 검증에서 발견 — 오래 쓴 DB 에서는 가려졌다).
+GRANT SELECT, INSERT, UPDATE, DELETE ON ops_job_run, ops_alert, booth_retention TO boothbell_app;
+
+-- 보존 기한 파기 전용 함수 (0014 · 2026-09-15). 기한·문맥·batch 상한은 함수 안에 고정돼 있다.
+GRANT EXECUTE ON FUNCTION purge_expired_audit_log(integer) TO boothbell_app;
+GRANT EXECUTE ON FUNCTION purge_expired_admin_sessions(integer) TO boothbell_app;
+GRANT EXECUTE ON FUNCTION purge_finished_notification_outbox(integer) TO boothbell_app;
 
 -- 적용 이력은 db:setup(소유자)만 쓴다. 기본 권한으로 받은 것을 회수한다 (2026-09-14).
 REVOKE ALL ON "schema_migration" FROM boothbell_app;

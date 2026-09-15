@@ -11,7 +11,7 @@ export async function adminRead<T>(reasonInput: string, fn: (tx: Tx) => Promise<
   if (!session) return null;
   const reason = adminReason.parse(reasonInput);
   const meta = await clientMeta();
-  return withSuperadmin({ type: "superadmin", superadminId: session.id, reason }, async (tx) => {
+  return withSuperadmin({ type: "superadmin", superadminId: session.id, sessionTokenHash: session.tokenHash, reason }, async (tx) => {
     await tx.execute(sql`SELECT require_live_admin(${session.sessionId}::uuid)`);
     const value = await fn(tx);
     await tx.insert(auditLog).values({ actorType: "superadmin", actorId: session.id, action: "superadmin.read", targetType: target.type, targetId: target.id, boothId: target.boothId, reason: safeAuditReason(reason), ip: meta.ip, userAgent: meta.userAgent?.slice(0,300) });

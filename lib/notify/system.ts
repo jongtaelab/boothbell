@@ -1,3 +1,5 @@
+import "server-only";
+
 import { withSystem, type Tx } from "@/lib/db/tx";
 
 export const NOTIFICATION_SYSTEM_EXCEPTIONS = ["claim", "finish"] as const;

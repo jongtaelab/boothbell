@@ -25,6 +25,18 @@ export async function setSessionCookie(token: string, expiresAt: Date): Promise<
   });
 }
 
+/**
+ * ★ 설정할 때와 같은 속성으로 지운다. delete(name) 만 쓰면 Secure 가 빠진 Set-Cookie 가 나가는데,
+ *   브라우저는 `__Host-` 쿠키를 Secure 없이 받지 않아 **운영에서 로그아웃해도 쿠키가 남는다.**
+ *   (세션은 DB 에서 끊겨 쓸 수 없지만, proxy 가 쿠키만 보고 통과시켜 `next` 없는 /login 으로 간다)
+ *   → 브라우저 E2E `tests/e2e/auth-admin.spec.ts` 가 잡았다 (2026-09-15)
+ */
 export async function clearSessionCookie(): Promise<void> {
-  (await cookies()).delete(SESSION_COOKIE);
+  (await cookies()).delete({
+    name: SESSION_COOKIE,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+  });
 }
