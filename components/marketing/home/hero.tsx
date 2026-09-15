@@ -12,6 +12,7 @@ export function Hero() {
     </use>
     </svg>
     </a>
+    <a className={"btn btn-ghost btn-lg"} href={"/demo"}>{"30초 체험하기"}</a>
     </div>
     <div className={"overview reveal"}>
     <div className={"overview-head"}>

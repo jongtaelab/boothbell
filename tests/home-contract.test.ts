@@ -33,7 +33,7 @@ describe('공개 홈의 이관 계약', () => {
     });
   });
   it('검토 HTML은 실제 React 본문과 같고 외부 에셋에 의존하지 않는다', () => {
-    const html = readFileSync('claude/in-progress/2026-09-12_메인화면_디자인_재설계/preview/home-v3.html', 'utf8');
+    const html = readFileSync('claude/done/2026-09/2026-W37_(09.07-09.13)/2026-09-12_메인화면_디자인_재설계/preview/home-v3.html', 'utf8');
     const expected = markup.replaceAll('/brand/', 'assets/v3/brand/').replaceAll('/illustrations/food/', 'assets/v3/food/').replace(/href="\/(login|signup|pricing)([^"]*)"/g, 'href="http://127.0.0.1:3004/$1$2"');
     expect(html).toContain(expected.replace(/<link[^>]+rel="preload"[^>]*>/g, ''));
     expect(html).not.toMatch(/<img[^>]+src="https?:\/\//);

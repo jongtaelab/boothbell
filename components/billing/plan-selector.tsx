@@ -17,7 +17,7 @@ import {
   Input,
   Label,
 } from "@/components/ui";
-import { FESTIVAL_PLANS, PLAN_COMMON_FEATURES, festivalPlanByKey, type FestivalPlanKey } from "@/lib/billing/plans";
+import { FESTIVAL_PLANS, PLAN_COMMON_FEATURES, festivalPlanByKey, formatWon, type FestivalPlanKey } from "@/lib/billing/plans";
 import { festivalPeriodLabel } from "@/lib/billing/period";
 import type { EntitlementStatus } from "@/lib/policy";
 import { PlanCard } from "./plan-card";
@@ -80,8 +80,8 @@ export function PlanSelector({
       </section>
 
       <fieldset className="mt-8" disabled={!canChoose}>
-        <legend className="text-xl font-bold text-ink-900">축제 기간을 선택하세요</legend>
-        <p className="mt-2 text-sm leading-relaxed text-ink-600">기능은 모두 같고 이용 기간만 다릅니다.</p>
+        <legend className="text-xl font-bold text-ink-900">이용권을 선택하세요</legend>
+        <p className="mt-2 text-sm leading-relaxed text-ink-600">기능은 모두 같고 이용 기간과 기기 수가 다릅니다. 가격은 VAT 포함입니다.</p>
         <div className="mt-5 grid gap-4 md:grid-cols-3">
           {FESTIVAL_PLANS.map((plan) => (
             <PlanCard
@@ -138,7 +138,7 @@ export function PlanSelector({
                 <dl className="rounded-lg bg-ink-50 p-4 text-sm">
                   <div className="flex justify-between gap-4"><dt className="text-ink-500">이용 기간</dt><dd className="text-right font-semibold text-ink-900">{periodLabel}</dd></div>
                   <div className="mt-3 flex justify-between gap-4"><dt className="text-ink-500">결제 방식</dt><dd className="font-semibold text-ink-900">1회 결제</dd></div>
-                  <div className="mt-3 flex justify-between gap-4"><dt className="text-ink-500">가격</dt><dd className="font-semibold text-ink-900">준비 중</dd></div>
+                  <div className="mt-3 flex justify-between gap-4"><dt className="text-ink-500">가격</dt><dd className="font-semibold text-ink-900">{selectedPlan ? formatWon(selectedPlan.price) : "—"}</dd></div>
                 </dl>
                 <Banner tone="info">결제는 그로블 결제창에서 진행됩니다. 결제 확인이 끝날 때까지 다시 결제하지 마세요.</Banner>
                 <DialogFooter>

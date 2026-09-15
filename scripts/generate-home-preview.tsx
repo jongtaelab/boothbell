@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transpileModule, ScriptTarget, ModuleKind } from 'typescript';
 import { HomeContent } from '../components/marketing/home/home-content';
-const preview = resolve('claude/in-progress/2026-09-12_메인화면_디자인_재설계/preview');
+const preview = resolve('claude/done/2026-09/2026-W37_(09.07-09.13)/2026-09-12_메인화면_디자인_재설계/preview');
 const css = readFileSync('components/marketing/home/home.css', 'utf8').replaceAll('/fonts/', 'assets/v3/fonts/');
 const scrollRuntime = transpileModule(readFileSync('components/marketing/home/setup-scroll.ts', 'utf8'), {
   compilerOptions: { target: ScriptTarget.ES2022, module: ModuleKind.ES2022 },
