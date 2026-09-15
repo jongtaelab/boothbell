@@ -135,9 +135,9 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 | 스케줄 | `vercel.json` — `0 * * * *` |
 | 인증 | `CRON_SECRET` (없으면 503 — 열어두지 않는다) |
 | 4·5 번 위반 | 응답의 `isolationBroken: true` · 로그 `severity: critical` |
-| **알림** | **없다.** §9 의 알림 채널이 미정이라 **응답과 로그로만 남는다** |
+| ~~**알림**~~ | ~~없다~~ → **2026.09.15 경보 연결** — 격리 위반 critical · 그 밖의 위반 high 로 `ops_alert` 에 남기고 설정된 채널로 보낸다 (§11) |
 
-> **감지는 하는데 알릴 곳이 없다.** 채널이 정해지기 전까지는 사람이 확인해야 한다.
+> ~~감지는 하는데 알릴 곳이 없다.~~ 2026.09.15 부터 경보 원장·채널 adapter 가 있다. **실제 수신 채널(`OPS_ALERT_WEBHOOK_URL`)은 아직 설정하지 않았다** — 설정 전까지는 구조화 로그와 `ops_alert.delivery_error = NO_CHANNEL` 로만 남는다.
 
 ### 2.3 알림
 
@@ -462,7 +462,7 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 |---|---|
 | 오류 추적 도구 (Sentry 등) | [08](08-architecture.md) 스택 확정 후 |
 | 로그 저장소 | 미정 |
-| 알림 채널 (Slack / 카카오 / SMS) | 미정 |
+| 알림 채널 (Slack / 카카오 / SMS) | 미정 — **코드는 2026.09.15 준비됨** (https 웹훅 adapter · §11.3). 실제 채널·담당자는 사용자 결정 O2 |
 | 시간별 백업 구현 방식 | 미정 |
 | 트랜잭션 메일 발송 | **결정 — Resend** (2026.09.10). 비밀번호 재설정(A3)용. ⚠️ **운영 전 도메인 인증(SPF/DKIM) 필요** — 스팸함으로 가면 유일한 복구 경로가 막힌다 |
 
@@ -552,4 +552,79 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 | 빈틈 | 영향 | 처리 |
 |---|---|---|
 | TOTP 재등록 · 비밀번호 변경 화면 없음 | 교체가 소유자 SQL 로만 가능 | 재인증 + 감사 전용 명령으로 별도 작업 |
-| 관리자 로그인 제한이 IP 단위(15분 5회) | 공격자가 IP 를 바꾸면 계정 단위 제한은 없다 | 비밀번호 + TOTP 가 모두 필요해 위험은 낮음. 운영 경보(§11)에서 `admin.login_failed` 급증을 본다 |
+| 관리자 로그인 제한이 IP 단위(15분 5회) | 공격자가 IP 를 바꾸면 계정 단위 제한은 없다 | 비밀번호 + TOTP 가 모두 필요해 위험은 낮음. `admin.login_failed` 급증 경보는 **아직 없다** — 감사 로그 화면(/admin/audit)으로 본다. 경보 규칙 추가는 별도 작업 후보 |
+
+---
+
+## 11. 보존 기한 파기 · 잡 감시 · 경보 (2026.09.15)
+
+> 목적: **"cron 이 안 돈다" 와 "기한 지난 개인정보가 남아 있다" 를 사람보다 먼저 안다.**
+> 코드: `lib/retention/*` · `lib/ops/*` · `app/api/cron/{process-retention,monitor-jobs}` · `app/api/health/jobs` · `drizzle/0014_ops_retention.sql` · 테스트 `tests/ops-retention.test.ts`
+
+### 11.1 잡과 주기 (정본 `lib/ops/jobs.ts` = `vercel.json`)
+
+| 잡 | 주기 (UTC) | 하는 일 | 경보 기준 (마지막 성공 경과) |
+|---|---|---|---|
+| `purge-phones` | 매일 04:00 | 전화번호 마감/주문 +7일 파기 | 26시간 high · 50시간 critical |
+| `process-retention` | 매일 04:30 | 아래 11.2 파기 | 26시간 high · 50시간 critical |
+| `integrity` | 매시 정각 | 정합성 7종 — **위반 즉시 경보** (격리 critical · 그 밖 high) | 2시간 high · 6시간 critical |
+| `process-withdrawals` | 매시 15분 | 탈퇴 기한 처리 | 2시간 high |
+| `process-notifications` | 매분 | 문자 outbox | 10분 high · 60분 critical |
+| `monitor-jobs` | 10분마다 | 감시 — 자기 자신은 **외부 heartbeat** 가 본다 | — |
+
+모든 잡은 실행마다 `ops_job_run` 에 시작·끝·처리 건수·오류 코드(원문 메시지 아님)를 남긴다.
+감시는 추가로 **연속 3회 실패 · 30분 넘게 running · 실패한 탈퇴 · 30분 넘은 문자 outbox · 24시간 넘은 미처리 웹훅 · 통지 대기/Storage 로 막힌 보존 파기**를 경보한다.
+막 배포해 한 번도 안 돈 잡은 감시가 기준 시간 이상 돈 뒤부터 경보한다.
+
+### 11.2 보존 기한 (정본 `lib/retention/policy.ts` · 결정 O3 — [11 §4](11-legal-privacy.md) 기한을 **상한**으로)
+
+| 데이터 | 기한 | 방식 |
+|---|---|---|
+| 로그인 세션 · 재설정 · 이메일 인증 · 팀 초대 | 만료·폐기·사용 +30일 | batch 1000 DELETE |
+| 관리자 세션 | 만료·폐기 +30일 | 전용 함수 `purge_expired_admin_sessions` |
+| 끝난 문자 outbox (sent·failed·skipped) | +90일 | 전용 함수 · **pending·processing 은 남긴다** |
+| 결제 웹훅 원문 | 처리 완료 +90일 | **미처리는 기한이 지나도 지우지 않고** 경보 |
+| 탈퇴 작업 원장 (completed·cancelled) | +1년 | batch DELETE |
+| 법정 결제 기록 `legal_billing_record` | 행별 `retention_until` | batch DELETE |
+| 감사 로그 | +1년 | 전용 함수 `purge_expired_audit_log` (불변 트리거는 이 함수 안에서만 우회) |
+| 운영 원장 `ops_job_run` · `ops_alert` | +30일 | batch DELETE |
+| **부스 운영 데이터** (주문·항목·영업일·계좌) | 구독 만료 +60일 **통지** → 통지 뒤 30일 이상 · 만료 +90일 **파기** | `booth_retention` 상태기. **`RETENTION_BOOTH_PURGE_ENABLED=true` 일 때만 지운다** |
+
+- 전용 함수는 `app.actor_type='system'` 이 아니면 거부하고, 기한을 함수 안에 고정하고, 한 번에 최대 5000행이다. 대상 ID 를 받지 않는다.
+- 데이터군 하나가 실패해도 앞에서 지운 것은 되돌리지 않는다. 원장은 `failed` + 처리 건수 유지 + high 경보(`RETENTION_GROUP_FAILED`). 다음 날 같은 조건으로 다시 돈다.
+- **부스 운영 데이터 파기는 기본으로 꺼져 있다.** 이유: ① 만료 60일 통지 메일 경로가 아직 없다 ② 법률 검토 전이다 ③ QR·메뉴 사진 Storage 삭제가 없다(사진이 있으면 `blocked_storage` 로 멈추고 경보). 꺼져 있어도 만료 표시와 `RETENTION_NOTICE_PENDING`(보통) 경보는 돈다.
+- 집계값 분리 보존(11 §4.1 "집계값만 보존")용 테이블은 아직 없다 — 파기하면 그 부스의 매출 집계도 사라진다. 켜기 전에 결정한다.
+
+### 11.3 경보 전달 (결정 O2 — 채널·담당자는 사용자가 정한다)
+
+| 심각도 | 제안 채널 (10 §2.3) | 지금 코드 | 같은 경보 재전송 억제 |
+|---|---|---|---|
+| critical | 푸시 + SMS | `OPS_ALERT_WEBHOOK_URL` (https) 로 JSON POST · 없으면 로그 + `NO_CHANNEL` | 15분 |
+| high | 푸시 | 같음 | 60분 |
+| normal | 이메일 | 같음 | 24시간 |
+
+- 경보 내용은 **심각도·코드·잡·건수·시각·실행 ID 만**이다. 테스트가 개인정보·원문이 섞이지 않는지 본다.
+- SMS 경보는 **구현하지 않았다** — 실제 발송·과금이 생긴다. 필요하면 웹훅 수신 서비스(예: 메신저 봇)의 푸시로 받는다.
+- 전달이 실패해도 원래 잡 결과는 바뀌지 않는다. `ops_alert.delivery_error` 에 코드가 남는다.
+
+### 11.4 외부 heartbeat — "cron 전체가 멈춤" 잡기
+
+1. `OPS_HEARTBEAT_SECRET` (16자 이상, `CRON_SECRET` 과 다르게) 을 Vercel Production 에 넣는다.
+2. 외부 업타임 감시 서비스에 `GET https://<도메인>/api/health/jobs` · 헤더 `Authorization: Bearer <OPS_HEARTBEAT_SECRET>` · 5~10분 간격 · **200 이 아니면 알림**을 등록한다.
+3. 200 조건: `monitor-jobs` 가 30분 안에 성공 · 최근 30분 critical 경보 0. 응답은 숫자 두 개(`monitorAgeMinutes` · `criticalAlerts`)뿐이다.
+
+> 1·2 는 **사용자가 한다** (외부 서비스 가입·비밀값 입력). 하기 전까지 cron 전체 무실행은 감지되지 않는다.
+
+### 11.5 경보를 받았을 때
+
+| 코드 | 먼저 할 일 |
+|---|---|
+| `ISOLATION_VIOLATION_4` · `_5` (critical) | **모든 배포·파기 중단** → §5.4 |
+| `INTEGRITY_VIOLATION_6` | `purge-phones` 수동 재실행 (Vercel Cron 화면에서 Run) → 다음 정각 integrity 가 0인지 |
+| `JOB_STALE` · `JOB_NEVER_SUCCEEDED` | Vercel → Cron Jobs 에서 마지막 실행·로그 확인 · `CRON_SECRET` 설정 확인 · 수동 Run |
+| `JOB_CONSECUTIVE_FAILURES` · `JOB_FAILED` · `RETENTION_GROUP_FAILED` | Vercel 함수 로그에서 `job` 필드로 찾기 (오류 클래스만 남는다) → DB 상태(§5.0) 확인 |
+| `JOB_STUCK` | Supabase 잠금·긴 트랜잭션 확인 (`pg_stat_activity`) |
+| `WITHDRAWAL_FAILED` | §5.7 · `last_error_code = LAST_OWNER` 면 부스의 owner 구성 확인 (마지막 owner 는 부스 전체 탈퇴로 안내) |
+| `NOTIFICATION_BACKLOG` | §5.0.2 |
+| `WEBHOOK_UNPROCESSED` | §5.5 — 원문은 지우지 않는다 |
+| `RETENTION_NOTICE_PENDING` · `RETENTION_BLOCKED_STORAGE` | 통지 발송·Storage 삭제가 구현되기 전에는 **파기를 켜지 않는다** · 목록은 `booth_retention` (관리자 세션으로만 조회) |

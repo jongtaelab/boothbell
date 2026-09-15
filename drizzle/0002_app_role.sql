@@ -91,5 +91,10 @@ GRANT EXECUTE ON FUNCTION admin_set_booth_state(uuid,uuid,boolean,text,text) TO 
 GRANT EXECUTE ON FUNCTION admin_adjust_subscription(uuid,uuid,uuid,timestamptz,text,text,text) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION admin_reveal_contact(uuid,uuid,uuid,text,text) TO boothbell_app;
 
+-- 보존 기한 파기 전용 함수 (0014 · 2026-09-15). 기한·문맥·batch 상한은 함수 안에 고정돼 있다.
+GRANT EXECUTE ON FUNCTION purge_expired_audit_log(integer) TO boothbell_app;
+GRANT EXECUTE ON FUNCTION purge_expired_admin_sessions(integer) TO boothbell_app;
+GRANT EXECUTE ON FUNCTION purge_finished_notification_outbox(integer) TO boothbell_app;
+
 -- 적용 이력은 db:setup(소유자)만 쓴다. 기본 권한으로 받은 것을 회수한다 (2026-09-14).
 REVOKE ALL ON "schema_migration" FROM boothbell_app;

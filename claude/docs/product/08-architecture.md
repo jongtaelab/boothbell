@@ -766,7 +766,7 @@ WHERE schemaname = 'public' AND NOT rowsecurity;
 > 서브쿼리에 `schemaname` 조건이 없어서, 다른 스키마에 같은 이름의 테이블이 RLS 켜진 채 있으면
 > **`public` 쪽이 꺼져 있어도 결과에서 빠졌다.** 못 잡고 지나가는 방향으로 틀린 쿼리였다.
 
-> **정책을 추가·삭제했다면 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다** (2026.09.14 기준 80 → **2026.09.15 기준 79**: `booth_owner_delete` 제거).
+> **정책을 추가·삭제했다면 `scripts/db-setup.ts` 의 `EXPECTED_POLICIES` 도 같이 고친다** (2026.09.14 기준 80 → 2026.09.15 `booth_owner_delete` 제거 79 → **운영 원장 3테이블 추가 85**).
 > (37 → 42 : 2026.09.10 인증 — `session` 3 · `password_reset` 1 · `audit_log` system 읽기 1)
 > 숫자가 안 맞은 채로 두면 이 검증은 아무것도 못 잡는다.
 

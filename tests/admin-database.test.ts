@@ -136,6 +136,18 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     expect(JSON.stringify(detail)).not.toContain(encrypted);
     expect(JSON.stringify(detail)).not.toContain("accountNumberEnc");
   });
+  // F-7a — 마감 안 한 영업일이어도 주문 +7일이 지나면 관리자도 번호를 볼 수 없다 (0014 · purge-phones 와 같은 기준)
+  it("마감하지 않은 영업일의 7일 지난 연락처는 관리자도 공개할 수 없다",async()=>{
+    const {encrypt}=await import("@/lib/crypto");
+    const stale=randomUUID(), fresh=randomUUID();
+    await owner`INSERT INTO business_day(booth_id,service_date,opened_by) VALUES(${boothId},'2026-09-01',${accountId})`;
+    await owner`INSERT INTO "order"(id,booth_id,service_date,queue_number,total_amount,idempotency_key,phone_enc,created_at) VALUES
+      (${stale},${boothId},'2026-09-01',1,1000,${stale},${encrypt("01011112222")},now()-interval '8 days'),
+      (${fresh},${boothId},'2026-09-01',2,1000,${fresh},${encrypt("01033334444")},now()-interval '6 days')`;
+    const read=(order:string)=>tx.withSuperadmin(ctx,t=>t.execute(sql`SELECT admin_reveal_contact(${liveId}::uuid,${boothId}::uuid,${order}::uuid,'고객 요청 처리',NULL) AS value`));
+    await expect(read(stale)).rejects.toThrow();
+    await expect(read(fresh)).resolves.toHaveLength(1);
+  });
   it("복구 코드 재발급은 재인증 후 기존 코드를 전부 폐기한다",async()=>{
     const {rotateRecoveryCodes}=await import("@/lib/admin/recovery");
     await owner`UPDATE super_admin SET last_totp_step=-1 WHERE id=${adminId}`;

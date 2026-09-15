@@ -439,8 +439,47 @@ export const schemaMigration = pgTable("schema_migration", {
   appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/* ── 운영 원장 (drizzle/0014 · 2026-09-15) ─────────────────────────
+ * cron 실행 · 경보 · 부스 보존 상태. 개인정보·원문 오류를 넣지 않는다. system 이 쓰고 살아 있는 관리자만 읽는다. */
+export const opsJobRun = pgTable("ops_job_run", {
+  id:         uuid("id").primaryKey().defaultRandom(),
+  job:        text("job").notNull(),
+  status:     text("status").notNull().default("running"),   // running · succeeded · failed
+  startedAt:  timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  processed:  integer("processed").notNull().default(0),
+  errorCode:  text("error_code"),
+  details:    jsonb("details"),
+}, (t) => [index("ops_job_run_job_idx").on(t.job, t.startedAt)]);
+
+export const opsAlert = pgTable("ops_alert", {
+  id:            uuid("id").primaryKey().defaultRandom(),
+  severity:      text("severity").notNull(),                   // critical · high · normal
+  code:          text("code").notNull(),
+  job:           text("job").notNull(),
+  count:         integer("count").notNull().default(0),
+  runId:         uuid("run_id"),
+  dedupeKey:     text("dedupe_key").notNull(),
+  suppressed:    boolean("suppressed").notNull().default(false),
+  deliveredAt:   timestamp("delivered_at", { withTimezone: true }),
+  deliveryError: text("delivery_error"),
+  createdAt:     timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("ops_alert_dedupe_idx").on(t.dedupeKey, t.createdAt)]);
+
+/** 구독 만료 +60일 통지 → +90일 운영 데이터 파기 (11-legal-privacy §4.1 · §4.3) */
+export const boothRetention = pgTable("booth_retention", {
+  boothId:      uuid("booth_id").primaryKey().references(() => booth.id, { onDelete: "cascade" }),
+  expiredAt:    timestamp("expired_at", { withTimezone: true }).notNull(),
+  noticeDueAt:  timestamp("notice_due_at", { withTimezone: true }).notNull(),
+  noticeSentAt: timestamp("notice_sent_at", { withTimezone: true }),
+  purgeDueAt:   timestamp("purge_due_at", { withTimezone: true }).notNull(),
+  purgedAt:     timestamp("purged_at", { withTimezone: true }),
+  status:       text("status").notNull().default("waiting_notice"), // waiting_notice · notice_sent · blocked_storage · purged
+  updatedAt:    timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const schema = {
   booth, account, session, passwordReset, emailVerification, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, notificationOutbox, auditLog, webhookEvent,
-  superAdmin, adminSession, adminRecoveryCode, schemaMigration,
+  superAdmin, adminSession, adminRecoveryCode, schemaMigration, opsJobRun, opsAlert, boothRetention,
 };

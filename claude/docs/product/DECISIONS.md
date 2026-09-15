@@ -1714,3 +1714,24 @@ Next.js 사이트는 제품·브랜드·SEO·가입의 장기 정본이다. 두 
 
 **영향** — `drizzle/0011`~`0013` · `drizzle/0001_rls.sql` · `0002_app_role.sql` · `scripts/db-setup.ts` (정책 79) · `lib/db/tx.ts` `withSuperadmin` · `lib/admin/session.ts` · `lib/withdrawal/service.ts` · `tests/rls-hardening.test.ts` · [04 §2 · §5.3](04-tenancy-security.md)
 
+---
+
+### D-088 · 보존 기한은 문서 기한을 상한으로 자동 파기하고, 부스 운영 데이터 파기만 통지·플래그 뒤로 미룬다
+
+**2026.09.15 · 확정 (운영 검증 폴더 결정 O2 · O3 — 제안안 채택)**
+
+**결정**
+
+| 항목 | 결정 |
+|---|---|
+| 기한 | [11 §4.1](11-legal-privacy.md) 의 기한을 **상한**으로 구현한다. 법률 검토 전에는 삭제 범위를 넓히지 않는다 |
+| 자동 파기 (매일) | 인증 토큰·세션 +30일 · 관리자 세션 +30일 · 끝난 문자 outbox +90일 · 처리 완료 웹훅 +90일 · 탈퇴 원장 +1년 · 감사 로그 +1년 · 법정 기록 `retention_until` · 운영 원장 +30일 |
+| 지우지 않는 것 | 미처리 웹훅 (경보) · pending/processing outbox |
+| 부스 운영 데이터 (+90일) | 만료 +60일 표시와 경보는 켠다. **실제 파기는 `RETENTION_BOOTH_PURGE_ENABLED=true` + 통지 발송 기록이 있을 때만** |
+| 경보 | 모든 cron 이 실행 원장을 남기고 10분마다 감시한다. 전달은 https 웹훅 adapter 하나 — 실제 채널·담당자는 사용자가 정한다. SMS 경보는 만들지 않는다 |
+| cron 전체 무실행 | 외부 heartbeat(`/api/health/jobs`, 별도 비밀)로만 잡는다 |
+
+**왜** — 기한이 지난 개인정보가 남는 것도, 법정 보존 기록·결제 증거를 지나치게 지우는 것도 사고다. 통지(§4.3) 없이 부스 주문 기록을 지우면 정산하러 돌아온 팀이 기록을 잃는다. 앱 안의 감시는 자기가 멈춘 것을 알릴 수 없다.
+
+**영향** — `drizzle/0014_ops_retention.sql` · `lib/retention/*` · `lib/ops/*` · `app/api/cron/{process-retention,monitor-jobs}` · `app/api/health/jobs` · `vercel.json` · `.env.example` · `tests/ops-retention.test.ts` · [10 §11](10-operations.md) · [11 §4](11-legal-privacy.md)
+

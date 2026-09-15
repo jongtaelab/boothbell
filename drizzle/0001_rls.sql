@@ -530,6 +530,35 @@ CREATE POLICY admin_recovery_insert ON admin_recovery_code FOR INSERT WITH CHECK
 DROP POLICY IF EXISTS admin_recovery_consume ON admin_recovery_code;
 CREATE POLICY admin_recovery_consume ON admin_recovery_code FOR UPDATE USING (app_actor()='system') WITH CHECK (app_actor()='system');
 
+-- ── 운영 원장 · 보존 상태 (2026-09-15 · 0014) ────────────────────────────
+-- cron(system)이 쓰고, 살아 있는 관리자 세션만 읽는다. 부스·키오스크는 0행.
+ALTER TABLE ops_job_run ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ops_job_run FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ops_job_run_system ON ops_job_run;
+CREATE POLICY ops_job_run_system ON ops_job_run FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS ops_job_run_superadmin_read ON ops_job_run;
+CREATE POLICY ops_job_run_superadmin_read ON ops_job_run FOR SELECT
+  USING ((SELECT app_superadmin_live()));
+
+ALTER TABLE ops_alert ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ops_alert FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ops_alert_system ON ops_alert;
+CREATE POLICY ops_alert_system ON ops_alert FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS ops_alert_superadmin_read ON ops_alert;
+CREATE POLICY ops_alert_superadmin_read ON ops_alert FOR SELECT
+  USING ((SELECT app_superadmin_live()));
+
+ALTER TABLE booth_retention ENABLE ROW LEVEL SECURITY;
+ALTER TABLE booth_retention FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS booth_retention_system ON booth_retention;
+CREATE POLICY booth_retention_system ON booth_retention FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS booth_retention_superadmin_read ON booth_retention;
+CREATE POLICY booth_retention_superadmin_read ON booth_retention FOR SELECT
+  USING ((SELECT app_superadmin_live()));
+
 -- ── schema_migration : 적용 이력 (2026-09-14) ─────────────────────────────
 -- db:setup 이 소유자 연결로만 쓰고 읽는다. 앱 역할은 0002 에서 권한 자체를 회수한다.
 -- 정책이 하나도 없으면 db:setup 검사가 "정책 없는 테이블" 로 실패하므로 system 읽기만 둔다.
