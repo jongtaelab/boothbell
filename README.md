@@ -92,6 +92,23 @@ RLS 에 UPDATE/DELETE 정책이 없고 트리거가 한 번 더 막습니다.
 `app/globals.css` 의 토큰만 씁니다. `bg-brand-700`, `text-ink-600` 처럼.
 완료 상태는 초록이 아니라 **회색**입니다 — 브랜드색과 충돌합니다.
 
+### 7. Server Action 은 `ActionResult` 로 답하고, 사용자 문구는 `DomainError` 로 던진다
+
+```ts
+export async function saveMenuAction(input: unknown): Promise<ActionResult> {
+  const session = await requireAccount();                 // 관문 먼저
+  const parsed = itemSchema.safeParse(input);              // .parse() 대신 safeParse
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요");
+  try { await menuDomain.saveMenu(session, parsed.data); return ok(); }
+  catch (error) { return fail(actionError(error, "메뉴를 저장하지 못했습니다")); }
+}
+```
+
+- 응답은 `lib/action-error.ts` 의 `ActionResult` 하나 — 성공 `ok({...})`, 실패 `fail(문구, { code?, field?, ...플래그 })`. `useActionState` 초기값은 `null`.
+- 예외에서 문구를 꺼낼 때는 **반드시 `actionError()`**. `DomainError` 계열(`ConflictError` `ForbiddenError` `PolicyError`)만 문구가 나가고, 나머지는 대체 문구가 된다 — DB 오류·이메일·전화번호가 응답에 실리지 않는다.
+- 저장소·도메인에서 화면에 보여줄 문구는 `throw new DomainError("…", { code, status })`. 한글 문구를 일반 `Error` 로 던지면 화면에서 사라진다. 설정·암호문 같은 내부 오류는 일반 `Error` 로 둔다.
+- `tests/action-messages.test.ts` 가 저장소·도메인의 한글 `throw new Error(` 와 Action 의 `ZodError`·`.parse()`·예외 `message` 노출을 막습니다.
+
 ## 명령어
 
 | 명령 | 하는 일 |
