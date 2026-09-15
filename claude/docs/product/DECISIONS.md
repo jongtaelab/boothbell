@@ -1716,7 +1716,7 @@ Next.js 사이트는 제품·브랜드·SEO·가입의 장기 정본이다. 두 
 
 **왜** — 재밋 공모전 사이트의 주 CTA 가 `30초 체험하기 → /demo` 다. 부스벨 메인에서 같은 문구로 데모에 들어갈 수 없으면 두 사이트가 끊긴다. 주 CTA 를 바꾸면 09-13 메인 스크롤 작업에서 사용자가 정한 흐름이 흔들리므로 보조로만 더한다.
 
-**영향** — [07 P1 · P2 · P3](07-screens.md) · `components/marketing/home/hero.tsx` · `components/marketing/home/pricing.tsx` · `app/demo/page.tsx` · `claude/in-progress/2026-09-15_공개_사이트_재밋_선행_보완/`
+**영향** — [07 P1 · P2 · P3](07-screens.md) · `components/marketing/home/hero.tsx` · `components/marketing/home/pricing.tsx` · `app/demo/page.tsx` · `claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_공개_사이트_재밋_선행_보완!/`
 
 ---
 
