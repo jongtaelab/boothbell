@@ -1,5 +1,7 @@
 # Design QA — 메인 V3 최종 적용
 
+> 2026-09-15 저장소 루트 `design-qa.md` 에서 이 폴더로 옮겼다 (구조 개선 W0-8 · 운영 검증 폴더 S2-4). 내용은 그대로다.
+
 - source visual truth: `claude/in-progress/2026-09-12_메인화면_디자인_재설계/preview/home-v3.html`
 - implementation URL: `http://127.0.0.1:3005/`
 - implementation: `components/marketing/home/`
