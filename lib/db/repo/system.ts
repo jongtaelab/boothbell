@@ -10,6 +10,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import type { Tx } from "../tx";
+import { INTEGRITY_QUERIES, PURGE_EXPIRED_PHONES } from "../integrity-queries";
 
 /** DB 가 살아 있나. 무료 플랜 정지 방지 cron 이 이걸 부른다 (08 §4.3). */
 export async function ping(tx: Tx): Promise<boolean> {
@@ -29,16 +30,8 @@ export async function ping(tx: Tx): Promise<boolean> {
  * 전화번호는 로그에 남기지 않는다. 지운 건수만 돌려준다.
  */
 export async function purgeExpiredPhones(tx: Tx): Promise<number> {
-  const rows = await tx.execute(sql`
-    UPDATE "order" o
-       SET phone_enc = NULL, notify_consent = false
-      FROM business_day d
-     WHERE d.booth_id = o.booth_id
-       AND d.service_date = o.service_date
-       AND o.phone_enc IS NOT NULL
-       AND COALESCE(d.phone_purge_at, o.created_at + interval '7 days') < now()
-    RETURNING o.id
-  `);
+  // 복구 검증 스크립트와 같은 SQL — lib/db/integrity-queries.ts
+  const rows = await tx.execute(PURGE_EXPIRED_PHONES);
   return (rows as unknown as unknown[]).length;
 }
 
@@ -57,34 +50,9 @@ export type IntegrityViolation = {
  * 하나라도 0행이 아니면 위반이다. 4·5 번은 격리가 깨졌다는 신호다.
  */
 export async function checkIntegrity(tx: Tx): Promise<IntegrityViolation[]> {
-  const queries: { check: number; name: string; isolation: boolean; q: ReturnType<typeof sql> }[] = [
-    { check: 1, name: "대기번호 중복", isolation: false, q: sql`
-        SELECT 1 FROM "order" GROUP BY booth_id, service_date, queue_number HAVING count(*) > 1` },
-    { check: 2, name: "금액 불일치", isolation: false, q: sql`
-        SELECT o.id FROM "order" o
-        JOIN (SELECT order_id, SUM(subtotal) s FROM order_item GROUP BY 1) i ON i.order_id = o.id
-        WHERE o.total_amount <> i.s` },
-    { check: 3, name: "고아 주문항목", isolation: false, q: sql`
-        SELECT oi.id FROM order_item oi
-        LEFT JOIN "order" o ON o.id = oi.order_id WHERE o.id IS NULL` },
-    { check: 4, name: "기기와 주문의 부스 불일치", isolation: true, q: sql`
-        SELECT o.id FROM "order" o JOIN kiosk k ON k.id = o.kiosk_id
-        WHERE o.booth_id <> k.booth_id` },
-    { check: 5, name: "주문항목과 주문의 부스 불일치", isolation: true, q: sql`
-        SELECT oi.id FROM order_item oi JOIN "order" o ON o.id = oi.order_id
-        WHERE oi.booth_id <> o.booth_id` },
-    { check: 6, name: "파기 기한이 지난 전화번호", isolation: false, q: sql`
-        SELECT o.id FROM "order" o
-        JOIN business_day d ON d.booth_id = o.booth_id AND d.service_date = o.service_date
-        WHERE o.phone_enc IS NOT NULL
-          AND COALESCE(d.phone_purge_at, o.created_at + interval '7 days') < now()` },
-    { check: 7, name: "열린 영업일이 2개 이상인 부스", isolation: false, q: sql`
-        SELECT booth_id FROM business_day WHERE closed_at IS NULL
-        GROUP BY 1 HAVING count(*) > 1` },
-  ];
-
+  // 쿼리 목록은 복구 검증 스크립트와 공유한다 — lib/db/integrity-queries.ts
   const violations: IntegrityViolation[] = [];
-  for (const { check, name, isolation, q } of queries) {
+  for (const { check, name, isolation, q } of INTEGRITY_QUERIES) {
     const rows = await tx.execute(q);
     const count = (rows as unknown as unknown[]).length;
     if (count > 0) violations.push({ check, name, count, isolation });

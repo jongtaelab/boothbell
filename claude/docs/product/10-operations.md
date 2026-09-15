@@ -208,6 +208,8 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 [ ] 절차를 런북에 기록
 ```
 
+→ 2026.09.15 부터 위 체크리스트는 **§3.6 의 명령 8단계**로 한다 (스냅숏 대조·삭제 재적용·격리 테스트까지).
+
 ### 3.5 탈퇴 데이터가 백업에서 되살아나지 않게 한다
 
 백업 안의 행은 활성 DB에서 즉시 지워도 백업 보존 기한까지 남을 수 있다. 이것을 숨기지 않고 처리방침에 알린다.
@@ -221,6 +223,48 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 
 법정 보존 거래기록은 일반 백업으로 보존하지 않는다. 별도 권한의 `legal_billing_record`에 필요한 최소 항목만 두고
 기한별 파기한다 ([11 §4.4](11-legal-privacy.md)).
+
+### 3.6 복구 절차와 도구 (2026.09.15)
+
+> 도구: `npm run backup:tools -- snapshot|ledger|manifest|verify` · `npm run restore:verify` · `npm run db:status`
+> 테스트: `tests/restore-scripts.test.ts` (빈 DB 두 개에서 스냅숏 → 복사 → 백업 뒤 탈퇴 → 검사 → 재적용)
+> **복원은 서비스 중인 DB 위에 하지 않는다.** 대시보드의 "같은 프로젝트로 복원" 은 현재 데이터를 덮어쓸 수 있으므로 쓰지 않는다.
+
+**백업할 때 (축제 전날 수동 · 당일 시간별)** — 운영 `DIRECT_URL` 로, 모두 읽기 전용이다
+
+```bash
+npm run backup:tools -- snapshot ./backup/2026-09-30T0900Z.snapshot.json
+pg_dump "$DIRECT_URL" --schema=public -Fc --no-owner --no-privileges -f ./backup/2026-09-30T0900Z.dump
+npm run backup:tools -- manifest ./backup/2026-09-30T0900Z.dump
+npm run backup:tools -- ledger ./ledger/2026-09-30T0900Z.ledger.json
+```
+
+- 덤프·스냅숏·manifest 는 암호화 저장소에, **삭제 원장은 그와 다른 곳**에 둔다 (§3.5-1). 파일은 0600 · 덮어쓰지 않는다.
+- 삭제 원장은 **복원 직전에도 한 번 더** 운영 DB 에서 내보낸다 — 백업 뒤에 완료된 탈퇴까지 담기 위해서다.
+- `pg_dump` 의 메이저 버전은 서버(Supabase 17)와 같거나 높아야 한다.
+
+**복원할 때** — 새 격리 DB(새 Supabase 프로젝트 또는 로컬), 외부 트래픽·cron 연결 없음
+
+| # | 명령 | 통과 기준 |
+|---|---|---|
+| 1 | `npm run backup:tools -- verify <dump>` | ✅ 무결성 (한 바이트라도 다르면 여기서 멈춘다 · DR-01) |
+| 2 | 새 DB 생성 → `pg_restore --no-owner --no-privileges --exit-on-error -d "$RESTORE_DIRECT_URL" <dump>` | 오류 0 |
+| 3 | 그 DB 를 `DIRECT_URL` 로 `npm run db:setup` → `npm run db:role` | 정책 수 일치 · BYPASSRLS false (권한은 덤프에서 빼고 여기서 다시 준다) |
+| 4 | `npm run restore:verify -- --snapshot <snap> --ledger <ledger>` | `ok: true` · `snapshotDiff: {}` (DR-05·06) |
+| 5 | `RESTORE_FORBIDDEN_TARGETS="Supabase <운영 ref>,Supabase <운영 ref> (풀러)" RESTORE_TARGET_CONFIRM="<4 가 출력한 target>" npm run restore:verify -- --ledger <최신 ledger> --apply` | `ledgerBoothsRemaining 0` · `integrityViolations []` (DR-03·04·07) |
+| 6 | 그 DB 로 `DATABASE_URL`/`DIRECT_URL` 을 바꿔 `npx vitest run tests/isolation.test.ts tests/rls-least-privilege.test.ts tests/rls-hardening.test.ts tests/admin-database.test.ts tests/schema-drift.test.ts` | 전부 통과 (DR-08) — 원격이면 `TEST_DB_ALLOWED_REFS` 에 그 ref |
+| 7 | `npm run db:status` | "저장소와 일치 · 격리 설정 이상 없음" |
+| 8 | 걸린 시간 기록 (1 시작 → 7 끝) | RTO 30분 이내 · 백업 시각 기준 RPO (DR-09) |
+
+- 하나라도 실패하면 **그 복원본은 서비스로 승격하지 않는다.** 격리한 채 두거나 지운다.
+- 승격은 사용자가 한다 — Vercel 환경변수의 DB 주소를 바꾸고 §4.5 smoke.
+
+**리허설 기록**
+
+| 날짜 | 환경 | 데이터 | 1→5 걸린 시간 | 결과 |
+|---|---|---|---|---|
+| 2026-09-15 | 로컬 Postgres 17 (Homebrew) · `pg_dump -Fc`/`pg_restore` | 부스 2 · 주문 251 · 덤프 162KB · 백업 뒤 부스 탈퇴 1건 | 약 26초 (명령 사이 대기 포함) | 스냅숏 일치 · 재적용 전 탈퇴 부스 1·기한 지난 번호 1 **되살아남 확인** → `--apply` 뒤 0 · 격리/RLS/관리자 테스트 51개 통과 · `db:status` 일치 · `--apply` 확인 문자열 없음/금지 대상 거부 · FORCE 누락 시 `db:status` 실패 |
+| — | **Supabase 새 프로젝트 · 실제 운영 크기** | — | **미실시** | Pro 전환·복원 프로젝트 예산(결정 O4) 뒤 사용자가 실행 |
 
 ---
 
@@ -254,6 +298,52 @@ WHERE closed_at IS NULL GROUP BY 1 HAVING COUNT(*) > 1;
 - 이전 배포로 즉시 되돌리기
 - **마이그레이션이 하위 호환이어야 롤백이 가능하다** ([08 §7.1](08-architecture.md))
 - 롤백 후에도 데이터 정합성 검사(§2.2) 재실행
+
+### 4.4 출시 게이트 (2026.09.15) — 하나라도 안 되면 배포하지 않는다
+
+> 코드는 PR·merge·배포를 하지 않는다 (사용자 몫). 아래는 사용자가 PR 을 열기 전·merge 전·배포 뒤에 확인하는 표다.
+
+| # | 게이트 | 확인 방법 | 통과 기준 |
+|---|---|---|---|
+| G1 | Git | PR 의 대상 commit · GitHub Actions | 대상 commit 고정 · CI 초록 (타입·린트·실 DB 테스트·빌드) · 다른 작업 변경 혼입 0 |
+| G2 | 브라우저 | 로컬 `npm run test:e2e` (로컬 일회용 DB) | 26개 전부 통과 · 외부 발송 0 (키를 비운 채 실행된다) |
+| G3 | 대상 DB | 대상 `DIRECT_URL` 로 `npm run db:status` (**읽기 전용**) | 반영 안 된 SQL 이 **배포에 필요한 것뿐**이고, 바뀐 SQL 0 · 정책 수 · RLS/FORCE · BYPASSRLS false |
+| G4 | DB 적용 | 사용자 승인 뒤 `npm run db:setup` → `npm run db:role` → 다시 `db:status` | "저장소와 일치 · 격리 설정 이상 없음" |
+| G5 | 환경 | Vercel → Settings → Environment Variables (값을 화면에 띄우지 않고 **존재만**) | `CRON_SECRET` · `ADMIN_SESSION_SECRET` · `ENCRYPTION_KEY` · `SESSION_SECRET` · `OPS_HEARTBEAT_SECRET` 존재 · `DATABASE_URL` 은 `boothbell_app` · Preview/Production 이 가리키는 DB 확인 |
+| G6 | 관리자 | `npm run admin:status` | 관리자 1명 · 활성 · 미사용 복구 코드 5개 이상 (§10.6) |
+| G7 | 복구 | 최근 리허설 기록 (§3.6) | 90일 안 · RTO/RPO 목표 이내 · 삭제 재적용 통과 |
+| G8 | 변경 금지 | 달력 | 축제 D-1·당일 아님, 또는 긴급 승인 (§4.2) |
+
+**migration 순서** — 새 SQL 은 **추가만** 한다 (테이블·함수·정책 추가). 앱 코드보다 먼저 적용해도 이전 앱이 깨지지 않게 쓴다.
+DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → contract). 2026.09.15 의 `0011`~`0014` 는:
+
+| 파일 | 이전 앱에 주는 영향 | 먼저 적용해도 되나 |
+|---|---|---|
+| `0011` 살아 있는 관리자 세션 확인 | ⚠️ **이전 앱의 슈퍼어드민 화면이 동작하지 않는다** — 이전 `withSuperadmin` 은 세션 해시를 넘기지 않아 조회는 0행, 조회 감사 기록(`superadmin.read`)은 거부되어 화면이 오류가 난다. 관리자 로그인·로그아웃은 된다 | 관리자 화면이 배포 전까지 멈추는 것을 감수하면 가능. **부스·키오스크·cron 은 영향 없음.** 가장 안전한 순서는 SQL 적용 직후 곧바로 앱 배포 |
+| `0012` 부스 보호 필드 | 없음 (이전 앱도 허용된 전이만 쓴다) | 가능 |
+| `0013` 함수·세션 경화 | 없음 | 가능 |
+| `0014` 운영 원장·보존 | 없음 (이전 앱은 새 테이블을 모른다) · `admin_reveal_contact` 기준이 좁아짐 | 가능 |
+
+### 4.5 배포 뒤 smoke (Production · 5분)
+
+| # | 확인 | 기대 |
+|---|---|---|
+| S1 | `GET /api/health` | `{"ok":true,"db":true}` |
+| S2 | 부스 계정 로그인 → `/app` | 대시보드 표시 · 로그아웃 뒤 다시 `/app` 은 `/login` |
+| S3 | 시험 부스 키오스크 `/k/menu` | 메뉴 표시 (실제 주문은 넣지 않거나 시험 부스에서만) |
+| S4 | `/admin/login` → 관리자 로그인 → 부스 목록 | 목록이 보인다 (0011 의 세션 확인이 운영에서 동작) |
+| S5 | Vercel → Cron Jobs 에서 `monitor-jobs` 수동 Run | 200 · 이후 `GET /api/health/jobs` (heartbeat 비밀) 가 200 |
+| S6 | Vercel 함수 로그 5분 | 5xx 0 · `opsAlert` critical 0 |
+
+### 4.6 롤백 판정
+
+| 증상 | 조치 |
+|---|---|
+| S1~S4 실패 · 5xx 급증 | Vercel → Deployments → 직전 배포 **Promote/Instant Rollback** → §2.2 정합성 수동 실행 |
+| 관리자 화면만 오류·0행 | 앱이 0011 이전 코드인지 확인 → 새 배포로 올리거나, 급하면 관리자 조회를 미룬다 (부스 운영 영향 없음) |
+| 새 cron(`process-retention`·`monitor-jobs`) 이상 | `vercel.json` 에서 그 schedule 만 빼고 재배포. 라우트는 `CRON_SECRET` 없이는 503 이라 열리지 않는다 |
+| 파기 과다 의심 | **파기 cron 일시 중지 → 원인 확인.** 이미 지운 개인정보를 백업에서 되살리지 않는다 |
+| SQL 적용 뒤 오류 | 적용한 SQL 을 되돌리지 않고 **되돌리는 새 번호 파일**을 쓴다. 테이블·함수는 바로 DROP 하지 않는다 |
 
 ---
 
