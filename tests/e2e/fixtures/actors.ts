@@ -8,7 +8,6 @@
  * 빌드 산출물의 server-reference-manifest 에서 파일·함수 이름으로 action id 를 찾아
  * 브라우저가 보내는 것과 같은 모양(POST · Next-Action · JSON 인자)으로 보낸다.
  */
-import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { APIRequestContext, BrowserContext } from "@playwright/test";
@@ -28,25 +27,6 @@ export async function pairAs(context: BrowserContext, kioskToken: string): Promi
 
 export async function adminAs(context: BrowserContext, adminToken: string): Promise<void> {
   await context.addCookies([{ name: ADMIN_COOKIE, value: adminToken, domain: "localhost", path: "/admin", httpOnly: true, secure: true, sameSite: "Strict" }]);
-}
-
-/* ── TOTP (RFC 6238 · SHA-1 · 30초 · 6자리) — lib/admin/totp.ts 와 같은 계산 ── */
-
-function decodeBase32(value: string): Buffer {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = "";
-  for (const char of value.toUpperCase().replace(/[^A-Z2-7]/g, "")) bits += alphabet.indexOf(char).toString(2).padStart(5, "0");
-  const bytes: number[] = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(Number.parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
-
-export function totpAt(secret: string, nowMs = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(nowMs / 30_000)));
-  const hash = createHmac("sha1", decodeBase32(secret)).update(counter).digest();
-  const offset = hash[hash.length - 1]! & 0x0f;
-  return String((hash.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
 /* ── Server Action 직접 호출 ─────────────────────────────────── */
