@@ -101,5 +101,12 @@ GRANT EXECUTE ON FUNCTION purge_expired_audit_log(integer) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION purge_expired_admin_sessions(integer) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION purge_finished_notification_outbox(integer) TO boothbell_app;
 
+-- 결제 원장 (0016 · 2026-09-16). 어느 행인지는 RLS 가 정한다.
+-- billing_transaction 은 **고치지 않는 원장**이라 UPDATE·DELETE 를 주지 않는다.
+GRANT SELECT, INSERT, UPDATE ON "billing_checkout" TO boothbell_app;
+GRANT SELECT, INSERT ON "billing_transaction" TO boothbell_app;
+GRANT SELECT, INSERT, UPDATE ON "email_outbox" TO boothbell_app;
+REVOKE DELETE ON "billing_checkout", "billing_transaction", "email_outbox" FROM boothbell_app;
+
 -- 적용 이력은 db:setup(소유자)만 쓴다. 기본 권한으로 받은 것을 회수한다 (2026-09-14).
 REVOKE ALL ON "schema_migration" FROM boothbell_app;
