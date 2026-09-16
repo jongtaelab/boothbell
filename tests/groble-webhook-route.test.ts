@@ -136,7 +136,8 @@ describe.skipIf(!HAS_DB)("그로블 웹훅 수신 — 저장 (실 DB)", () => {
 
   it("검증을 통과하면 정제된 최소 정보만 저장하고 200 을 준다", async () => {
     const outcome = await receive(request(body("payment-completed"), { idempotencyKey: "idem-route-1" }));
-    expect(outcome).toEqual({ status: 200, body: { ok: true, duplicate: false } });
+    expect(outcome.status).toBe(200);
+    expect(outcome.body).toEqual({ ok: true, duplicate: false });
 
     const row = await storedRow("evt_test_a1b2c3d4e5f60718293a4b5c");
     expect(row?.event_type).toBe("payment.completed");
@@ -162,8 +163,8 @@ describe.skipIf(!HAS_DB)("그로블 웹훅 수신 — 저장 (실 DB)", () => {
   it("같은 이벤트가 다시 와도 한 줄만 남고 200 duplicate 로 답한다", async () => {
     const first = await receive(request(body("payment-completed"), { idempotencyKey: "idem-route-dup" }));
     const second = await receive(request(body("payment-completed"), { idempotencyKey: "idem-route-dup" }));
-    expect(first).toEqual({ status: 200, body: { ok: true, duplicate: false } });
-    expect(second).toEqual({ status: 200, body: { ok: true, duplicate: true } });
+    expect(first.body).toEqual({ ok: true, duplicate: false });
+    expect(second.body).toEqual({ ok: true, duplicate: true });
 
     const { withSystem } = await import("@/lib/db/tx");
     const rows = (await withSystem((tx) =>

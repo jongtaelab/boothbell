@@ -26,7 +26,10 @@ CREATE TABLE IF NOT EXISTS billing_checkout (
   -- URL 로 나간 참조값 원문은 저장하지 않는다. 유출돼도 되돌려 쓸 수 없게 해시만 둔다.
   reference_hash text NOT NULL CHECK (reference_hash ~ '^[0-9a-f]{64}$'),
   status text NOT NULL DEFAULT 'created'
-    CHECK (status IN ('created', 'opened', 'completed', 'cancelled', 'failed', 'conflict', 'expired')),
+    CHECK (status IN ('created', 'opened', 'completed', 'cancelled', 'failed', 'conflict', 'expired', 'refunded')),
+  -- 취소 요청(payment.cancel_requested)을 받은 시각. 돈이 돌아갔다는 뜻이 아니다 —
+  -- 실제 환불은 payment.refunded 가 와야 확정한다. 화면에는 "환불 확인 중" 으로 보인다.
+  refund_requested_at timestamptz,
   -- 완료 웹훅에서 받은 그로블 결제 식별자. 취소·환불 이벤트를 원 결제에 잇는 유일한 키다.
   merchant_uid text CHECK (merchant_uid IS NULL OR length(merchant_uid) BETWEEN 1 AND 200),
   last_event_at timestamptz,

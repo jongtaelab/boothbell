@@ -29,7 +29,7 @@ import { sanitizeGrobleEvent } from "./sanitize-event";
 export const PROVIDER = "groble";
 
 export type ReceiveOutcome =
-  | { status: 200; body: { ok: true; duplicate: boolean } }
+  | { status: 200; body: { ok: true; duplicate: boolean }; eventRowId: string | null }
   | { status: 400 | 401 | 413 | 500 | 503; body: { ok: false; error: string } };
 
 const fail = (status: 400 | 401 | 413 | 500 | 503, error: string): ReceiveOutcome =>
@@ -81,7 +81,7 @@ export async function receiveGrobleWebhook(req: Request, now = Date.now()): Prom
         bodyBytes,
       }),
     );
-    return { status: 200, body: { ok: true, duplicate: !stored } };
+    return { status: 200, body: { ok: true, duplicate: stored === null }, eventRowId: stored };
   } catch {
     // 500 은 재시도 대상이다. 저장에 실패했으면 다시 받는 게 맞다.
     // 오류 내용은 밖으로도 로그로도 내보내지 않는다 (본문에 구매자 정보가 섞여 있을 수 있다).

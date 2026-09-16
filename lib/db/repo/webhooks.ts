@@ -30,9 +30,9 @@ export type WebhookRecord = {
 
 /**
  * 이벤트를 저장한다. 이미 있으면 아무것도 하지 않는다.
- * @returns true = 새로 저장 · false = 중복
+ * @returns 저장된 행 id · 중복이면 null
  */
-export async function record(tx: Tx, e: WebhookRecord): Promise<boolean> {
+export async function record(tx: Tx, e: WebhookRecord): Promise<string | null> {
   const rows = await tx.execute(sql`
     INSERT INTO webhook_event
       (provider, event_id, event_type, payload, signature_ok,
@@ -44,7 +44,7 @@ export async function record(tx: Tx, e: WebhookRecord): Promise<boolean> {
     ON CONFLICT DO NOTHING
     RETURNING id
   `);
-  return (rows as unknown as unknown[]).length > 0;
+  return (rows as unknown as { id: string }[])[0]?.id ?? null;
 }
 
 /** 아직 처리하지 않은 이벤트. 처리기는 5단계에서 붙인다. */

@@ -466,7 +466,8 @@ export const billingCheckout = pgTable("billing_checkout", {
   periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
   periodEnd:   timestamp("period_end", { withTimezone: true }).notNull(),
   referenceHash: text("reference_hash").notNull(),
-  status:  text("status").notNull().default("created"), // created·opened·completed·cancelled·failed·conflict·expired
+  status:  text("status").notNull().default("created"), // created·opened·completed·cancelled·failed·conflict·expired·refunded
+  refundRequestedAt: timestamp("refund_requested_at", { withTimezone: true }),
   merchantUid: text("merchant_uid"),
   lastEventAt: timestamp("last_event_at", { withTimezone: true }),
   expiresAt:   timestamp("expires_at", { withTimezone: true }).notNull(),
