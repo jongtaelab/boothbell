@@ -72,3 +72,39 @@ DROP TRIGGER IF EXISTS booth_affiliation_update ON booth;
 CREATE TRIGGER booth_affiliation_update BEFORE UPDATE ON booth
   FOR EACH ROW EXECUTE FUNCTION guard_booth_affiliation_update();
 REVOKE ALL ON FUNCTION guard_booth_affiliation_update() FROM PUBLIC;
+
+-- ═══════════════════════════════════════════════════════════════
+-- 가입 대기(signup_challenge · 0017)에도 소속을 같이 둔다
+--
+-- 가입은 ① 폼 → 코드 메일 ② 코드 확인 → 그때 부스 생성 (D-092). 소속은 ① 에서 검증해 대기 행에 두고,
+-- ② 에서 부스를 만들 때 그대로 옮긴다 (lib/auth/sign-up.ts).
+-- ★ event_kind 는 NULL 허용 — 이 SQL 이 들어가기 전에 만들어진 대기 행(최대 10분)도 코드 확인이 되게.
+--   그런 가입은 소속 없이 부스가 생긴다 (booth.event_kind NULL).
+-- ★ 앱 역할 권한은 0002 의 INSERT(테이블 단위)로 충분하다. UPDATE 권한은 주지 않는다 — 대기 중에도 바꾸지 않는다.
+-- ═══════════════════════════════════════════════════════════════
+
+ALTER TABLE signup_challenge
+  ADD COLUMN event_kind  booth_event_kind,
+  ADD COLUMN school_code text,
+  ADD COLUMN school_name text,
+  ADD COLUMN school_kind text,
+  ADD COLUMN department  text,
+  ADD COLUMN event_name  text;
+
+ALTER TABLE signup_challenge
+  ADD CONSTRAINT signup_challenge_school_name_required
+    CHECK (event_kind IS DISTINCT FROM 'school' OR school_name IS NOT NULL),
+  ADD CONSTRAINT signup_challenge_school_fields_only_for_school
+    CHECK (event_kind = 'school' OR (school_code IS NULL AND school_name IS NULL AND school_kind IS NULL AND department IS NULL)),
+  ADD CONSTRAINT signup_challenge_event_name_only_for_other
+    CHECK (event_kind = 'other' OR event_name IS NULL),
+  ADD CONSTRAINT signup_challenge_school_code_kind_pair
+    CHECK ((school_code IS NULL) = (school_kind IS NULL)),
+  ADD CONSTRAINT signup_challenge_school_code_format
+    CHECK (school_code IS NULL OR school_code ~ '^[UM][0-9]{7}$'),
+  ADD CONSTRAINT signup_challenge_school_kind_values
+    CHECK (school_kind IS NULL OR school_kind IN ('univ', 'college')),
+  ADD CONSTRAINT signup_challenge_affiliation_lengths
+    CHECK (char_length(school_name) BETWEEN 1 AND 60
+       AND char_length(department)  BETWEEN 1 AND 40
+       AND char_length(event_name)  BETWEEN 1 AND 40);

@@ -4,8 +4,9 @@
  * 이 작업의 합격선은 마지막 describe 다 (02 §1-5):
  *   **실제로 가입·로그인한 두 부스가 서로를 못 본다.**
  *
- * 앱이 쓰는 함수(signUp · logIn · resolveSession · requestPasswordReset · resetPassword)를
- * 그대로 부른다. 메일은 보내지 않는다 — requestPasswordReset 은 보낼 내용만 돌려준다.
+ * 앱이 쓰는 함수(requestSignUpCode · confirmSignUp · logIn · resolveSession · requestPasswordReset · resetPassword)를
+ * 그대로 부른다. 메일은 보내지 않는다 — 가입 코드·재설정 링크는 보낼 내용만 돌려준다.
+ * 가입 코드 자체의 규칙(시도·재발송·미인증 계정 대체)은 tests/signup-code.test.ts 가 본다.
  *
  * 만료처럼 **앱 역할로는 일부러 못 하게 막아둔 조작**(expires_at 변경)은
  * DIRECT_URL(소유자) 연결로만 흉내 낸다. 그 연결은 준비에만 쓰고 검증에는 쓰지 않는다.
@@ -52,9 +53,11 @@ describe.skipIf(!HAS_DB)("인증 흐름 — 실 DB", { timeout: 30_000 }, () => 
   });
 
   async function newOwner(who: string) {
-    const { signUp } = await import("@/lib/auth/sign-up");
+    const { requestSignUpCode, confirmSignUp } = await import("@/lib/auth/sign-up");
     const { resolveSession } = await import("@/lib/auth/session");
-    const r = await signUp({ email: mail(who), password: PW, boothName: `테스트 ${who}`, eventKind: "other" }, meta);
+    const req = await requestSignUpCode({ eventKind: "other", email: mail(who), password: PW, boothName: `테스트 ${who}` }, meta);
+    if (!req.ok) throw new Error(`가입 코드 요청 실패: ${req.error}`);
+    const r = await confirmSignUp(req.challengeToken, req.mail.code, meta);
     if (!r.ok) throw new Error(`가입 실패: ${r.error}`);
     const s = await resolveSession(r.token);
     if (!s) throw new Error("가입 직후 세션이 없습니다");
@@ -79,32 +82,69 @@ describe.skipIf(!HAS_DB)("인증 흐름 — 실 DB", { timeout: 30_000 }, () => 
 
   /* ── A1 가입 ─────────────────────────────────────────────────────── */
 
-  it("가입하면 부스 + owner + 세션이 생긴다", async () => {
+  it("코드를 맞히면 부스 + owner(인증 완료) + 세션이 생긴다", async () => {
     const { s } = await newOwner("signup");
     expect(s.role).toBe("owner");
     expect(s.boothStatus).toBe("setup");
+    expect(s.emailVerified, "가입 코드로 만든 계정은 인증 완료여야 합니다").toBe(true);
   });
 
-  it("같은 이메일(대소문자만 다름)은 거부되고, 부스도 남지 않는다 (한 트랜잭션)", async () => {
+  it("코드를 요청만 하면 부스·계정은 생기지 않는다", async () => {
+    const { requestSignUpCode } = await import("@/lib/auth/sign-up");
+    const boothName = `요청만 ${RUN}`;
+    const req = await requestSignUpCode({ eventKind: "other", email: mail("pending"), password: PW, boothName }, meta);
+    expect(req.ok).toBe(true);
+    const [b] = await owner<{ c: number }[]>`SELECT count(*)::int AS c FROM booth WHERE name = ${boothName}`;
+    const [a] = await owner<{ c: number }[]>`SELECT count(*)::int AS c FROM account WHERE email = ${mail("pending")}`;
+    expect(b?.c).toBe(0);
+    expect(a?.c).toBe(0);
+  });
+
+  it("같은 이메일(대소문자만 다름)은 코드 요청부터 거부되고, 부스도 남지 않는다", async () => {
     await newOwner("dup");
-    const { signUp } = await import("@/lib/auth/sign-up");
+    const { requestSignUpCode, SIGNUP_EMAIL_TAKEN } = await import("@/lib/auth/sign-up");
     const boothName = `중복검사 ${RUN}`;
-    const r = await signUp({ email: mail("dup").toUpperCase(), password: PW, boothName, eventKind: "other" }, meta);
+    const r = await requestSignUpCode({ eventKind: "other", email: mail("dup").toUpperCase(), password: PW, boothName }, meta);
     expect(r.ok).toBe(false);
     expect(!r.ok && r.field).toBe("email");
+    expect(!r.ok && r.error).toBe(SIGNUP_EMAIL_TAKEN);
     const [row] = await owner<{ c: number }[]>`SELECT count(*)::int AS c FROM booth WHERE name = ${boothName}`;
     expect(row?.c, "가입 실패했는데 부스가 남았습니다").toBe(0);
   });
 
   /* ── A2 로그인 · 세션 ─────────────────────────────────────────────── */
 
-  it("틀린 비밀번호와 없는 이메일은 같은 문구로 거부한다", async () => {
+  it("틀린 비밀번호와 없는 이메일을 구분해 알려준다 (D-092) — 세션은 둘 다 없다", async () => {
     await newOwner("login");
-    const { logIn, LOGIN_FAILED } = await import("@/lib/auth/log-in");
+    const { logIn, LOGIN_NO_ACCOUNT, LOGIN_WRONG_PASSWORD } = await import("@/lib/auth/log-in");
     const wrong = await logIn({ email: mail("login"), password: "wrong-password" }, meta);
     const none = await logIn({ email: mail("nobody"), password: PW }, meta);
-    expect(wrong).toEqual({ ok: false, error: LOGIN_FAILED });
-    expect(none).toEqual({ ok: false, error: LOGIN_FAILED });
+    expect(wrong).toEqual({ ok: false, reason: "wrong_password", field: "password", error: LOGIN_WRONG_PASSWORD });
+    expect(none).toEqual({ ok: false, reason: "no_account", field: "email", error: LOGIN_NO_ACCOUNT });
+  });
+
+  it("인증 안 된 예전 계정은 비밀번호가 맞아도 세션을 만들지 않는다 — owner 는 다시 가입, staff 는 재초대 안내", async () => {
+    const { withSystem } = await import("@/lib/db/tx");
+    const { hashPassword } = await import("@/lib/auth/password");
+    const { logIn, LOGIN_UNVERIFIED_OWNER, LOGIN_UNVERIFIED_STAFF } = await import("@/lib/auth/log-in");
+    const hash = await hashPassword(PW);
+    const boothId = await withSystem(async (tx) => {
+      const rows = await tx.execute(sql`INSERT INTO booth (name, slug) VALUES (${`예전 가입 ${RUN}`}, ${`legacy-${RUN}`}) RETURNING id`);
+      const id = (rows as unknown as { id: string }[])[0]!.id;
+      await tx.execute(sql`INSERT INTO account (booth_id, email, password_hash, role, name) VALUES
+        (${id}, ${mail("legacy-owner")}, ${hash}, 'owner', 'o'), (${id}, ${mail("legacy-staff")}, ${hash}, 'staff', 's')`);
+      return id;
+    });
+    createdBooths.push(boothId);
+    const [before] = await owner<{ c: number }[]>`SELECT count(*)::int AS c FROM session WHERE booth_id = ${boothId}`;
+    expect(await logIn({ email: mail("legacy-owner"), password: PW }, meta))
+      .toEqual({ ok: false, reason: "unverified_owner", error: LOGIN_UNVERIFIED_OWNER });
+    expect(await logIn({ email: mail("legacy-staff"), password: PW }, meta))
+      .toEqual({ ok: false, reason: "unverified_staff", error: LOGIN_UNVERIFIED_STAFF });
+    // 비밀번호가 틀리면 인증 여부를 알려주지 않는다 — 그냥 틀린 비밀번호
+    expect(await logIn({ email: mail("legacy-owner"), password: "wrong-password" }, meta)).toMatchObject({ reason: "wrong_password" });
+    const [after] = await owner<{ c: number }[]>`SELECT count(*)::int AS c FROM session WHERE booth_id = ${boothId}`;
+    expect(after?.c, "인증 안 된 계정에 세션이 생겼습니다").toBe(before?.c);
   });
 
   it("맞으면 새 세션 · 로그아웃하면 그 세션만 끊긴다", async () => {
@@ -140,8 +180,9 @@ describe.skipIf(!HAS_DB)("인증 흐름 — 실 DB", { timeout: 30_000 }, () => 
     const { resolveSession } = await import("@/lib/auth/session");
     const staffHash = await hashPassword(PW);
     await withSystem(async (tx) => {
-      await tx.execute(sql`INSERT INTO account (booth_id, email, password_hash, role, name)
-                           VALUES (${s.boothId}, ${mail("suspend-staff")}, ${staffHash}, 'staff', 'staff')`);
+      // 팀 초대로 들어온 staff 는 인증 완료 상태다 (D-088) — 인증 안 된 계정은 로그인 자체가 막힌다 (D-092)
+      await tx.execute(sql`INSERT INTO account (booth_id, email, password_hash, role, name, email_verified)
+                           VALUES (${s.boothId}, ${mail("suspend-staff")}, ${staffHash}, 'staff', 'staff', true)`);
     });
     const staff = await logIn({ email: mail("suspend-staff"), password: PW }, meta);
     expect(staff.ok, "정지 전 staff 로그인").toBe(true);
@@ -182,7 +223,7 @@ describe.skipIf(!HAS_DB)("인증 흐름 — 실 DB", { timeout: 30_000 }, () => 
   it("재설정 — 1회용 · 성공하면 기존 세션 전부 끊김 · 새 비밀번호로만 로그인", async () => {
     const { token: oldToken } = await newOwner("reset");
     const { requestPasswordReset, resetPassword, RESET_LINK_INVALID } = await import("@/lib/auth/reset");
-    const { logIn, LOGIN_FAILED } = await import("@/lib/auth/log-in");
+    const { logIn, LOGIN_WRONG_PASSWORD } = await import("@/lib/auth/log-in");
     const { resolveSession } = await import("@/lib/auth/session");
 
     const pending = await requestPasswordReset({ email: mail("reset").toUpperCase() }, meta);
@@ -191,7 +232,7 @@ describe.skipIf(!HAS_DB)("인증 흐름 — 실 DB", { timeout: 30_000 }, () => 
     const NEW = "brand-new-password-2";
     expect(await resetPassword({ token: pending!.token, password: NEW }, meta)).toEqual({ ok: true });
     expect(await resolveSession(oldToken), "재설정 후에도 옛 세션이 살아 있습니다").toBeNull();
-    expect(await logIn({ email: mail("reset"), password: PW }, meta)).toEqual({ ok: false, error: LOGIN_FAILED });
+    expect(await logIn({ email: mail("reset"), password: PW }, meta)).toMatchObject({ ok: false, error: LOGIN_WRONG_PASSWORD });
     expect((await logIn({ email: mail("reset"), password: NEW }, meta)).ok).toBe(true);
 
     expect(await resetPassword({ token: pending!.token, password: "another-password-3" }, meta),

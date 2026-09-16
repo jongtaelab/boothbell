@@ -690,6 +690,7 @@ DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → co
 |---|---|---|
 | 로그인 세션 · 재설정 · 이메일 인증 · 팀 초대 | 만료·폐기·사용 +30일 | batch 1000 DELETE |
 | 관리자 세션 | 만료·폐기 +30일 | 전용 함수 `purge_expired_admin_sessions` |
+| 가입 이메일 코드 대기 `signup_challenge` | 끝난(사용·폐기·만료) +1일 | batch DELETE (2026-09-16 · 0017 · D-092). 비밀번호 해시가 들어 있어 짧게 둔다 |
 | 관리자 이메일 코드 대기 상태 | 끝난(사용·폐기·만료) +7일 | 전용 함수 `purge_finished_admin_challenges` (2026-09-16 · 0015). 코드 원문은 애초에 없고 해시만 남는다 |
 | 끝난 문자 outbox (sent·failed·skipped) | +90일 | 전용 함수 · **pending·processing 은 남긴다** |
 | 결제 웹훅 원문 | 처리 완료 +90일 | **미처리는 기한이 지나도 지우지 않고** 경보 |

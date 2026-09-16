@@ -3,7 +3,7 @@
  * A1 가입 — 소속 입력. "어디서 여는 부스인가요?" 에 따라 칸이 열린다 (한 화면 · 단계를 나누지 않는다).
  *   학교 축제      → 학교 검색(필수) · 학과·동아리(선택)
  *   그 밖의 행사   → 행사 이름(선택)
- * 가입 뒤에는 바꾸지 않는다 (결정 D4). → claude/in-progress/2026-09-16_가입_학교_선택/02_설계.md §4
+ * 가입 뒤에는 바꾸지 않는다 (결정 D4). 값은 전부 상태로 쥔다 — hidden · 제어 입력만 폼에 실린다. → claude/in-progress/2026-09-16_가입_학교_선택/02_설계.md §4
  */
 import { useState } from "react";
 import { GraduationCap, Tent } from "lucide-react";
@@ -21,12 +21,18 @@ export type AffiliationDefaults = {
   eventKind?: string; schoolCode?: string; schoolName?: string; department?: string; eventName?: string;
 };
 
-export function AffiliationFields({ defaults, errors }: {
+export function AffiliationFields({ defaults, errors, onPick }: {
   defaults?: AffiliationDefaults;
   errors: { eventKind?: string; school?: string; department?: string; eventName?: string };
+  /** 선택지를 고르면 알린다 — 가입 폼의 이탈 경고(입력한 게 있나) 판단용 */
+  onPick?: (kind: EventKind) => void;
 }) {
   const initial = defaults?.eventKind === "school" || defaults?.eventKind === "other" ? defaults.eventKind : null;
-  const [kind, setKind] = useState<EventKind | null>(initial);
+  const [kind, setKindState] = useState<EventKind | null>(initial);
+  const setKind = (value: EventKind) => { setKindState(value); onPick?.(value); };
+  // 제어 입력 — React 19 는 action 이 끝나면 비제어 입력을 비운다 (코드 받기 뒤 "이메일 다시 입력" 에서 사라진다)
+  const [department, setDepartment] = useState(defaults?.department ?? "");
+  const [eventName, setEventName] = useState(defaults?.eventName ?? "");
 
   return (
     <div className="space-y-4">
@@ -72,14 +78,14 @@ export function AffiliationFields({ defaults, errors }: {
         <>
           <SchoolCombobox initialCode={defaults?.schoolCode} initialName={defaults?.schoolName} error={errors.school} />
           <Field
-            label="학과·동아리 (선택)" name="department" defaultValue={defaults?.department} error={errors.department}
+            label="학과·동아리 (선택)" name="department" value={department} onChange={(e) => setDepartment(e.target.value)} error={errors.department}
             placeholder="예) 컴퓨터학과, 밴드 동아리" maxLength={AFFILIATION_LIMITS.department} autoComplete="off"
           />
         </>
       )}
       {kind === "other" && (
         <Field
-          label="행사 이름 (선택)" name="eventName" defaultValue={defaults?.eventName} error={errors.eventName}
+          label="행사 이름 (선택)" name="eventName" value={eventName} onChange={(e) => setEventName(e.target.value)} error={errors.eventName}
           placeholder="예) 망원 플리마켓" maxLength={AFFILIATION_LIMITS.eventName} autoComplete="off"
         />
       )}

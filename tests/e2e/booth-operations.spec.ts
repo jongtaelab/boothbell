@@ -26,7 +26,7 @@ test.describe("E2E-01 owner — 로그인 → 설정 → 메뉴 → 주문·호�
     // 로그인 (A2)
     await page.goto("/login");
     await page.getByLabel("이메일").fill(booth.owner.email);
-    await page.getByLabel("비밀번호").fill(PASSWORD);
+    await page.getByLabel("비밀번호", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "로그인" }).click();
     await page.waitForURL("**/app");
     await expect(page.getByRole("heading", { name: "영업 준비를 끝내요" })).toBeVisible();

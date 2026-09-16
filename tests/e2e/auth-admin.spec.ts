@@ -1,5 +1,5 @@
 /**
- * 인증 경계 — 미인증·만료·미인증 이메일(E2E-08) · 부스 로그인/로그아웃 · 슈퍼어드민 로그인(비밀번호+TOTP)과 세션 폐기.
+ * 인증 경계 — 미인증·만료·미인증 이메일(E2E-08) · 부스 가입(이메일 코드) · 부스 로그인/로그아웃 · 슈퍼어드민 로그인(비밀번호+이메일 코드)과 세션 폐기.
  * 05_수용_시나리오.md §1 E2E-08 · §2 ADM-04 · ADM-07 (UI 수준)
  *
  * TOTP 는 시드한 비밀로 계산한다. 같은 30초 구간 코드는 한 번만 받으므로(재사용 거부)
@@ -8,7 +8,7 @@
 import { expect, test } from "@playwright/test";
 import { ACTIONS, adminAs, callAction, signInAs } from "./fixtures/actors";
 import {
-  boothFingerprint, closeDb, db, PASSWORD, plantAdminEmailCode, seedAdmin, seedAdminSession, seedBooth,
+  boothFingerprint, closeDb, db, e2eEmail, PASSWORD, plantAdminEmailCode, plantSignupCode, seedAdmin, seedAdminSession, seedBooth,
   seedExpiredSession, seedRecoveryCode,
   type SeedAdmin, type SeedBooth,
 } from "./fixtures/db";
@@ -46,30 +46,111 @@ test.describe("E2E-08 미인증 · 만료 · 이메일 미인증", () => {
     expect(await boothFingerprint(booth.id)).toBe(before);
   });
 
-  test("이메일 미인증 계정은 /verify 에 머물고 운영 Action 이 막힌다", async ({ context, page }) => {
+  // 2026-09-16 D-092 — 가입이 이메일 코드로 바뀌어 /verify 화면이 없다. 예전 방식의 미인증 계정이
+  // 살아 있는 세션을 들고 와도 로그인 화면으로 보내고, 로그인은 세션을 만들지 않는다.
+  test("이메일 미인증 계정은 로그인으로 보내지고 운영 Action 이 막힌다 · 다시 로그인해도 세션이 없다", async ({ context, page }) => {
     await signInAs(context, booth.unverified!.sessionToken);
     for (const path of ["/app", "/app/menu", "/app/close"]) {
       await page.goto(path);
-      await page.waitForURL(/\/verify$/);
+      await page.waitForURL(/\/login$/);
     }
-    await expect(page.getByRole("heading", { name: "이메일을 확인해 주세요" })).toBeVisible();
     const before = await boothFingerprint(booth.id);
     const reply = await callAction(context.request, "/app/menu", ACTIONS.saveMenu, [{ name: "E2E 미인증", price: 1000 }]);
-    expect(reply.redirect).toMatch(/^\/verify/);
+    expect(reply.redirect).toMatch(/^\/login/);
     expect(await boothFingerprint(booth.id)).toBe(before);
+
+    await page.goto("/verify");
+    await page.waitForURL(/\/login$/);
+    await context.clearCookies();
+    await page.getByLabel("이메일").fill(booth.unverified!.email);
+    await page.getByLabel("비밀번호", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await expect(page.getByText("부스 대표에게 초대를 다시 요청해 주세요")).toBeVisible();
+    expect((await context.cookies()).find((c) => c.name === "__Host-bb_session")).toBeUndefined();
+  });
+});
+
+test.describe("부스 가입 — 학교 선택 (D-093) · 이메일 6자리 코드 (D-092)", () => {
+  test("학교 검색·선택 → 입력 중 나가기 경고 → 코드 받기 → 틀린 코드 → 맞는 코드로 가입 완료 · 인증된 owner · 소속 저장 · 증표 쿠키 삭제", async ({ context, page }) => {
+    const email = e2eEmail("SIGNUP", "owner");
+    await page.goto("/signup");
+    await expect(page.getByText("A1")).toHaveCount(0);
+    // 학교를 고르기 전에는 코드를 받을 수 없다
+    await page.getByRole("radio", { name: /학교 축제/ }).click();
+    const school = page.getByRole("combobox", { name: "학교" });
+    await school.fill("고려대");
+    await page.getByRole("option", { name: /고려대학교\(세종\)/ }).click();
+    await expect(page.getByText("세종 · 분교 · 대학")).toBeVisible();
+    await page.getByLabel("학과·동아리 (선택)").fill("E2E 컴퓨터학과");
+    await page.getByLabel("부스 이름").fill("E2E-가입 부스");
+    await page.getByLabel("이메일").fill(email);
+    await page.getByLabel("비밀번호", { exact: true }).fill(PASSWORD);
+
+    // 화면 안 링크를 누르면 우리 확인 창 — 계속 입력하면 값이 그대로다
+    await page.getByRole("banner").getByRole("link", { name: "로그인" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog.getByText("가입을 그만둘까요?")).toBeVisible();
+    await dialog.getByRole("button", { name: "계속 입력하기" }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expect(page.getByLabel("이메일")).toHaveValue(email);
+
+    await page.getByRole("button", { name: "인증 코드 받기" }).click();
+    await expect(page.getByLabel("메일로 받은 6자리 코드")).toBeVisible();
+    // "이메일 다시 입력" — 입력값이 그대로 돌아온다 (React 19 는 action 뒤 비제어 폼을 비운다 → 제어 입력으로 막았다)
+    await page.getByRole("button", { name: "이메일 다시 입력" }).click();
+    await expect(page.getByLabel("이메일")).toHaveValue(email);
+    await expect(page.getByLabel("부스 이름")).toHaveValue("E2E-가입 부스");
+    await expect(page.getByLabel("비밀번호", { exact: true })).toHaveValue(PASSWORD);
+    // 고른 학교·학과도 그대로다
+    await expect(page.getByText("고려대학교(세종)", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("학과·동아리 (선택)")).toHaveValue("E2E 컴퓨터학과");
+    await page.getByRole("button", { name: "인증 코드 받기" }).click();
+    const codeField = page.getByLabel("메일로 받은 6자리 코드");
+    await expect(codeField).toBeVisible();
+    await expect(page.getByText(email)).toBeVisible();
+    // 코드를 맞히기 전에는 계정이 없다
+    const [pending] = await db()<{ n: number }[]>`SELECT count(*)::int AS n FROM account WHERE email = ${email}`;
+    expect(pending?.n).toBe(0);
+
+    const code = "314159";
+    await plantSignupCode(email, code);
+    await codeField.fill("000000");
+    await page.getByRole("button", { name: "가입 완료" }).click();
+    await expect(page.getByText("남은 횟수 4번")).toBeVisible();
+
+    await page.getByLabel("메일로 받은 6자리 코드").fill(code);
+    await page.getByRole("button", { name: "가입 완료" }).click();
+    await page.waitForURL(/\/plans\?signup=1$/);
+    await expect(page.getByText("이메일 인증을 마치고 부스를 만들었습니다.")).toBeVisible();
+
+    const [row] = await db()<{ email_verified: boolean; role: string }[]>`SELECT email_verified, role FROM account WHERE email = ${email}`;
+    expect(row).toMatchObject({ email_verified: true, role: "owner" });
+    const [aff] = await db()<{ event_kind: string; school_code: string; school_name: string; school_kind: string; department: string }[]>`
+      SELECT b.event_kind, b.school_code, b.school_name, b.school_kind, b.department
+      FROM booth b JOIN account a ON a.booth_id = b.id WHERE a.email = ${email}`;
+    expect(aff).toMatchObject({ event_kind: "school", school_code: "U0000070", school_name: "고려대학교(세종)", school_kind: "univ", department: "E2E 컴퓨터학과" });
+    expect((await context.cookies()).find((c) => c.name === "bb_signup_ch")?.value || "").toBe("");
+    await page.goto("/app");
+    await expect(page).toHaveURL(/\/app$/);
   });
 });
 
 test.describe("부스 계정 로그인 · 로그아웃", () => {
-  test("틀린 비밀번호는 같은 문구로 거부 · staff 로그인 뒤 owner 화면은 /app 으로 · 로그아웃하면 세션이 끊긴다", async ({ context, page }) => {
+  test("없는 이메일 · 틀린 비밀번호를 구분해 안내 · staff 로그인 뒤 owner 화면은 /app 으로 · 로그아웃하면 세션이 끊긴다", async ({ context, page }) => {
     await page.goto("/login");
-    await page.getByLabel("이메일").fill(booth.staff!.email);
-    await page.getByLabel("비밀번호").fill("e2e-wrong-password");
-    await page.getByRole("button", { name: "로그인" }).click();
-    await expect(page.getByText("이메일 또는 비밀번호가 올바르지 않습니다.")).toBeVisible();
+    await page.getByLabel("이메일").fill(e2eEmail("AUTH", "nobody"));
+    await page.getByLabel("비밀번호", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await expect(page.getByText("가입되지 않은 이메일입니다.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "가입하기" })).toHaveAttribute("href", "/signup");
 
-    await page.getByLabel("비밀번호").fill(PASSWORD);
-    await page.getByRole("button", { name: "로그인" }).click();
+    await page.getByLabel("이메일").fill(booth.staff!.email);
+    await page.getByLabel("비밀번호", { exact: true }).fill("e2e-wrong-password");
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await expect(page.getByText("비밀번호가 올바르지 않습니다.")).toBeVisible();
+
+    await page.getByLabel("비밀번호", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
     await page.waitForURL(/\/app$/);
     await expect(page.getByText(/팀원$/)).toBeVisible();
     await page.goto("/app/devices");

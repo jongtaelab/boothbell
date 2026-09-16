@@ -1,7 +1,8 @@
 /**
  * 부스 소속 — 실 DB (drizzle/0018 · lib/auth/sign-up.ts · lib/admin/data.ts unlistedSchools)
  *
- * 앱이 쓰는 signUp 을 그대로 불러 저장값을 보고, 막아야 할 것(가입 뒤 변경 · 모순된 값)이
+ * 가입은 ① requestSignUpCode(폼 → 가입 대기 행) ② confirmSignUp(코드 → 부스 생성) 두 단계다 (D-092).
+ * 앱이 쓰는 두 함수를 그대로 불러 대기 행·부스의 저장값을 보고, 메일은 보내지 않는다(코드는 반환값). 막아야 할 것(가입 뒤 변경 · 모순된 값)이
  * DB 에서도 막히는지 앱 역할(boothbell_app)의 행위자 문맥으로 시도한다.
  * 테스트 데이터: 이메일 `*@example.invalid` · 부스는 끝나면 지운다.
  * → claude/in-progress/2026-09-16_가입_학교_선택/02_설계.md §5
@@ -38,16 +39,20 @@ describe.skipIf(!HAS_DB)("부스 소속 — 실 DB", { timeout: 60_000 }, () => 
   afterAll(async () => {
     if (!owner) return;
     if (created.length) await owner`DELETE FROM booth WHERE id IN ${owner(created)}`;
+    await owner`DELETE FROM signup_challenge WHERE email LIKE ${`aff-${run}-%`}`;
     await admin?.cleanup();
     await owner.end({ timeout: 5 });
     const { getSqlClient } = await import("@/lib/db/client");
     await getSqlClient().end({ timeout: 5 });
   });
 
-  async function signUpAs(who: string, affiliation: Record<string, string>) {
-    const { signUp } = await import("@/lib/auth/sign-up");
+  async function signUpAs(who: string, affiliation: Record<string, string>, beforeConfirm?: (email: string) => Promise<void>) {
+    const { requestSignUpCode, confirmSignUp } = await import("@/lib/auth/sign-up");
     const { resolveSession } = await import("@/lib/auth/session");
-    const r = await signUp({ email: mail(who), password: PW, boothName: `소속 ${who}`, ...affiliation }, meta);
+    const req = await requestSignUpCode({ email: mail(who), password: PW, boothName: `소속 ${who}`, ...affiliation }, meta);
+    if (!req.ok) return { r: req, row: null, session: null };
+    await beforeConfirm?.(mail(who));
+    const r = await confirmSignUp(req.challengeToken, req.mail.code, meta);
     if (!r.ok) return { r, row: null, session: null };
     const s = await resolveSession(r.token);
     created.push(s!.boothId);
@@ -70,6 +75,35 @@ describe.skipIf(!HAS_DB)("부스 소속 — 실 DB", { timeout: 60_000 }, () => 
     expect(row).toMatchObject({ event_kind: "school", school_code: snu.code, school_name: "서울대학교", school_kind: "univ", department: "컴퓨터공학부", event_name: null });
   });
 
+  it("코드를 맞히기 전에는 부스가 없고, 소속은 가입 대기 행에 검증된 값으로 있다", async () => {
+    const { SCHOOLS } = await import("@/lib/schools/catalog");
+    const snu = SCHOOLS.find((s) => s.name === "서울대학교")!;
+    let pending: BoothRow | undefined;
+    const { row } = await signUpAs("pending", { eventKind: "school", schoolCode: snu.code, schoolName: "가짜", department: "밴드" }, async (email) => {
+      [pending] = await owner<BoothRow[]>`
+        SELECT id, event_kind, school_code, school_name, school_kind, department, event_name FROM signup_challenge WHERE email = ${email}`;
+      const [n] = await owner<{ n: number }[]>`SELECT count(*)::int AS n FROM account WHERE email = ${email}`;
+      expect(n?.n, "코드 확인 전에 계정이 생겼습니다").toBe(0);
+    });
+    expect(pending).toMatchObject({ event_kind: "school", school_code: snu.code, school_name: "서울대학교", school_kind: "univ", department: "밴드" });
+    expect(row).toMatchObject({ event_kind: "school", school_code: snu.code, school_name: "서울대학교", department: "밴드" });
+  });
+
+  it("대기 중에 학교가 목록에서 빠지면 직접 입력처럼 이름만 남긴다 · 0018 이전 대기 행은 소속 없이 만든다", async () => {
+    const gone = await signUpAs("gone", { eventKind: "school", schoolCode: "U0000069" }, async (email) => {
+      // 목록에 없는 코드로 바꿔 "배포로 목록에서 빠짐" 을 흉내 낸다 (소유자 연결 · 모양은 CHECK 를 지킨다)
+      await owner`UPDATE signup_challenge SET school_code = 'U9999999' WHERE email = ${email}`;
+    });
+    expect(gone.r.ok).toBe(true);
+    expect(gone.row).toMatchObject({ event_kind: "school", school_code: null, school_kind: null, school_name: "고려대학교" });
+
+    const legacy = await signUpAs("legacy", { eventKind: "other", eventName: "옛 요청" }, async (email) => {
+      await owner`UPDATE signup_challenge SET event_kind = NULL, event_name = NULL WHERE email = ${email}`;
+    });
+    expect(legacy.r.ok).toBe(true);
+    expect(legacy.row).toMatchObject({ event_kind: null, school_name: null, event_name: null });
+  });
+
   it("직접 입력으로 가입 — 코드 없이 친 이름 그대로", async () => {
     const { r, row } = await signUpAs("manual", { eventKind: "school", schoolName: `부스벨 대학교 ${run}` });
     expect(r.ok).toBe(true);
@@ -82,14 +116,15 @@ describe.skipIf(!HAS_DB)("부스 소속 — 실 DB", { timeout: 60_000 }, () => 
     expect(row).toMatchObject({ event_kind: "other", school_code: null, school_name: null, department: null, event_name: "망원 플리마켓" });
   });
 
-  it("조작된 학교 코드·소속 없음은 거부되고 부스·계정이 남지 않는다", async () => {
+  it("조작된 학교 코드·소속 없음은 코드 요청 단계에서 거부되고 대기 행·계정이 남지 않는다", async () => {
     const tampered = await signUpAs("tampered", { eventKind: "school", schoolCode: "U0000000" });
     expect(tampered.r).toMatchObject({ ok: false, field: "schoolCode" });
     const missing = await signUpAs("missing", {});
     expect(missing.r).toMatchObject({ ok: false, field: "eventKind" });
     const [c] = await owner<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM account WHERE email IN (${mail("tampered")}, ${mail("missing")})`;
-    expect(c?.n).toBe(0);
+      SELECT (SELECT count(*) FROM account WHERE email IN (${mail("tampered")}, ${mail("missing")}))
+           + (SELECT count(*) FROM signup_challenge WHERE email IN (${mail("tampered")}, ${mail("missing")})) AS n`;
+    expect(Number(c?.n)).toBe(0);
   });
 
   it("가입 뒤에는 부스 계정이 소속을 바꿀 수 없다 · 다른 칸 수정은 그대로 된다 (결정 D4)", async () => {
@@ -133,6 +168,14 @@ describe.skipIf(!HAS_DB)("부스 소속 — 실 DB", { timeout: 60_000 }, () => 
     await rejectsWith(insert({ event_kind: "school", school_name: "x", school_code: "U0000001", school_kind: "high" }), /booth_school_kind_values/);
     await rejectsWith(insert({ event_kind: "school", school_name: "" }), /booth_affiliation_lengths/);
     await rejectsWith(insert({ event_kind: "school", school_name: "x", department: "가".repeat(41) }), /booth_affiliation_lengths/);
+    // 가입 대기 행도 같은 규칙 (코드 확인 때 그대로 booth 로 옮겨지므로)
+    const pend = (cols: Record<string, string | null>) => withSystem((tx) => tx.execute(sql`
+      INSERT INTO signup_challenge (email, password_hash, booth_name, challenge_hash, code_hash, expires_at, event_kind, school_code, school_name, school_kind)
+      VALUES (${`aff-${run}-chk@example.invalid`}, 'h', 'b', ${`aff-chk-${randomUUID()}`}, 'c', now() + interval '10 minutes',
+              ${cols.event_kind ?? null}::booth_event_kind, ${cols.school_code ?? null}, ${cols.school_name ?? null}, ${cols.school_kind ?? null})`));
+    await rejectsWith(pend({ event_kind: "school" }), /signup_challenge_school_name_required/);
+    await rejectsWith(pend({ event_kind: "other", school_name: "x" }), /signup_challenge_school_fields_only_for_school/);
+    await rejectsWith(pend({ event_kind: "school", school_name: "x", school_code: "U0000001" }), /signup_challenge_school_code_kind_pair/);
   });
 
   it("관리자 「목록에 없는 학교」 — 공백만 다른 입력은 한 묶음 · 목록 학교·다른 행사는 빠진다", async () => {

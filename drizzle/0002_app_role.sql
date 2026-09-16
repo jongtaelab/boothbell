@@ -88,6 +88,13 @@ GRANT UPDATE (used_at) ON admin_recovery_code TO boothbell_app;
 REVOKE ALL ON admin_email_challenge FROM boothbell_app;
 GRANT SELECT,INSERT ON admin_email_challenge TO boothbell_app;
 GRANT UPDATE (code_hash,attempts,sent_count,last_sent_at,used_at,revoked_at) ON admin_email_challenge TO boothbell_app;
+-- 가입 이메일 코드 대기 (0017). 누구의 가입인지(email·password_hash·booth_name)와 challenge 해시는 아무도 바꾸지 못한다.
+-- DELETE 는 보존 기한 파기(lib/retention/process.ts)가 쓴다 — password_reset 과 같다.
+REVOKE ALL ON signup_challenge FROM boothbell_app;
+GRANT SELECT, INSERT, DELETE ON signup_challenge TO boothbell_app;
+GRANT UPDATE (code_hash, attempts, sent_count, last_sent_at, used_at, revoked_at) ON signup_challenge TO boothbell_app;
+-- 재가입이 예전 미인증 부스를 대체해도 되는지 — RLS 에 가려지지 않게 함수가 판단한다 (0017)
+GRANT EXECUTE ON FUNCTION signup_booth_replaceable(uuid) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION require_live_admin(uuid) TO boothbell_app;
 -- 슈퍼어드민 정책이 부르는 살아 있는 세션 확인 (0011 · 2026-09-15). 정책 식은 호출자 권한으로 실행된다.
 GRANT EXECUTE ON FUNCTION app_superadmin_live() TO boothbell_app;

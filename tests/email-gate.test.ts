@@ -13,8 +13,9 @@ describe("이메일 인증 서버 입구", () => {
   });
   it.each(["owner", "staff"])("미인증 %s는 직접 서버 진입을 막는다", async (role) => {
     state.session = { role, emailVerified: false };
-    await expect(requireAccount()).rejects.toThrow("redirect:/verify");
-    await expect(requireOwner()).rejects.toThrow("redirect:/verify");
+    // 가입이 이메일 코드로 바뀌어(D-092) /verify 화면이 없다. 예전 방식 계정은 로그인으로 — 로그인 화면이 "다시 가입" 을 안내한다
+    await expect(requireAccount()).rejects.toThrow("redirect:/login");
+    await expect(requireOwner()).rejects.toThrow("redirect:/login");
   });
   it("인증된 계정만 허용하고 역할과 도메인 정책도 유지한다", async () => {
     state.session = { role: "owner", emailVerified: true, boothStatus: "active", entitlement: "active", boothId: "b", accountId: "a" };

@@ -25,7 +25,7 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // requireAccount() 가 이메일 미인증을 /verify 로 보낸다. 여기서 한 번 더 확인하지 않는다.
+  // requireAccount() 가 이메일 미인증(예전 가입 방식)을 /login 으로 보낸다. 여기서 한 번 더 확인하지 않는다.
   const s = await requireAccount();
   const data = await withBooth(boothContext(s), async (tx) => ({
     info: await booth.current(tx),
