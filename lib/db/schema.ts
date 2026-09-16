@@ -32,6 +32,8 @@ export const actorType    = pgEnum("actor_type", ["account", "kiosk", "superadmi
 export const withdrawalScope = pgEnum("withdrawal_scope", ["account", "booth"]);
 export const withdrawalMode = pgEnum("withdrawal_mode", ["grace", "immediate"]);
 export const withdrawalStatus = pgEnum("withdrawal_status", ["pending", "cancelled", "processing", "completed", "failed"]);
+/** 부스 소속 — 학교 축제 / 그 밖의 행사 (0018 · D-093) */
+export const boothEventKind = pgEnum("booth_event_kind", ["school", "other"]);
 
 /* ── Booth : 구독 주체 · 판매 채널 · 격리 경계 ───────────────── */
 export const booth = pgTable("booth", {
@@ -63,11 +65,23 @@ export const booth = pgTable("booth", {
   // 결제 연결 — 그로블 ?ref= 토큰
   sellerReference: text("seller_reference"),
 
+  // 소속 — 가입할 때 한 번 정하고 바꾸지 않는다 (drizzle/0018 트리거 · lib/schools/affiliation.ts)
+  //   school_code NULL + school_name 있음 = 목록에 없어 직접 입력한 학교 (/admin/schools)
+  //   school_name 은 목록에서 골라도 그때 이름을 복사해 둔다 (교명 변경·폐교 뒤에도 표시)
+  eventKind:  boothEventKind("event_kind"),
+  schoolCode: text("school_code"),
+  schoolName: text("school_name"),
+  schoolKind: text("school_kind").$type<"univ" | "college">(),
+  department: text("department"),
+  eventName:  text("event_name"),
+
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("booth_slug_uq").on(t.slug),
   uniqueIndex("booth_seller_ref_uq").on(t.sellerReference),
   index("booth_status_idx").on(t.status),
+  index("booth_school_code_idx").on(t.schoolCode).where(sql`school_code IS NOT NULL`),
+  index("booth_school_unlisted_idx").on(t.createdAt).where(sql`event_kind = 'school' AND school_code IS NULL`),
 ]);
 
 /* ── Account : 팀 계정 ──────────────────────────────────────── */

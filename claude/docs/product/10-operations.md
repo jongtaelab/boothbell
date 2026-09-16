@@ -540,6 +540,8 @@ DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → co
 | 매일 (축제 시즌) | 대시보드 확인, 정합성 검사 결과, **전화번호 파기 잡 실행 여부** (§2.2-6 이 0행), 멈춘 탈퇴 작업 0건 |
 | 매주 | 오류 로그 리뷰, 느린 쿼리 확인 |
 | 매월 | 의존성 취약점 스캔, 백업 무결성 확인, **Vercel·Supabase 사용량 확인** |
+| 매월 (축제 시즌) | 슈퍼어드민 **「목록에 없는 학교」** (`/admin/schools`) 확인 → 약칭은 `lib/schools/aliases.ts`, 빠진 학교는 `scripts/schools/overrides.ts` 후 PR ([D-093](DECISIONS.md)) |
+| **매년 3월** | **학교 목록 갱신** `npm run schools:build` (로컬 · `.env.local` 의 `DATA_GO_KR_KEY`) → 출력의 닫힘·이름 바뀜 확인 → PR. 검색되는 학교가 5% 넘게 줄면 스크립트가 쓰지 않고 멈춘다 |
 | 분기 | **복구 리허설**, 접근 권한 재검토, **관리자 점검** (`npm run admin:status` · 복구 코드 봉인본 확인 · 전량 회전 — §10.6) |
 | 축제 전 | [09 §9](09-reliability.md) 리허설 체크리스트 전체 |
 | **축제 2주 전** | **Supabase Pro 상향** ([08 §5](08-architecture.md)) — **이때부터 자동 백업이 생긴다.** 그 전에는 없다 |

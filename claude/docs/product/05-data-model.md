@@ -227,6 +227,7 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 | `payment_method` 외 현금 컬럼 4개 | 없음 | **신설** | 현금 결제 · 거스름돈 · 환불 기록 (D-067) |
 | `booth.simple_mode` | 있음 (boolean) | **삭제 → `order_steps`** | 주문 처리 단계 3·2·1 선택 ([DECISIONS D-075](DECISIONS.md)) |
 | `booth.list_mode` · `booth.page_size` | 없음 | **신설** | 주문 목록 스크롤 / 페이지 나누기 ([DECISIONS D-078](DECISIONS.md)) |
+| `booth` 소속 6컬럼 | 없음 | **신설** (2026.09.16 · `0018`) | 가입 때 고른 학교·학과·행사 ([DECISIONS D-093](DECISIONS.md)) |
 
 ---
 
@@ -254,6 +255,22 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 
 `simple_mode`(boolean) 는 **삭제한다.** 켜고 끄는 두 값으로는 「조리는 하는데 [조리 시작] 버튼이 필요 없는」
 부스를 담을 수 없었다. `order_steps = 1` 이 옛 `simple_mode = true` 에 해당한다.
+
+**소속 6개** (2026.09.16 · `drizzle/0018_booth_affiliation.sql` · [DECISIONS D-093](DECISIONS.md))
+
+| 컬럼 | 타입 | 뜻 |
+|---|---|---|
+| `event_kind` | `enum('school','other')` · NULL | 학교 축제 / 다른 축제·행사. NULL 은 이 기능 전에 만든 부스뿐 |
+| `school_code` | `text` · NULL | 목록 학교 코드 (`U`+대학알리미 7자리 · `M`+수동). **직접 입력이면 NULL** |
+| `school_name` | `text` · NULL | 목록에서 골라도 **그때 이름을 복사**해 둔다 (교명 변경·폐교 뒤에도 표시). 직접 입력이면 친 그대로 · 1~60자 |
+| `school_kind` | `text` (`univ`·`college`) · NULL | 목록 학교만 |
+| `department` | `text` · NULL | 학과·동아리 · 학교 축제만 · 1~40자 |
+| `event_name` | `text` · NULL | 행사 이름 · 다른 행사만 · 1~40자 |
+
+- 학교 목록은 DB 가 아니라 `lib/schools/schools.json` 스냅숏이다 (로그인 전 검색에 DB·인증 예외가 필요 없게).
+- 모순 값은 CHECK 7개가 막는다 (학교 축제인데 학교 없음 · 다른 행사인데 학교 있음 · 코드 모양 등).
+- **가입 뒤 바꾸지 않는다** — `account`·`kiosk` 행위자의 UPDATE 를 트리거 `booth_affiliation_update` 가 거부한다.
+- 인덱스: `booth_school_code_idx`(학교 단위 집계) · `booth_school_unlisted_idx`(관리자 「목록에 없는 학교」).
 
 **`order_steps` 를 영업 중에 바꿔도 진행 중인 주문은 막히지 않는다** — `PAID → COMPLETED` 가 항상 열려 있다
 ([06 §1.5](06-flows.md) 구제 경로).

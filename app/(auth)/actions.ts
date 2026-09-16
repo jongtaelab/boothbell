@@ -18,10 +18,14 @@ import { fail, ok, type ActionResult } from "@/lib/action-error";
 
 /**
  * 폼 Action 의 응답. 성공하면 대부분 이동하므로 실패 모양이 중심이다.
- * 실패해도 다시 치지 않게 email·boothName 은 되돌려준다 (비밀번호는 절대 되돌리지 않는다).
+ * 실패해도 다시 치지 않게 email·boothName·소속 입력은 되돌려준다 (비밀번호는 절대 되돌리지 않는다).
  * ★ 로그인 실패 문구는 lib/auth 가 정한 한 가지를 그대로 싣는다 — 계정 존재 여부를 응답 모양으로도 드러내지 않는다.
  */
-export type SignUpResult = ActionResult<object, { email: string; boothName: string }>;
+export type SignUpValues = {
+  email: string; boothName: string;
+  eventKind: string; schoolCode: string; schoolName: string; department: string; eventName: string;
+};
+export type SignUpResult = ActionResult<object, SignUpValues>;
 export type LogInResult = ActionResult<object, { email: string }>;
 export type ResetRequestResult = ActionResult<{ done: string; email: string }, { email: string }>;
 export type DoneResult = ActionResult<{ done: string }>;
@@ -31,12 +35,12 @@ const text = (fd: FormData, key: string) => {
   return typeof v === "string" ? v : "";
 };
 
+const SIGN_UP_KEYS = ["email", "boothName", "eventKind", "schoolCode", "schoolName", "department", "eventName"] as const;
+
 export async function signUpAction(_: SignUpResult | null, fd: FormData): Promise<SignUpResult> {
-  const r = await signUp(
-    { email: text(fd, "email"), password: text(fd, "password"), boothName: text(fd, "boothName") },
-    await clientMeta(),
-  );
-  if (!r.ok) return fail(r.error, { field: r.field, email: text(fd, "email"), boothName: text(fd, "boothName") });
+  const values = Object.fromEntries(SIGN_UP_KEYS.map((k) => [k, text(fd, k)])) as SignUpValues;
+  const r = await signUp({ ...values, password: text(fd, "password") }, await clientMeta());
+  if (!r.ok) return fail(r.error, { field: r.field, ...values });
   await setSessionCookie(r.token, r.expiresAt);
   redirect("/plans?signup=1");
 }

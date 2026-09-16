@@ -9,6 +9,7 @@
 import { randomBytes } from "node:crypto";
 import { DomainError } from "@/lib/db/context";
 import { account, booth } from "@/lib/db/schema";
+import { resolveAffiliation, type AffiliationField } from "@/lib/schools/affiliation";
 import { writeAuthAudit, type ClientMeta } from "./audit";
 import { isUniqueViolation } from "./errors";
 import { hashPassword } from "./password";
@@ -17,9 +18,11 @@ import { assumeAuthenticatedAccount, authSystem } from "./system";
 import { signUpBlocked } from "./throttle";
 import { firstError, signUpInput } from "./validate";
 
+export type SignUpField = "email" | "password" | "boothName" | AffiliationField;
+
 export type AuthResult =
   | { ok: true; token: string; expiresAt: Date }
-  | { ok: false; error: string; field?: "email" | "password" | "boothName"; retryAfter?: number };
+  | { ok: false; error: string; field?: SignUpField; retryAfter?: number };
 
 /** 어드민 표시용 식별자 (공개 URL 아님 — 05 §booth). 한글 부스명에서 만들 수 없어 무작위로 */
 const newSlug = () => `bb-${randomBytes(5).toString("hex")}`;
@@ -27,10 +30,13 @@ const newSlug = () => `bb-${randomBytes(5).toString("hex")}`;
 export async function signUp(raw: unknown, meta: ClientMeta): Promise<AuthResult> {
   const parsed = signUpInput.safeParse(raw);
   if (!parsed.success) {
-    const field = parsed.error.issues[0]?.path[0] as "email" | "password" | "boothName" | undefined;
+    const field = parsed.error.issues[0]?.path[0] as SignUpField | undefined;
     return { ok: false, error: firstError(parsed.error), field };
   }
-  const { email, password, boothName } = parsed.data;
+  const { email, password, boothName, ...affiliationInput } = parsed.data;
+  // 학교 코드는 목록(lib/schools/schools.json)과 대조하고, 이름·구분은 목록에서 채운다 — 클라이언트 값을 믿지 않는다
+  const affiliation = resolveAffiliation(affiliationInput);
+  if (!affiliation.ok) return { ok: false, error: affiliation.error, field: affiliation.field };
   const passwordHash = await hashPassword(password);
 
   try {
@@ -38,7 +44,7 @@ export async function signUp(raw: unknown, meta: ClientMeta): Promise<AuthResult
       if (await signUpBlocked(tx, meta)) {
         return { ok: false, error: "가입 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요." } as const;
       }
-      const [b] = await tx.insert(booth).values({ name: boothName, slug: newSlug() })
+      const [b] = await tx.insert(booth).values({ name: boothName, slug: newSlug(), ...affiliation.value })
         .returning({ id: booth.id });
       if (!b) throw new DomainError("부스를 만들지 못했습니다.", { code: "BOOTH_CREATE_FAILED", status: 500 });
       const [a] = await tx.insert(account).values({

@@ -54,7 +54,7 @@ describe.skipIf(!HAS_DB)("인증 흐름 — 실 DB", { timeout: 30_000 }, () => 
   async function newOwner(who: string) {
     const { signUp } = await import("@/lib/auth/sign-up");
     const { resolveSession } = await import("@/lib/auth/session");
-    const r = await signUp({ email: mail(who), password: PW, boothName: `테스트 ${who}` }, meta);
+    const r = await signUp({ email: mail(who), password: PW, boothName: `테스트 ${who}`, eventKind: "other" }, meta);
     if (!r.ok) throw new Error(`가입 실패: ${r.error}`);
     const s = await resolveSession(r.token);
     if (!s) throw new Error("가입 직후 세션이 없습니다");
@@ -89,7 +89,7 @@ describe.skipIf(!HAS_DB)("인증 흐름 — 실 DB", { timeout: 30_000 }, () => 
     await newOwner("dup");
     const { signUp } = await import("@/lib/auth/sign-up");
     const boothName = `중복검사 ${RUN}`;
-    const r = await signUp({ email: mail("dup").toUpperCase(), password: PW, boothName }, meta);
+    const r = await signUp({ email: mail("dup").toUpperCase(), password: PW, boothName, eventKind: "other" }, meta);
     expect(r.ok).toBe(false);
     expect(!r.ok && r.field).toBe("email");
     const [row] = await owner<{ c: number }[]>`SELECT count(*)::int AS c FROM booth WHERE name = ${boothName}`;
