@@ -13,7 +13,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   const data = await adminRead("부스 운영 현황 대시보드 조회", adminData.dashboard);
   if (!data) redirect("/admin/login");
   const billing = await adminRead("결제 감시 요약 조회", adminData.billingHealth);
-  const needsAttention = billing ? billing.conflicts + billing.pending + billing.unprocessed + billing.failedMails : 0;
+  const needsAttention = billing ? billing.conflicts + billing.pending + billing.unprocessed + billing.unmatched + billing.failedMails : 0;
   const webhookStale = billing?.webhookStale ?? false;
   const q = query.q?.trim().toLowerCase() ?? "";
   const rows = data.filter((row) => (!q || row.name.toLowerCase().includes(q)) && (!query.status || query.status === "all" || row.status === query.status));
@@ -23,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
           <p className="font-bold text-ink-900">결제 확인이 필요합니다</p>
           <p className="mt-1 text-sm text-ink-700">
             금액·상품 불일치 {billing.conflicts}건 · 30분 넘게 확인 중 {billing.pending}건 ·
-            처리 대기 웹훅 {billing.unprocessed}건 · 메일 실패 {billing.failedMails}건
+            처리 대기 웹훅 {billing.unprocessed}건 · 결제 미연결(30일) {billing.unmatched}건 · 메일 실패 {billing.failedMails}건
             {webhookStale && " · 마지막 웹훅 수신 24시간 경과"}
           </p>
           <p className="mt-2 text-sm text-ink-600">

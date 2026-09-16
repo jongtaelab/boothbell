@@ -29,6 +29,7 @@ export async function GET(req: Request): Promise<Response> {
         ignored: summary.ignored,
         conflicts: summary.conflicts,
         retries: summary.retries,
+        unmatched: summary.unmatched,
       },
     };
   });
@@ -47,6 +48,14 @@ export async function GET(req: Request): Promise<Response> {
     // 돈은 들어왔는데 금액·상품이 우리 기대와 다르다. 사람이 그로블 거래와 대조해야 한다.
     await raiseAlerts([{
       severity: "high", code: "BILLING_CONFLICT", job: "process-webhooks", count: conflicts,
+      occurredAt: new Date().toISOString(), runId: run.runId,
+    }]);
+  }
+  const unmatched = run.outcome.details?.unmatched ?? 0;
+  if (typeof unmatched === "number" && unmatched > 0) {
+    // 하루 동안 우리 결제와 잇지 못했다. 돈이 들어왔는데 이용권이 없는 손님일 수 있다.
+    await raiseAlerts([{
+      severity: "high", code: "BILLING_UNMATCHED", job: "process-webhooks", count: unmatched,
       occurredAt: new Date().toISOString(), runId: run.runId,
     }]);
   }
