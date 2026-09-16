@@ -79,11 +79,15 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 -- Administrator identity cannot be replaced by a session or booth caller.
 REVOKE ALL ON super_admin, admin_session, admin_recovery_code FROM boothbell_app;
 GRANT SELECT ON super_admin TO boothbell_app;
-GRANT UPDATE (last_totp_step,last_login_at) ON super_admin TO boothbell_app;
+GRANT UPDATE (last_totp_step,last_login_at,password_hash,password_changed_at) ON super_admin TO boothbell_app;
 GRANT SELECT,INSERT ON admin_session TO boothbell_app;
 GRANT UPDATE (revoked_at) ON admin_session TO boothbell_app;
 GRANT SELECT,INSERT ON admin_recovery_code TO boothbell_app;
 GRANT UPDATE (used_at) ON admin_recovery_code TO boothbell_app;
+-- 이메일 코드 대기 상태 (0015). DELETE 는 주지 않는다 — 파기는 purge_finished_admin_challenges 만.
+REVOKE ALL ON admin_email_challenge FROM boothbell_app;
+GRANT SELECT,INSERT ON admin_email_challenge TO boothbell_app;
+GRANT UPDATE (code_hash,attempts,sent_count,last_sent_at,used_at,revoked_at) ON admin_email_challenge TO boothbell_app;
 GRANT EXECUTE ON FUNCTION require_live_admin(uuid) TO boothbell_app;
 -- 슈퍼어드민 정책이 부르는 살아 있는 세션 확인 (0011 · 2026-09-15). 정책 식은 호출자 권한으로 실행된다.
 GRANT EXECUTE ON FUNCTION app_superadmin_live() TO boothbell_app;
@@ -100,6 +104,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ops_job_run, ops_alert, booth_retention 
 GRANT EXECUTE ON FUNCTION purge_expired_audit_log(integer) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION purge_expired_admin_sessions(integer) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION purge_finished_notification_outbox(integer) TO boothbell_app;
+GRANT EXECUTE ON FUNCTION purge_finished_admin_challenges(integer) TO boothbell_app;
 
 -- 적용 이력은 db:setup(소유자)만 쓴다. 기본 권한으로 받은 것을 회수한다 (2026-09-14).
 REVOKE ALL ON "schema_migration" FROM boothbell_app;

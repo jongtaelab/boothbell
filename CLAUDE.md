@@ -41,7 +41,7 @@ PR 생성·머지·배포는 사용자 몫이다.
 | 프로젝트 뼈대 | 완료 — 빌드 통과 · 라우트 목록은 `claude/docs/전체구조_코드.md` §4 |
 | DB 스키마 | 테이블 정의 정본은 `lib/db/schema.ts` · SQL 은 `drizzle/0000`~`0014` (빈 DB 재현 가능 · 적용 이력 `schema_migration`) · 개발 DB `boothbell-dev` baseline 완료 (2026.09.14) · `0011`~`0014` 적용 (2026.09.16 · 적용 전 백업 로컬 보관) |
 | RLS 정책 | 정책 수 정본은 `scripts/lib/migrations.ts` 의 `EXPECTED_POLICIES` · 격리 테스트 `tests/isolation.test.ts` · 최소권한 `tests/rls-least-privilege.test.ts` · 경화 `tests/rls-hardening.test.ts` · 읽기 전용 점검 `npm run db:status` |
-| 인증 | **완료** (2026.09.10) — A1 가입 · A2 로그인 · A3 재설정(Resend) · `/app` 보호 · 흐름 테스트 12개 |
+| 인증 | **완료** (2026.09.10) — A1 가입 · A2 로그인 · A3 재설정(Resend) · `/app` 보호 · 흐름 테스트 12개 · 관리자 2단계는 **이메일 코드** (2026.09.16 · D-091 · `feat/admin-email-otp`) |
 | UI 컴포넌트 | **15개** — 자체 6 + shadcn 9 · 쓰지 않던 drawer·tabs·table·chart·collapsible 은 2026.09.14 제거 |
 | API | `app/api/` — health · health/jobs(외부 heartbeat) · 그로블 웹훅 · cron 6종 (`vercel.json` · 실행마다 `ops_job_run`) · 그 밖에 `/app/report/export` · `/k/status` |
 | 운영 준비 | 2026.09.15 `develop` 병합 — 브라우저 E2E · 관리자 런북 · 보존 기한 파기·경보 · 복구 도구 · 출시 게이트 (`10-operations.md` §3.6 · §4.4 · §10 · §11) · 2026.09.16 `main` 배포·운영 DB 적용 완료 · **경보 채널·외부 heartbeat 는 사용자 대기** · 관리자 0명(이메일 인증 전환 후 등록) → `claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_운영_검증_관리자_보존_복구!/04_작업완료_보고서.md` |
@@ -70,6 +70,7 @@ npm run build     # 빌드
 | 인증 경로에서 `withSystem` | 인증 격리 예외는 `lib/auth/system.ts` 의 `AUTH_EXCEPTIONS` **7개뿐**이다. 늘리려면 먼저 문서에 이유를 쓴다 (테스트가 막는다) |
 | 화면·Server Action 의 권한 | `proxy.ts` 는 쿠키 유무만 본다. **데이터를 읽고 쓰는 곳마다 `requireAccount()` / `requireOwner()`** |
 | 문자 발송 코드 실행 | **실제로 나가고 과금된다.** 사용자 승인 없이 실행하지 않는다 |
+| 관리자 인증 코드·알림 메일 | **실제로 나간다.** 관리자 로그인·복구 코드 재발급·비밀번호 변경은 모두 메일을 보낸다 (2026-09-16 D-091). 테스트는 반환값으로 코드를 받는다 — 발송 0 |
 | 메일 발송 (Resend) | 실제로 나간다. 도메인 인증 전에는 가입 이메일로만 간다. 테스트는 `fetch` 를 가짜로 |
 | `DATABASE_URL`이 운영일 때 `db:setup`·`db:role` | 운영 스키마·권한이 바뀐다. 사용자 확인 없이 **금지** |
 | `main`에 직접 커밋·푸시 | **배포 브랜치다.** `develop`에서 작업하고 PR은 사용자가 연다 |

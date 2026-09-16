@@ -234,25 +234,40 @@ export async function seedExpiredSession(boothId: string, accountId: string): Pr
 
 /* ── 슈퍼어드민 ──────────────────────────────────────────────── */
 
-export type SeedAdmin = { id: string; email: string; password: string; totpSecret: string };
-
-/** RFC 4648 base32 — 20바이트 무작위 비밀 */
-function base32(bytes: Buffer): string {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = "";
-  for (const byte of bytes) bits += byte.toString(2).padStart(8, "0");
-  let out = "";
-  for (let i = 0; i + 5 <= bits.length; i += 5) out += alphabet[Number.parseInt(bits.slice(i, i + 5), 2)];
-  return out;
-}
+export type SeedAdmin = { id: string; email: string; password: string };
 
 export async function seedAdmin(): Promise<SeedAdmin> {
   const email = `e2e+${runId()}-admin-${randomBytes(2).toString("hex")}@example.invalid`;
-  const totpSecret = base32(randomBytes(20));
   const [row] = await db()<{ id: string }[]>`
-    INSERT INTO super_admin (email, password_hash, totp_secret_enc)
-    VALUES (${email}, ${await sharedHash()}, ${encrypt(totpSecret)}) RETURNING id`;
-  return { id: row!.id, email, password: PASSWORD, totpSecret };
+    INSERT INTO super_admin (email, password_hash)
+    VALUES (${email}, ${await sharedHash()}) RETURNING id`;
+  return { id: row!.id, email, password: PASSWORD };
+}
+
+/**
+ * 1단계를 통과해 대기 중인 이메일 코드를 **아는 값으로 바꾼다** (2026-09-16 · D-091).
+ *
+ * 브라우저 테스트는 메일을 받을 수 없다. 대신 서버가 저장했을 것과 **같은 방식**으로
+ * (그 challenge 의 해시 + 코드를 HMAC) 코드 해시를 덮어쓴다 — 운영 코드에 테스트용 갈림길을
+ * 만들지 않고 진짜 2단계 흐름을 그대로 지난다. 메일은 한 통도 나가지 않는다.
+ */
+export async function plantAdminEmailCode(adminId: string, code: string): Promise<void> {
+  const [row] = await db()<{ challenge_hash: string }[]>`
+    SELECT challenge_hash FROM admin_email_challenge
+    WHERE admin_id = ${adminId} AND purpose = 'login' AND used_at IS NULL AND revoked_at IS NULL
+      AND expires_at > now()
+    ORDER BY created_at DESC LIMIT 1`;
+  if (!row) throw new Error("대기 중인 이메일 코드가 없습니다 — 1단계를 먼저 지나세요");
+  await db()`UPDATE admin_email_challenge SET code_hash = ${hashAdminSecret(`${row.challenge_hash}:${code}`, "email_code")}
+    WHERE challenge_hash = ${row.challenge_hash}`;
+}
+
+/** 복구 코드 한 개를 심는다 — 메일이 막혔을 때의 비상구를 브라우저에서 확인하기 위해. */
+export async function seedRecoveryCode(adminId: string): Promise<string> {
+  const code = randomBytes(10).toString("hex").toUpperCase().match(/.{4}/g)!.join("-");
+  await db()`INSERT INTO admin_recovery_code (admin_id, code_hash)
+    VALUES (${adminId}, ${hashAdminSecret(code.replace(/-/g, ""), "recovery")})`;
+  return code;
 }
 
 /** 다른 기기에서 로그인한 관리자 세션을 흉내 낸다 (폐기 UI 대상) */

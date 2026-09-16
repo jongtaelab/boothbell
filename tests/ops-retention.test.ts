@@ -90,6 +90,9 @@ describe("경보·감시 — 순수 판정", () => {
     expect(sqlText).toContain(`interval '${RETENTION.auditLogDays === 365 ? "1 year" : `${RETENTION.auditLogDays} days`}'`);
     expect(sqlText).toContain(`now() - interval '${RETENTION.adminSessionsDays} days'`);
     expect(sqlText).toContain(`now() - interval '${RETENTION.notificationOutboxDays} days'`);
+    // 관리자 이메일 코드 대기 상태 (2026-09-16 · 0015)
+    const challengeSql = readFileSync("drizzle/0015_admin_email_otp.sql", "utf8");
+    expect(challengeSql).toContain(`now() - interval '${RETENTION.adminChallengeDays} days'`);
     const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: { path: string; schedule: string }[] };
     for (const spec of Object.values(OPS_JOBS)) {
       expect(vercel.crons, spec.path).toContainEqual({ path: spec.path, schedule: spec.schedule });
