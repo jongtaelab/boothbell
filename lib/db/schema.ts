@@ -146,10 +146,12 @@ export const superAdmin = pgTable("super_admin", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull(),
   passwordHash: text("password_hash").notNull(),
-  totpSecretEnc: text("totp_secret_enc").notNull(),
+  /** 인증 앱 비밀키. 2026-09-16 이메일 코드 전환(0015)으로 더 쓰지 않는다 — 되돌릴 여지로 컬럼만 남겼다 */
+  totpSecretEnc: text("totp_secret_enc"),
   lastTotpStep: integer("last_totp_step").notNull().default(-1),
   disabledAt: timestamp("disabled_at", { withTimezone: true }),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("super_admin_email_uq").on(t.email)]);
 
@@ -172,6 +174,24 @@ export const adminRecoveryCode = pgTable("admin_recovery_code", {
   usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("admin_recovery_hash_uq").on(t.codeHash), index("admin_recovery_admin_idx").on(t.adminId)]);
+
+/* ── AdminEmailChallenge : 1단계(이메일+비밀번호) 통과 뒤 이메일 코드 대기 (0015) ─────
+   challenge·code 는 HMAC 해시만 넣는다. 원문은 쿠키와 메일에만 있다. */
+export const adminEmailChallenge = pgTable("admin_email_challenge", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  adminId: uuid("admin_id").notNull().references(() => superAdmin.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull(),
+  challengeHash: text("challenge_hash").notNull(),
+  codeHash: text("code_hash").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  sentCount: integer("sent_count").notNull().default(1),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  ip: text("ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("admin_email_challenge_hash_uq").on(t.challengeHash), index("admin_email_challenge_admin_idx").on(t.adminId, t.createdAt.desc())]);
 
 /* ── TeamInvite : owner가 만드는 24시간 1회용 staff 초대 ───── */
 export const teamInvite = pgTable("team_invite", {
@@ -571,5 +591,5 @@ export const schema = {
   booth, account, session, passwordReset, emailVerification, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, notificationOutbox, auditLog, webhookEvent,
   billingCheckout, billingTransaction, emailOutbox,
-  superAdmin, adminSession, adminRecoveryCode, schemaMigration, opsJobRun, opsAlert, boothRetention,
+  superAdmin, adminSession, adminRecoveryCode, adminEmailChallenge, schemaMigration, opsJobRun, opsAlert, boothRetention,
 };

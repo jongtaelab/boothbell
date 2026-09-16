@@ -253,8 +253,14 @@ describe.skipIf(!HAS_DB)("탈퇴해도 결제 기록은 5년 남는다 (결정 #
       return { boothId };
     });
 
-    const processed = await processDueWithdrawals(5);
-    expect(processed).toBeGreaterThanOrEqual(1);
+    // 다른 테스트 파일도 같은 큐를 돌린다. 우리 요청이 처리될 때까지 몇 번 더 돌린다.
+    for (let i = 0; i < 5; i += 1) {
+      await processDueWithdrawals(20);
+      const [left] = (await withSystem((tx) =>
+        tx.execute(sql`SELECT count(*)::int AS c FROM booth WHERE slug = ${SLUG}`),
+      )) as unknown as { c: number }[];
+      if (left?.c === 0) break;
+    }
 
     const rows = (await withSystem((tx) =>
       tx.execute(sql`

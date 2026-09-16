@@ -7,6 +7,12 @@ import { adminConfigured, hashAdminSecret, validAdminToken } from "./token";
 export { adminConfigured } from "./token";
 
 const COOKIE = "bb_admin";
+/**
+ * 1단계 통과 증표 (2026-09-16 · D-091).
+ * `__Host-` 접두사는 Path=/ 를 요구하는데 관리자 쿠키는 /admin 에만 둔다 — 그래서 쓰지 않는다.
+ * 지울 때는 만들 때와 **같은 속성**으로 지운다 (lib/auth/cookie.ts 교훈: 속성이 다르면 안 지워진다).
+ */
+const CHALLENGE_COOKIE = "bb_admin_ch";
 // tokenHash: 원문 토큰이 아니라 DB 에 저장된 것과 같은 HMAC 해시. withSuperadmin 이 RLS 에 넘긴다 (W9-1)
 export type AdminIdentity = { id: string; sessionId: string; tokenHash: string; recovered: boolean };
 
@@ -23,6 +29,25 @@ export const getAdminSession = cache(async () => resolveAdminSession((await cook
 export async function setAdminCookie(token: string, expiresAt: Date) {
   (await cookies()).set(COOKIE,token,{ httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"strict",path:"/admin",expires:expiresAt });
 }
+const challengeOptions = (maxAgeSeconds: number) => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "strict" as const,
+  path: "/admin",
+  maxAge: maxAgeSeconds,
+});
+
+export async function setAdminChallengeCookie(token: string, expiresAt: Date) {
+  const seconds = Math.max(1, Math.ceil((expiresAt.getTime() - Date.now()) / 1000));
+  (await cookies()).set(CHALLENGE_COOKIE, token, challengeOptions(seconds));
+}
+export async function readAdminChallengeCookie() {
+  return (await cookies()).get(CHALLENGE_COOKIE)?.value;
+}
+export async function clearAdminChallengeCookie() {
+  (await cookies()).set(CHALLENGE_COOKIE, "", challengeOptions(0));
+}
+
 export async function clearAdminCookie() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;

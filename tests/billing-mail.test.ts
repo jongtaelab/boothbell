@@ -80,6 +80,13 @@ describe.skipIf(!HAS_DB)("메일 대기열 — 실 DB", () => {
     });
   }
 
+  /** 가짜 fetch 로 나간 메일들 */
+  function sentMails(): { to: string[]; subject: string }[] {
+    return fetchMock.mock.calls.map(([, init]) =>
+      JSON.parse((init as { body: string }).body) as { to: string[]; subject: string },
+    );
+  }
+
   async function outboxRow() {
     const { withSystem } = await import("@/lib/db/tx");
     const rows = (await withSystem((tx) =>
@@ -116,14 +123,12 @@ describe.skipIf(!HAS_DB)("메일 대기열 — 실 DB", () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: "resend-1" }), { status: 200 }));
     const { processEmailOutbox } = await import("@/lib/mail/outbox");
     const summary = await processEmailOutbox(5);
-    expect(summary.sent).toBe(1);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(summary.sent).toBeGreaterThanOrEqual(1);
 
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(String(url)).toBe("https://api.resend.com/emails");
-    const body = JSON.parse((init as { body: string }).body) as { to: string[]; subject: string };
-    expect(body.to).toEqual([EMAIL]);
-    expect(body.subject).toContain("축제권");
+    const ours = sentMails().filter((mail) => mail.to.includes(EMAIL));
+    expect(ours, "우리 메일이 나가지 않았습니다").toHaveLength(1);
+    expect(ours[0]!.subject).toContain("축제권");
+    expect(fetchMock.mock.calls.every(([url]) => String(url) === "https://api.resend.com/emails")).toBe(true);
 
     const row = await outboxRow();
     expect(row?.status).toBe("sent");
@@ -135,9 +140,10 @@ describe.skipIf(!HAS_DB)("메일 대기열 — 실 DB", () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: "resend-2" }), { status: 200 }));
     const { processEmailOutbox } = await import("@/lib/mail/outbox");
     await processEmailOutbox(5);
-    const second = await processEmailOutbox(5);
-    expect(second.claimed).toBe(0);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await processEmailOutbox(5);
+    // 우리 메일은 딱 한 번만 나간다 (다른 파일이 넣어 둔 메일은 셈에서 뺀다)
+    expect(sentMails().filter((mail) => mail.to.includes(EMAIL))).toHaveLength(1);
+    expect((await outboxRow())?.attempts).toBe(1);
   });
 
   it("발송이 실패하면 다음 시도 시각을 잡고 대기열에 남긴다 — 결제는 건드리지 않는다", async () => {
@@ -145,7 +151,7 @@ describe.skipIf(!HAS_DB)("메일 대기열 — 실 DB", () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ name: "rate_limit_exceeded" }), { status: 429 }));
     const { processEmailOutbox } = await import("@/lib/mail/outbox");
     const summary = await processEmailOutbox(5);
-    expect(summary.failed).toBe(1);
+    expect(summary.failed).toBeGreaterThanOrEqual(1);
     const row = await outboxRow();
     expect(row?.status).toBe("pending");
     expect(row?.attempts).toBe(1);
@@ -168,8 +174,8 @@ describe.skipIf(!HAS_DB)("메일 대기열 — 실 DB", () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: "resend-3" }), { status: 200 }));
     const { processEmailOutbox } = await import("@/lib/mail/outbox");
     const summary = await processEmailOutbox(5);
-    expect(summary.skipped).toBe(1);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(summary.skipped).toBeGreaterThanOrEqual(1);
+    expect(sentMails().filter((mail) => mail.to.includes(EMAIL))).toHaveLength(0);
     expect((await outboxRow())?.status).toBe("skipped");
   });
 });

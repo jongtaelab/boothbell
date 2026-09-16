@@ -22,6 +22,7 @@ export type RetentionCounts = {
   emailVerifications: number;
   teamInvites: number;
   adminSessions: number;
+  adminChallenges: number;
   notificationOutbox: number;
   webhookEvents: number;
   withdrawalLedger: number;
@@ -56,7 +57,7 @@ async function deleteInBatches(table: string, where: SQL): Promise<number> {
 }
 
 /** 기한이 고정된 전용 SQL 함수를 batch 로 반복 호출 */
-async function callPurgeFunction(fn: "purge_expired_audit_log" | "purge_expired_admin_sessions" | "purge_finished_notification_outbox"): Promise<number> {
+async function callPurgeFunction(fn: "purge_expired_audit_log" | "purge_expired_admin_sessions" | "purge_finished_admin_challenges" | "purge_finished_notification_outbox"): Promise<number> {
   let total = 0;
   for (let i = 0; i < RETENTION_MAX_BATCHES; i++) {
     const deleted = await opsSystem("retention", async (tx) => {
@@ -139,7 +140,7 @@ async function purgeDueBooths(): Promise<{ purged: number; blocked: number }> {
 
 export async function processRetention(): Promise<RetentionCounts> {
   const counts: RetentionCounts = {
-    sessions: 0, passwordResets: 0, emailVerifications: 0, teamInvites: 0, adminSessions: 0,
+    sessions: 0, passwordResets: 0, emailVerifications: 0, teamInvites: 0, adminSessions: 0, adminChallenges: 0,
     notificationOutbox: 0, webhookEvents: 0, withdrawalLedger: 0, legalBillingRecords: 0, auditLogs: 0, opsLedger: 0,
     boothsMarked: 0, boothsCleared: 0, boothsPurged: 0, boothsBlockedStorage: 0,
     webhookUnprocessedExpired: 0, boothsWaitingNotice: 0, failedGroups: 0,
@@ -151,6 +152,7 @@ export async function processRetention(): Promise<RetentionCounts> {
     ["emailVerifications", async () => { counts.emailVerifications = await deleteInBatches("email_verification", sql`LEAST(expires_at, COALESCE(used_at, expires_at)) < now() - ${auth}`); }],
     ["teamInvites", async () => { counts.teamInvites = await deleteInBatches("team_invite", sql`LEAST(expires_at, COALESCE(used_at, expires_at)) < now() - ${auth}`); }],
     ["adminSessions", async () => { counts.adminSessions = await callPurgeFunction("purge_expired_admin_sessions"); }],
+    ["adminChallenges", async () => { counts.adminChallenges = await callPurgeFunction("purge_finished_admin_challenges"); }],
     ["notificationOutbox", async () => { counts.notificationOutbox = await callPurgeFunction("purge_finished_notification_outbox"); }],
     ["webhookEvents", async () => {
       counts.webhookEvents = await deleteInBatches("webhook_event", sql`processed_at IS NOT NULL AND received_at < now() - ${days(RETENTION.webhookEventDays)}`);
