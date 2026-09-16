@@ -85,3 +85,40 @@ describe("메일", () => {
     expect(() => appUrl({ NEXT_PUBLIC_APP_URL: "https://a.app/x?y=1" })).toThrow();   // 경로·쿼리 섞임
   });
 });
+
+describe("관리자 메일 (2026-09-16 · D-091)", () => {
+  it("코드 메일에는 링크도 외부 리소스도 없다 — 눌러서 로그인되는 것이 없어야 한다", async () => {
+    const { adminCodeMail } = await import("@/lib/mail/admin-code");
+    const mail = adminCodeMail("admin@example.invalid", "123456", "login", "203.0.113.42");
+    expect(mail.text).toContain("123456");
+    expect(mail.html).toContain("123456");
+    expect(mail.html).not.toContain("<a ");
+    expect(mail.html).not.toContain("<img");
+    expect(mail.html).not.toContain("http");
+    // IP 는 대략만 — 마지막 자리를 그대로 적지 않는다
+    expect(mail.text).toContain("203.0.113.*");
+    expect(mail.text).not.toContain("203.0.113.42");
+  });
+  it("로그인·비밀번호 알림은 '내가 아니면' 을 알려 준다", async () => {
+    const { adminLoginNoticeMail, adminPasswordChangedMail } = await import("@/lib/mail/admin-code");
+    const notice = adminLoginNoticeMail("admin@example.invalid", new Date("2026-09-16T04:00:00Z"), null, true);
+    expect(notice.text).toContain("복구 코드");
+    expect(notice.text).toContain("본인이 아니라면");
+    expect(notice.text).toContain("알 수 없는 곳");
+    const changed = adminPasswordChangedMail("admin@example.invalid", new Date("2026-09-16T04:00:00Z"));
+    expect(changed.text).toContain("본인이 아니라면");
+    expect(changed.html).not.toContain("<a ");
+  });
+  it("발송 실패 로그에 받는 사람 주소도 코드도 남기지 않는다", async () => {
+    const { sendMail } = await import("@/lib/mail/send");
+    const { adminCodeMail } = await import("@/lib/mail/admin-code");
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args.join(" ")); });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ name: "rate_limit_exceeded" }), { status: 429 })));
+    const result = await sendMail(adminCodeMail("admin@example.invalid", "123456", "login", null));
+    expect(result.ok).toBe(false);
+    expect(errors.join(" ")).not.toContain("admin@example.invalid");
+    expect(errors.join(" ")).not.toContain("123456");
+  });
+});
+

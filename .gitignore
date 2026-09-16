@@ -8,7 +8,8 @@ build/
 coverage/
 drizzle/meta/
 next-env.d.ts
-node_modules/
+# 심볼릭 링크로 만들어도 걸리게 — 슬래시를 붙이면 링크는 빠진다 (2026-09-16)
+node_modules
 out/
 
 # 개인 AI·편집기 도구 설정 — 저장소 규칙은 CLAUDE.md 가 정본이다 (2026-09-15 S2-4)

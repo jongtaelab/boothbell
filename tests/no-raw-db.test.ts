@@ -142,10 +142,12 @@ describe("부스 격리 — 소스 규칙", () => {
     expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["acceptInvite", "resolveInvite"]);
   });
 
-  it("관리자 system 예외는 DB 인증·세션·복구의 다섯 개뿐이다", () => {
+  it("관리자 system 예외는 DB 인증·세션·복구·비밀번호의 일곱 개뿐이다", () => {
     const src = readFileSync(join(ROOT, "lib/admin/system.ts"), "utf8");
     const list = src.match(/ADMIN_SYSTEM_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
-    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["authenticate", "loginCandidate", "logout", "resolveSession", "rotateRecovery"]);
+    // 2026-09-16 이메일 코드 전환(D-091): authenticate → startLogin(1단계) · finishLogin(2단계),
+    // changePassword 는 /admin/security 비밀번호 변경. 늘리려면 04-tenancy-security §5.3 에 이유를 먼저 쓴다.
+    expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["changePassword", "finishLogin", "loginCandidate", "logout", "resolveSession", "rotateRecovery", "startLogin"]);
   });
 
   it("문자 system 예외는 claim과 완료 두 개뿐이다", () => {
