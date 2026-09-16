@@ -112,6 +112,9 @@ GRANT SELECT, INSERT, UPDATE ON "billing_checkout" TO boothbell_app;
 GRANT SELECT, INSERT ON "billing_transaction" TO boothbell_app;
 GRANT SELECT, INSERT, UPDATE ON "email_outbox" TO boothbell_app;
 REVOKE DELETE ON "billing_checkout", "billing_transaction", "email_outbox" FROM boothbell_app;
+-- ★ 이미 돌던 DB 에서는 이 파일의 ALTER DEFAULT PRIVILEGES 로 UPDATE 가 먼저 붙어 있다.
+--   원장은 덧붙이기만 한다 — 명시적으로 회수한다 (2026-09-16 운영 적용에서 발견).
+REVOKE UPDATE ON "billing_transaction" FROM boothbell_app;
 
 -- 적용 이력은 db:setup(소유자)만 쓴다. 기본 권한으로 받은 것을 회수한다 (2026-09-14).
 REVOKE ALL ON "schema_migration" FROM boothbell_app;
