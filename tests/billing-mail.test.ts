@@ -12,6 +12,10 @@ import { refundCompletedMail, subscriptionActivatedMail } from "@/lib/mail/billi
 loadEnvLocal();
 const HAS_DB = hasRealDatabase();
 
+// 메일 링크는 앱 주소가 있어야 만들어진다 (tests/mail.test.ts 와 같은 방식).
+// CI 에는 NEXT_PUBLIC_APP_URL 이 없어서 넣어 주지 않으면 전부 실패한다.
+process.env.NEXT_PUBLIC_APP_URL = "https://boothbell.example";
+
 const SLUG = "verify-billing-mail";
 const EMAIL = "verify-billing-mail@example.invalid";
 

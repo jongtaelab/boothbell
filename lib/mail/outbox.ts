@@ -3,7 +3,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { billingSystem } from "@/lib/billing/system";
 import { festivalPlanByKey } from "@/lib/billing/plans";
-import { sendMail } from "./send";
+import { sendMail, type Mail } from "./send";
 import { refundCompletedMail, subscriptionActivatedMail } from "./billing";
 
 /**
@@ -49,7 +49,16 @@ export async function processEmailOutbox(limit = 20): Promise<MailSummary> {
     if (!row) break;
     summary.claimed += 1;
 
-    const mail = buildMail(row);
+    let mail: Mail | null = null;
+    try {
+      mail = buildMail(row);
+    } catch {
+      // 앱 주소(NEXT_PUBLIC_APP_URL·Vercel 시스템 변수)가 없으면 링크를 만들 수 없다.
+      // 환경 문제라 다시 시도하면 되므로 잡을 죽이지 않고 이 건만 미뤄 둔다.
+      await finish(row.id, "pending", "APP_URL_MISSING");
+      summary.failed += 1;
+      continue;
+    }
     if (!mail) {
       // 받는 사람이 없거나(탈퇴) 모르는 템플릿이다. 다시 시도해도 같으므로 건너뛴다.
       await finish(row.id, "skipped", "NO_RECIPIENT");
