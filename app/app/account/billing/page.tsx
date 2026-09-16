@@ -5,7 +5,9 @@ import { PageHeader, PageShell } from "@/components/app";
 import { Banner, Card } from "@/components/ui";
 import { requireOwner } from "@/lib/auth";
 import { festivalPlanByKey, formatWon } from "@/lib/billing/plans";
+import { todayInSeoul } from "@/lib/billing/period";
 import { billingOverview } from "@/lib/domain/billing";
+import { StartDateForm } from "./start-date-form";
 
 export const metadata: Metadata = { title: "내 이용권" };
 
@@ -38,6 +40,7 @@ export default async function AccountBillingPage() {
   const session = await requireOwner();
   const overview = await billingOverview(session);
   const current = overview.subscription;
+  const scheduled = session.entitlement === "scheduled";
   const waiting = overview.view === "pending" || overview.view === "delayed";
 
   return (
@@ -54,7 +57,7 @@ export default async function AccountBillingPage() {
         <Card className="p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold text-brand-700">{statusLabel(current.status)}</p>
+              <p className="text-sm font-semibold text-brand-700">{scheduled ? "시작 예정" : statusLabel(current.status)}</p>
               <h2 className="mt-1 text-xl font-bold text-ink-900">{planName(current.plan)}</h2>
             </div>
             <span className="rounded-full bg-ink-50 px-3 py-1 text-xs font-semibold text-ink-600">1회 이용권</span>
@@ -64,6 +67,13 @@ export default async function AccountBillingPage() {
             <div className="flex justify-between gap-4 py-4"><dt className="text-ink-500">종료</dt><dd className="text-right font-semibold text-ink-900">{DATE.format(current.periodEnd)}</dd></div>
             <div className="flex justify-between gap-4 py-4"><dt className="text-ink-500">결제 서비스</dt><dd className="font-semibold text-ink-900">{current.provider === "groble" ? "그로블" : current.provider}</dd></div>
           </dl>
+          {scheduled && (
+            <StartDateForm
+              currentDate={new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(current.periodStart)}
+              today={todayInSeoul()}
+              days={festivalPlanByKey(current.plan)?.days ?? Math.max(1, Math.round((current.periodEnd.getTime() - current.periodStart.getTime() - 21_600_000) / 86_400_000))}
+            />
+          )}
         </Card>
       )}
 
@@ -105,9 +115,9 @@ export default async function AccountBillingPage() {
         </Card>
       )}
 
-      <Banner tone="info" className="mt-5">
-        결제 취소·환불 기준과 문의 경로는 최종 정책이 확정된 뒤 이 화면에 안내합니다. 손님 주문대금과 부스벨 이용료는 서로 별개입니다.
-      </Banner>
+      <div className="mt-5 rounded-lg border border-ink-200 bg-white p-4 text-sm leading-relaxed text-ink-600">
+        결제·환불 문의는 <a className="font-semibold text-brand-700 underline" href="mailto:support@solisle.com">support@solisle.com</a>으로 보내 주세요. 손님 주문대금과 부스벨 이용료는 서로 별개입니다.
+      </div>
 
       <Link href="/app/account" className="mt-6 inline-flex h-12 items-center text-sm font-semibold text-ink-600 hover:text-ink-900">← 내 계정으로</Link>
     </PageShell>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Bell, Building2, ClipboardList, Landmark, List, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Banner, Button, Card, Input, Label, Switch } from "@/components/ui";
@@ -26,12 +26,34 @@ const STEPS = [
 
 export function SettingsForm({ values, readOnly }: { values: Values; readOnly: boolean }) {
   const [state, action, pending] = useActionState(saveSettingsAction, null);
+  const [listMode, setListMode] = useState(values.listMode);
+  const [dirty, setDirty] = useState(false);
   useEffect(() => {
-    if (state?.ok) toast.success("저장되었습니다");
+    if (state?.ok) {
+      toast.success("저장되었습니다");
+      queueMicrotask(() => setDirty(false));
+      delete document.body.dataset.settingsDirty;
+    }
   }, [state?.ok]);
+  useEffect(() => {
+    document.body.dataset.settingsDirty = dirty ? "true" : "false";
+    const protect = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", protect);
+    return () => {
+      window.removeEventListener("beforeunload", protect);
+      delete document.body.dataset.settingsDirty;
+    };
+  }, [dirty]);
 
   return (
-    <form action={action} className="space-y-5">
+    <form action={action} className="space-y-5" onChange={(event) => {
+      setDirty(true);
+      const target = event.target as unknown as HTMLInputElement;
+      if (target.name === "listMode") setListMode(target.value as "scroll" | "pages");
+    }}>
       {readOnly && <Banner tone="warn">현재 부스는 읽기 전용입니다. 기록은 볼 수 있지만 설정은 바꿀 수 없어요.</Banner>}
       {state?.ok === false && <Banner tone="danger">{state.error}</Banner>}
 
@@ -60,7 +82,7 @@ export function SettingsForm({ values, readOnly }: { values: Values; readOnly: b
             // eslint-disable-next-line @next/next/no-img-element
             <img src={values.qrImageUrl} alt="현재 송금 QR" className="mt-3 size-32 rounded-lg border border-ink-200 bg-white object-contain p-2" />
           ) : <p className="mt-2 text-sm text-ink-500">아직 등록된 QR이 없습니다.</p>}
-          <p className="mt-3 text-[13px] text-ink-500">이미지 업로드는 Storage 연결 단계에서 활성화됩니다.</p>
+          <p className="mt-3 text-[13px] text-ink-500">송금 QR 등록 기능은 준비 중입니다.</p>
         </div>
       </Card>
 
@@ -69,7 +91,7 @@ export function SettingsForm({ values, readOnly }: { values: Values; readOnly: b
         <fieldset className="mt-5 space-y-3" disabled={readOnly}>
           <legend className="sr-only">처리 단계 선택</legend>
           {STEPS.map((step) => (
-            <label key={step.value} className="flex min-h-16 cursor-pointer items-start gap-3 rounded-lg border border-ink-200 p-4 has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50">
+            <label key={step.value} className="flex min-h-16 cursor-pointer items-start gap-3 rounded-lg border border-ink-200 bg-white p-4 has-[:checked]:border-brand-700 has-[:checked]:ring-1 has-[:checked]:ring-brand-700">
               <input type="radio" name="orderSteps" value={step.value} defaultChecked={values.orderSteps === step.value} className="mt-1 size-4 accent-brand-700" />
               <span>
                 <span className="block font-semibold text-ink-900">{step.title}</span>
@@ -87,7 +109,7 @@ export function SettingsForm({ values, readOnly }: { values: Values; readOnly: b
           <Choice name="listMode" value="scroll" checked={values.listMode === "scroll"} title="스크롤로 보기" detail="한 화면에서 계속 내려 봐요" />
           <Choice name="listMode" value="pages" checked={values.listMode === "pages"} title="페이지로 나누기" detail="주문이 많을 때 위치를 유지해요" />
         </fieldset>
-        <div className="mt-4 max-w-[220px] space-y-2">
+        <div className={listMode === "pages" ? "mt-4 max-w-[220px] space-y-2" : "hidden"}>
           <Label htmlFor="pageSize">한 페이지 주문 수</Label>
           <select id="pageSize" name="pageSize" defaultValue={values.pageSize} disabled={readOnly} className="h-12 w-full rounded-md border border-ink-200 bg-white px-3 text-ink-800 focus:border-brand-700 focus:outline-none">
             <option value="10">10건</option>
@@ -100,8 +122,10 @@ export function SettingsForm({ values, readOnly }: { values: Values; readOnly: b
       <Card className="p-5 sm:p-6">
         <div className="flex items-center justify-between gap-4">
           <SectionTitle icon={Bell} title="문자 알림" description="꺼도 주문과 호출 화면은 정상 동작해요." />
-          <Switch name="notifyEnabled" defaultChecked={values.notifyEnabled} disabled={readOnly} aria-label="문자 알림 사용" />
+          <Switch defaultChecked={false} disabled aria-label="문자 알림 사용 준비 중" />
+          <input type="hidden" name="notifyEnabled" value={values.notifyEnabled ? "on" : ""} />
         </div>
+        <p className="mt-3 text-sm text-ink-500">문자 알림은 준비 중입니다. 주문과 호출 화면은 문자 없이 정상 동작합니다.</p>
       </Card>
 
       <Button type="submit" size="lg" className="w-full" loading={pending} loadingText="저장하는 중" disabled={readOnly}>
@@ -113,7 +137,7 @@ export function SettingsForm({ values, readOnly }: { values: Values; readOnly: b
 function SectionTitle({ icon: Icon, title, description }: { icon: typeof Building2; title: string; description?: string }) {
   return (
     <div className="flex items-start gap-3">
-      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700"><Icon size={21} aria-hidden /></div>
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-ink-200 bg-white text-brand-700"><Icon size={21} aria-hidden /></div>
       <div>
         <h2 className="text-lg font-bold text-ink-900">{title}</h2>
         {description && <p className="mt-1 text-sm leading-relaxed text-ink-600">{description}</p>}
@@ -133,7 +157,7 @@ function Field({ label, name, value, disabled, inputMode }: { label: string; nam
 
 function Choice({ name, value, checked, title, detail }: { name: string; value: string; checked: boolean; title: string; detail: string }) {
   return (
-    <label className="flex min-h-20 cursor-pointer items-start gap-3 rounded-lg border border-ink-200 p-4 has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50">
+    <label className="flex min-h-20 cursor-pointer items-start gap-3 rounded-lg border border-ink-200 bg-white p-4 has-[:checked]:border-brand-700 has-[:checked]:ring-1 has-[:checked]:ring-brand-700">
       <input type="radio" name={name} value={value} defaultChecked={checked} className="mt-1 size-4 accent-brand-700" />
       <span><span className="block font-semibold text-ink-900">{title}</span><span className="mt-1 block text-sm text-ink-600">{detail}</span></span>
     </label>

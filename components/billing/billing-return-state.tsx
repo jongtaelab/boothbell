@@ -14,9 +14,9 @@ const CONTENT: Record<BillingReturnStatus, {
   tone: "neutral" | "success" | "danger" | "warn";
 }> = {
   unavailable: {
-    title: "아직 결제 연동 전입니다",
-    description: "플랜과 가격이 확정되면 그로블 결제창이 열립니다.",
-    detail: "현재 화면에서는 실제 청구나 이용권 활성화가 일어나지 않습니다.",
+    title: "결제 내역이 아직 없어요",
+    description: "플랜과 시작일을 선택하면 그로블 결제창으로 이동합니다.",
+    detail: "결제를 마치면 이 화면에서 이용권 상태를 확인할 수 있습니다.",
     icon: CreditCard,
     tone: "neutral",
   },
@@ -65,7 +65,7 @@ const CONTENT: Record<BillingReturnStatus, {
   refund_pending: {
     title: "환불 요청을 확인하고 있어요",
     description: "환불이 끝나기 전까지는 이용권을 그대로 쓸 수 있습니다.",
-    detail: "환불이 확정되면 이용권이 종료되고 안내 메일을 보냅니다.",
+    detail: "환불이 확정되면 이용권이 종료됩니다. 진행 상황은 내 이용권에서 확인할 수 있습니다.",
     icon: Clock3,
     tone: "warn",
   },
@@ -80,16 +80,15 @@ const CONTENT: Record<BillingReturnStatus, {
 
 const ICON_STYLE = {
   neutral: "bg-ink-50 text-ink-600",
-  success: "bg-ok-bg text-ok",
+  success: "border border-brand-200 bg-white text-brand-700",
   danger: "bg-danger-bg text-danger",
   warn: "bg-warn-bg text-warn",
 } as const;
 
-export function BillingReturnState({ status, preview = false, requestCode = null }: {
+export function BillingReturnState({ status, preview = false, boothName = "부스" }: {
   status: BillingReturnStatus;
   preview?: boolean;
-  /** 문의할 때 쓰는 짧은 번호. 개인정보도 아니고 이것만으로는 아무것도 열지 못한다. */
-  requestCode?: string | null;
+  boothName?: string;
 }) {
   const content = CONTENT[status];
   const Icon = content.icon;
@@ -102,11 +101,9 @@ export function BillingReturnState({ status, preview = false, requestCode = null
       <h1 className="mt-6 text-2xl font-bold leading-tight text-ink-900">{content.title}</h1>
       <p className="mt-3 leading-relaxed text-ink-600">{content.description}</p>
       <p className="mt-4 rounded-lg bg-ink-50 p-4 text-sm leading-relaxed text-ink-700">{content.detail}</p>
-      {requestCode && (
-        <p className="mt-3 text-sm text-ink-500">
-          문의하실 때 이 번호를 알려 주세요 — <span className="font-mono font-semibold text-ink-700">{requestCode}</span>
-        </p>
-      )}
+      <p className="mt-3 text-sm leading-relaxed text-ink-500">
+        문의할 때 부스명 <strong className="text-ink-700">{boothName}</strong>을 알려 주세요. <a className="font-semibold text-brand-700 underline" href="mailto:support@solisle.com">support@solisle.com</a>
+      </p>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">
         {status === "active" ? (
           <Link href="/app/settings" className="inline-flex h-12 items-center justify-center rounded-md bg-brand-700 px-5 text-sm font-semibold text-white hover:bg-brand-600">부스 설정 계속하기</Link>

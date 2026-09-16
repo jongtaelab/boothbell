@@ -4,10 +4,10 @@ import { resolveEntitlement } from "@/lib/subscription";
 const NOW = new Date("2026-09-12T00:00:00.000Z");
 const future = new Date("2026-09-13T00:00:00.000Z");
 const past = new Date("2026-09-11T00:00:00.000Z");
-const source = (status: "active" | "grace" | "expired" | "cancelled", periodEnd = future, graceUntil: Date | null = null) => ({
+const source = (status: "active" | "grace" | "expired" | "cancelled", periodEnd = future, graceUntil: Date | null = null, periodStart = past) => ({
   isDemo: false,
   demoExpiresAt: null,
-  subscription: { status, periodEnd, graceUntil },
+  subscription: { status, periodStart, periodEnd, graceUntil },
 });
 
 describe("entitlement 해석", () => {
@@ -24,6 +24,10 @@ describe("entitlement 해석", () => {
     expect(resolveEntitlement(source("active"), NOW)).toBe("active");
     expect(resolveEntitlement(source("active", past, future), NOW)).toBe("grace");
     expect(resolveEntitlement(source("active", past, past), NOW)).toBe("expired");
+  });
+
+  it("시작 전 이용권은 scheduled로 분리해 영업을 열지 않는다", () => {
+    expect(resolveEntitlement(source("active", future, null, future), NOW)).toBe("scheduled");
   });
 
   it("cancelled는 periodEnd까지 유효하다", () => {

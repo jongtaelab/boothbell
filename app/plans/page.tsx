@@ -75,7 +75,7 @@ export default async function PlansPage({
 
         <section aria-labelledby="plan-faq-title" className="mt-10 border-t border-ink-200 pt-8">
           <h2 id="plan-faq-title" className="text-xl font-bold text-ink-900">결제 전에 확인해 주세요</h2>
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
+          <div className="mt-4 grid max-w-[820px] gap-3">
             <details className="rounded-lg border border-ink-200 bg-white p-4">
               <summary className="cursor-pointer font-semibold text-ink-900">결제하면 바로 기간이 시작되나요?</summary>
               <p className="mt-3 text-sm leading-relaxed text-ink-600">아니요. 선택한 축제 시작일부터 계산합니다. 시작 전에도 메뉴와 부스 설정을 준비할 수 있습니다.</p>
@@ -90,7 +90,7 @@ export default async function PlansPage({
             </details>
             <details className="rounded-lg border border-ink-200 bg-white p-4">
               <summary className="cursor-pointer font-semibold text-ink-900">환불은 어디에서 확인하나요?</summary>
-              <p className="mt-3 text-sm leading-relaxed text-ink-600">최종 환불 기준이 확정되면 결제 전 확인 화면과 내 이용권에 같은 내용으로 안내합니다.</p>
+              <p className="mt-3 text-sm leading-relaxed text-ink-600">내 이용권에서 결제 상태를 확인할 수 있습니다. 도움이 필요하면 support@solisle.com으로 문의해 주세요.</p>
             </details>
           </div>
         </section>

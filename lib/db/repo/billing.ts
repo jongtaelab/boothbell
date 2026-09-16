@@ -195,20 +195,21 @@ export async function markEventRetry(tx: Tx, id: string, errorCode: string): Pro
 export async function currentEntitlement(tx: Tx): Promise<{
   isDemo: boolean;
   demoExpiresAt: Date | null;
-  subscription: { status: "active" | "grace" | "expired" | "cancelled"; periodEnd: Date; graceUntil: Date | null } | null;
+  subscription: { status: "active" | "grace" | "expired" | "cancelled"; periodStart: Date; periodEnd: Date; graceUntil: Date | null } | null;
 }> {
   const boothRows = await tx.execute(sql`SELECT is_demo, demo_expires_at FROM booth LIMIT 1`);
   const info = (boothRows as unknown as { is_demo: boolean; demo_expires_at: string | null }[])[0];
   const subRows = await tx.execute(sql`
-    SELECT status::text AS status, period_end, grace_until FROM subscription ORDER BY created_at DESC LIMIT 1
+    SELECT status::text AS status, period_start, period_end, grace_until FROM subscription ORDER BY created_at DESC LIMIT 1
   `);
-  const sub = (subRows as unknown as { status: string; period_end: string; grace_until: string | null }[])[0];
+  const sub = (subRows as unknown as { status: string; period_start: string; period_end: string; grace_until: string | null }[])[0];
   return {
     isDemo: Boolean(info?.is_demo),
     demoExpiresAt: info?.demo_expires_at ? new Date(info.demo_expires_at) : null,
     subscription: sub
       ? {
           status: sub.status as "active" | "grace" | "expired" | "cancelled",
+          periodStart: new Date(sub.period_start),
           periodEnd: new Date(sub.period_end),
           graceUntil: sub.grace_until ? new Date(sub.grace_until) : null,
         }

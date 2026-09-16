@@ -37,7 +37,7 @@ export default async function BillingReturnPage() {
       <div className="w-full max-w-[560px]">
         <Link href="/" className="text-sm font-bold text-brand-700">부스벨</Link>
         <div className="mt-4">
-          <BillingReturnState status={status} requestCode={overview.requestCode} />
+          <BillingReturnState status={status} boothName={overview.boothName} />
         </div>
         {waiting && (
           <form className="mt-4 text-center">

@@ -88,6 +88,11 @@ describe("중앙 capability 정책", () => {
       allowed: false,
       code: "ENTITLEMENT_REQUIRED",
     });
+    expect(authorize(account("owner", { entitlement: "scheduled" }), "business-day.open")).toMatchObject({
+      allowed: false,
+      code: "ENTITLEMENT_REQUIRED",
+    });
+    expect(allowed(account("owner", { entitlement: "scheduled" }), "menu.write")).toBe(true);
     expect(authorize(account("owner", { entitlement: "expired" }), "booth.settings.write")).toMatchObject({
       allowed: false,
       code: "READ_ONLY",
