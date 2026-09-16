@@ -150,12 +150,18 @@ export type PendingEvent = {
   occurred_at: string | null;
   payload: unknown;
   attempts: number;
+  /** 처음 받은 뒤 UNMATCHED_AFTER 가 지났다 — 더 기다려도 이을 결제가 생기지 않는다고 본다 */
+  expired: boolean;
 };
+
+/** 결제와 잇지 못한 이벤트를 다시 시도하는 기간. 결제 의도 TTL(60분)보다 충분히 길다. */
+export const UNMATCHED_AFTER = sql`interval '24 hours'`;
 
 /** 처리할 이벤트를 하나 집어 잠근다. 다른 실행과 겹치지 않게 SKIP LOCKED 를 쓴다. */
 export async function claimPendingEvent(tx: Tx, eventRowId?: string): Promise<PendingEvent | null> {
   const rows = await tx.execute(sql`
-    SELECT id, event_id, event_type, occurred_at, payload, attempts
+    SELECT id, event_id, event_type, occurred_at, payload, attempts,
+           received_at < now() - ${UNMATCHED_AFTER} AS expired
     FROM webhook_event
     WHERE processed_at IS NULL AND signature_ok = true
       AND (next_attempt_at IS NULL OR next_attempt_at <= now())
