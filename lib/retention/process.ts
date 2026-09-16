@@ -20,6 +20,7 @@ export type RetentionCounts = {
   sessions: number;
   passwordResets: number;
   emailVerifications: number;
+  signupChallenges: number;
   teamInvites: number;
   adminSessions: number;
   adminChallenges: number;
@@ -140,7 +141,7 @@ async function purgeDueBooths(): Promise<{ purged: number; blocked: number }> {
 
 export async function processRetention(): Promise<RetentionCounts> {
   const counts: RetentionCounts = {
-    sessions: 0, passwordResets: 0, emailVerifications: 0, teamInvites: 0, adminSessions: 0, adminChallenges: 0,
+    sessions: 0, passwordResets: 0, emailVerifications: 0, signupChallenges: 0, teamInvites: 0, adminSessions: 0, adminChallenges: 0,
     notificationOutbox: 0, webhookEvents: 0, withdrawalLedger: 0, legalBillingRecords: 0, auditLogs: 0, opsLedger: 0,
     boothsMarked: 0, boothsCleared: 0, boothsPurged: 0, boothsBlockedStorage: 0,
     webhookUnprocessedExpired: 0, boothsWaitingNotice: 0, failedGroups: 0,
@@ -150,6 +151,8 @@ export async function processRetention(): Promise<RetentionCounts> {
     ["sessions", async () => { counts.sessions = await deleteInBatches("session", sql`LEAST(expires_at, COALESCE(revoked_at, expires_at)) < now() - ${auth}`); }],
     ["passwordResets", async () => { counts.passwordResets = await deleteInBatches("password_reset", sql`LEAST(expires_at, COALESCE(used_at, expires_at)) < now() - ${auth}`); }],
     ["emailVerifications", async () => { counts.emailVerifications = await deleteInBatches("email_verification", sql`LEAST(expires_at, COALESCE(used_at, expires_at)) < now() - ${auth}`); }],
+    // 가입 코드 대기 (0017) — 비밀번호 해시·부스 이름이 들어 있어 끝나면(사용·폐기·만료) 오래 두지 않는다
+    ["signupChallenges", async () => { counts.signupChallenges = await deleteInBatches("signup_challenge", sql`LEAST(expires_at, COALESCE(used_at, expires_at), COALESCE(revoked_at, expires_at)) < now() - ${days(RETENTION.signupChallengeDays)}`); }],
     ["teamInvites", async () => { counts.teamInvites = await deleteInBatches("team_invite", sql`LEAST(expires_at, COALESCE(used_at, expires_at)) < now() - ${auth}`); }],
     ["adminSessions", async () => { counts.adminSessions = await callPurgeFunction("purge_expired_admin_sessions"); }],
     ["adminChallenges", async () => { counts.adminChallenges = await callPurgeFunction("purge_finished_admin_challenges"); }],

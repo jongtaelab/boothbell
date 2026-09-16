@@ -53,7 +53,7 @@ Booth  (구독한 팀 = 판매 채널 = 격리 경계)
 ## 2. ERD
 
 > **구현과 다른 곳 (2026.09.14)** — 테이블 정의 정본은 `lib/db/schema.ts`(22개) 다. 아래 그림은 설계 당시 모양이라 다음이 다르다.
-> - 그림에 없는 테이블: `email_verification` · `team_invite` · `notification_outbox` · `admin_session` · `admin_recovery_code`
+> - 그림에 없는 테이블: `email_verification`(2026-09-16 D-092 부터 쓰지 않음) · `signup_challenge`(가입 코드 대기 · 0017) · `team_invite` · `notification_outbox` · `admin_session` · `admin_recovery_code`
 > - `business_day` · `queue_counter` · `notify_counter` 는 복합 PK 가 아니라 `id` 또는 고유 인덱스로 구현
 > - `SuperAdmin.recovery_codes_enc` 대신 해시만 저장하는 `admin_recovery_code` 테이블
 > - `WebhookEvent` 는 `provider` · `event_id` · `payload` · `signature_ok` · `error` 컬럼으로 구현 — `occurred_at` · `merchant_uid` 는 아직 없다 (그로블 실연동 작업)

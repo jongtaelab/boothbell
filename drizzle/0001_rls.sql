@@ -538,6 +538,14 @@ DROP POLICY IF EXISTS admin_email_challenge_system ON admin_email_challenge;
 CREATE POLICY admin_email_challenge_system ON admin_email_challenge FOR ALL
   USING (app_actor()='system') WITH CHECK (app_actor()='system');
 
+-- ── signup_challenge : 가입 이메일 코드 대기 (2026-09-16 · 0017) ─────────
+-- 가입 전이라 부스가 없다. 제한된 인증 system 경로(lib/auth/sign-up.ts)만 읽고 쓴다. 부스·키오스크·관리자는 0행.
+ALTER TABLE signup_challenge ENABLE ROW LEVEL SECURITY;
+ALTER TABLE signup_challenge FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS signup_challenge_system ON signup_challenge;
+CREATE POLICY signup_challenge_system ON signup_challenge FOR ALL
+  USING (app_actor()='system') WITH CHECK (app_actor()='system');
+
 -- ── 운영 원장 · 보존 상태 (2026-09-15 · 0014) ────────────────────────────
 -- cron(system)이 쓰고, 살아 있는 관리자 세션만 읽는다. 부스·키오스크는 0행.
 ALTER TABLE ops_job_run ENABLE ROW LEVEL SECURITY;

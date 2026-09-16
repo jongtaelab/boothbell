@@ -53,7 +53,7 @@ export default async function PlansPage({
 
       <div className="mx-auto max-w-[1120px] px-4 py-8 sm:px-6 sm:py-12">
         {query.signup === "1" && (
-          <Banner tone="info" className="mb-6">부스가 만들어졌습니다. 결제 전에 축제 기간을 먼저 확인해 주세요.</Banner>
+          <Banner tone="info" className="mb-6">이메일 인증을 마치고 부스를 만들었습니다. 결제 전에 축제 기간을 먼저 확인해 주세요.</Banner>
         )}
         <div className="max-w-[720px]">
           <p className="text-sm font-bold text-brand-700">축제 이용권</p>

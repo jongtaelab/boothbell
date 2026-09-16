@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "비밀번호 재설정" };
 
 export default function Page() {
   return (
-    <AuthShell code="A3" title="비밀번호 재설정"
+    <AuthShell title="비밀번호 재설정"
       footer={<Link href="/login" className="font-semibold text-brand-700">로그인으로 돌아가기</Link>}>
       <ResetForm />
     </AuthShell>

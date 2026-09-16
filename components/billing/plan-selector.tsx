@@ -71,7 +71,7 @@ export function PlanSelector({
       )}
       {role === "owner" && !emailVerified && (
         <Banner tone="info" className="mb-6">
-          플랜은 먼저 살펴볼 수 있습니다. 결제를 시작하려면 이메일 인증을 완료해 주세요.
+          이메일 인증이 끝나지 않은 예전 가입입니다. 플랜은 살펴볼 수 있고, 결제하려면 같은 이메일로 다시 가입해 주세요.
         </Banner>
       )}
       {hasCurrentAccess && (
@@ -141,10 +141,10 @@ export function PlanSelector({
         <div className="mt-4 sm:mt-0 sm:shrink-0">
           {!emailVerified && role === "owner" && !hasCurrentAccess ? (
             <Link
-              href="/verify?next=/plans"
+              href="/signup"
               className="inline-flex h-12 w-full items-center justify-center rounded-md bg-brand-700 px-5 text-[15px] font-semibold text-white hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 sm:w-auto"
             >
-              이메일 인증 후 결제
+              다시 가입 후 결제
             </Link>
           ) : (
             <Dialog>
