@@ -19,9 +19,11 @@ export type ProcessSummary = {
   ignored: number;
   conflicts: number;
   retries: number;
+  /** 24시간 동안 이을 결제를 찾지 못해 재시도를 멈춘 건 — 사람이 그로블 거래와 대조한다 */
+  unmatched: number;
 };
 
-const EMPTY: ProcessSummary = { claimed: 0, applied: 0, ignored: 0, conflicts: 0, retries: 0 };
+const EMPTY: ProcessSummary = { claimed: 0, applied: 0, ignored: 0, conflicts: 0, retries: 0, unmatched: 0 };
 
 /** 최대 `limit` 건. 정상 경로에서는 1건만 부른다. */
 export async function processPendingEvents(limit = 20, eventRowId?: string): Promise<ProcessSummary> {
@@ -41,6 +43,13 @@ export async function processPendingEvents(limit = 20, eventRowId?: string): Pro
       }
 
       const outcome = await applyGrobleEvent(tx, event);
+      if (outcome.result === "retry" && pending.expired) {
+        // 하루를 기다려도 이을 결제가 없다. 부스벨을 거치지 않은 결제·그로블 테스트 웹훅 등이다.
+        // 영원히 재시도하면 감시 화면에 조용히 쌓이기만 하므로, 닫고 경보로 사람에게 넘긴다.
+        await billing.markEventProcessed(tx, pending.id, `UNMATCHED_${outcome.code.replace("UNKNOWN_", "")}`);
+        summary.unmatched += 1;
+        return true;
+      }
       if (outcome.result === "retry") {
         // 아직 우리 결제와 잇지 못했다. 웹훅이 결제 시작보다 먼저 왔을 수 있다.
         await billing.markEventRetry(tx, pending.id, outcome.code);

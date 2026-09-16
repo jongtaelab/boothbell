@@ -18,6 +18,7 @@ export async function dashboard(tx: Tx) {
  *   conflict     : 돈은 들어왔는데 금액·상품이 달라 이용권을 열지 않은 결제
  *   pending      : 30분 넘게 확인 중인 결제
  *   unprocessed  : 처리되지 않은 채 쌓인 웹훅
+ *   unmatched    : 최근 30일, 하루 동안 우리 결제와 잇지 못해 닫은 웹훅 (그로블 거래와 대조)
  *   failedMails  : 재시도를 다 쓰고 실패한 메일
  *   lastWebhookAt: 마지막으로 웹훅을 받은 시각 (24시간 넘게 없으면 의심한다 — 03 §5.5)
  */
@@ -28,11 +29,13 @@ export async function billingHealth(tx: Tx) {
       (SELECT count(*)::int FROM billing_checkout
         WHERE status IN ('created','opened') AND created_at < now() - interval '30 minutes') AS pending,
       (SELECT count(*)::int FROM webhook_event WHERE processed_at IS NULL AND signature_ok = true) AS unprocessed,
+      (SELECT count(*)::int FROM webhook_event
+        WHERE error_code LIKE 'UNMATCHED_%' AND processed_at > now() - interval '30 days') AS unmatched,
       (SELECT count(*)::int FROM email_outbox WHERE status = 'failed') AS failed_mails,
       (SELECT max(received_at) FROM webhook_event) AS last_webhook_at,
       (SELECT max(received_at) < now() - interval '24 hours' FROM webhook_event) AS webhook_stale
   `) as unknown as {
-    conflicts: number; pending: number; unprocessed: number;
+    conflicts: number; pending: number; unprocessed: number; unmatched: number;
     failed_mails: number; last_webhook_at: Date | null; webhook_stale: boolean | null;
   }[];
   const row = rows[0];
@@ -40,6 +43,7 @@ export async function billingHealth(tx: Tx) {
     conflicts: Number(row?.conflicts ?? 0),
     pending: Number(row?.pending ?? 0),
     unprocessed: Number(row?.unprocessed ?? 0),
+    unmatched: Number(row?.unmatched ?? 0),
     failedMails: Number(row?.failed_mails ?? 0),
     lastWebhookAt: row?.last_webhook_at ?? null,
     /** 판정은 DB 시각으로 한다 — 화면이 렌더 중에 현재 시각을 읽지 않게 (10 §12) */

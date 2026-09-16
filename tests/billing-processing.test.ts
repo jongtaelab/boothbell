@@ -306,6 +306,49 @@ describe.skipIf(!HAS_DB)("저장된 이벤트를 집어 처리한다 (수신 →
     expect((await processPendingEvents(1, stored.rowIds[stored.good])).claimed).toBe(0);
     expect((await processPendingEvents(1, stored.rowIds[stored.orphan])).claimed).toBe(0);
   });
+
+  it("하루 동안 이을 결제를 찾지 못한 이벤트는 재시도를 멈추고 UNMATCHED 로 닫는다", async () => {
+    const { withSystem } = await import("@/lib/db/tx");
+    const { webhooks } = await import("@/lib/db/repo");
+    const { processPendingEvents } = await import("@/lib/billing/process-event");
+
+    const fresh = completed({ eventId: "evt_queue_unmatched_fresh", sellerReference: "bb_no_such_reference_2" } as Partial<SanitizedEvent>);
+    const stale = completed({ eventId: "evt_queue_unmatched_stale", sellerReference: null } as Partial<SanitizedEvent>);
+    const rowIds = await withSystem(async (tx) => {
+      const ids: string[] = [];
+      for (const e of [fresh, stale]) {
+        ids.push((await webhooks.record(tx, {
+          provider: "groble", eventId: e.eventId, eventType: e.type, payload: e,
+          signatureOk: true, eventVersion: e.version, occurredAt: e.occurredAt,
+        }))!);
+      }
+      // 그로블 테스트 웹훅처럼 25시간 전에 받아 두고 그동안 재시도만 했던 건
+      await tx.execute(sql`UPDATE webhook_event SET received_at = now() - interval '25 hours', attempts = 12 WHERE id = ${ids[1]!}`);
+      return ids;
+    });
+
+    expect(await processPendingEvents(1, rowIds[0])).toMatchObject({ claimed: 1, retries: 1, unmatched: 0 });
+    expect(await processPendingEvents(1, rowIds[1])).toMatchObject({ claimed: 1, retries: 0, unmatched: 1 });
+
+    const rows = (await withSystem((tx) =>
+      tx.execute(sql`
+        SELECT event_id, processed_at IS NOT NULL AS done, error_code, next_attempt_at IS NULL AS unscheduled
+        FROM webhook_event WHERE id IN (${rowIds[0]!}, ${rowIds[1]!})
+      `),
+    )) as unknown as { event_id: string; done: boolean; error_code: string; unscheduled: boolean }[];
+    const freshRow = rows.find((row) => row.event_id === fresh.eventId);
+    const staleRow = rows.find((row) => row.event_id === stale.eventId);
+    expect(freshRow?.done, "받은 지 하루가 안 된 건을 벌써 닫았습니다").toBe(false);
+    expect(staleRow?.done).toBe(true);
+    expect(staleRow?.error_code).toBe("UNMATCHED_REFERENCE");
+    expect(staleRow?.unscheduled).toBe(true);
+    // 닫은 건은 다시 집지 않는다 — 더 이상 매시간 돌지 않는다
+    expect((await processPendingEvents(1, rowIds[1])).claimed).toBe(0);
+
+    const { billingHealth } = await import("@/lib/admin/data");
+    const health = await withSystem((tx) => billingHealth(tx));
+    expect(health.unmatched).toBeGreaterThanOrEqual(1);
+  });
 });
 
 // 커넥션은 파일의 모든 describe 가 끝난 뒤 한 번만 닫는다.
