@@ -60,9 +60,12 @@ export async function signUpBlocked(tx: Tx, meta: ClientMeta): Promise<boolean> 
   return (await countRecent(tx, "auth.signup", windowMin, { ip: ipKey(meta) })).n >= limit;
 }
 
+/** 가입 코드 메일(요청 + 재발송) — 같은 IP 에서 나간 수를 합쳐 센다 */
 export async function signUpCodeBlocked(tx: Tx, meta: ClientMeta): Promise<boolean> {
   const { windowMin, max: limit } = LIMITS.signUpCode;
-  return (await countRecent(tx, "auth.signup_code_requested", windowMin, { ip: ipKey(meta) })).n >= limit;
+  const requested = await countRecent(tx, "auth.signup_code_requested", windowMin, { ip: ipKey(meta) });
+  const resent = await countRecent(tx, "auth.signup_code_resent", windowMin, { ip: ipKey(meta) });
+  return requested.n + resent.n >= limit;
 }
 
 export async function resetBlockedByIp(tx: Tx, meta: ClientMeta): Promise<boolean> {

@@ -3,12 +3,12 @@
  *
  *   ① requestSignUpCode  폼 검증 → 가입 대기(signup_challenge) 저장 → 보낼 코드를 돌려준다 (메일은 Action 이 보낸다)
  *   ② confirmSignUp      코드 확인 → 부스·계정(email_verified = true)·세션을 **한 트랜잭션**에서 만든다
- *   ③ resendSignUpCode   같은 대기 건으로 새 코드. 이전 코드는 즉시 무효
+ *   ③ resendSignUpCode   같은 대기 건으로 새 코드. 그 대기 건의 이전 코드는 즉시 무효 (다른 대기 건은 건드리지 않는다)
  *
  * ★ 예외 ② — 가입 시점엔 부스가 아직 없다. system 으로 만든다 (AUTH_EXCEPTIONS).
  * ★ 인증 안 된 계정이 새로 생기지 않는다. 그래서 A4(/verify) 화면이 없다.
  * ★ 예전 방식으로 만들어져 인증이 안 된 owner 계정은, 같은 이메일로 코드를 맞히면 **그 부스째 지우고** 새로 만든다.
- *   코드를 맞혔다 = 그 이메일의 주인이다. 단 결제·탈퇴 기록이 있거나 팀원이 있으면 지우지 않는다 (replaceableUnverified).
+ *   코드를 맞혔다 = 그 이메일의 주인이다. 단 운영·결제·탈퇴 흔적이 하나라도 있으면 지우지 않는다 (emailState).
  * ★ 비밀번호 해시는 트랜잭션을 열기 **전에** 계산한다. 계산 동안 커넥션을 쥐지 않는다.
  * ★ 메일은 여기서 보내지 않는다. 보낼 내용만 돌려준다 — 테스트는 반환값으로 코드를 받는다 (발송 0).
  */
@@ -28,10 +28,6 @@ import { createSession } from "./session";
 import { assumeAuthenticatedAccount, authSystem } from "./system";
 import { signUpBlocked, signUpCodeBlocked } from "./throttle";
 import { firstError, signUpInput } from "./validate";
-
-export type AuthResult =
-  | { ok: true; token: string; expiresAt: Date }
-  | { ok: false; error: string; field?: "email" | "password" | "boothName"; retryAfter?: number };
 
 export type SignUpCodeResult =
   | { ok: true; challengeToken: string; expiresAt: Date; mail: PendingSignUpCodeMail }
@@ -63,24 +59,21 @@ type EmailState = { kind: "free" } | { kind: "taken" } | { kind: "replaceable"; 
  * 이 이메일로 가입할 수 있나.
  *   free        계정 없음
  *   replaceable 예전 방식으로 만든 **인증 안 된 owner** 이고, 그 부스에 지우면 안 되는 것이 없다
- *   taken       그 밖의 모든 경우 (인증된 계정 · staff · 팀원이 있는 부스 · 결제/탈퇴 기록 · 탈퇴 진행)
+ *   taken       그 밖의 모든 경우 — 보수적으로 막는다. 막힌 사람은 문의로 푼다
+ *
+ * "지우면 안 되는 것" 판단은 DB 함수 signup_booth_replaceable (drizzle/0017) 이 한다.
+ * ★ 여기서 직접 세지 않는다. system 문맥에 SELECT 정책이 없는 테이블(menu_item 등)은
+ *   **에러 없이 0행**이 나와 지워도 된다고 잘못 판단한다.
  */
 async function emailState(tx: Tx, email: string): Promise<EmailState> {
   const [row] = await tx.select({
-    accountId: account.id, boothId: account.boothId, role: account.role,
-    verified: account.emailVerified, deletionRequestedAt: account.deletionRequestedAt,
+    accountId: account.id, boothId: account.boothId, role: account.role, verified: account.emailVerified,
   }).from(account).where(eq(account.email, email)).limit(1);
   if (!row) return { kind: "free" };
-  if (row.verified || row.role !== "owner" || row.deletionRequestedAt) return { kind: "taken" };
-  const rows = await tx.execute(sql`SELECT
-      (SELECT count(*) FROM account WHERE booth_id = ${row.boothId})::int AS accounts,
-      EXISTS (SELECT 1 FROM subscription WHERE booth_id = ${row.boothId})
-      OR EXISTS (SELECT 1 FROM billing_checkout WHERE booth_id = ${row.boothId})
-      OR EXISTS (SELECT 1 FROM billing_transaction WHERE booth_id = ${row.boothId})
-      OR EXISTS (SELECT 1 FROM withdrawal_request WHERE booth_id = ${row.boothId}) AS kept`);
-  const facts = (rows as unknown as { accounts: number; kept: boolean }[])[0];
-  if (!facts || facts.accounts !== 1 || facts.kept) return { kind: "taken" };
-  return { kind: "replaceable", boothId: row.boothId, accountId: row.accountId };
+  if (row.verified || row.role !== "owner") return { kind: "taken" };
+  const rows = await tx.execute(sql`SELECT signup_booth_replaceable(${row.boothId}) AS ok`);
+  const ok = (rows as unknown as { ok: boolean }[])[0]?.ok === true;
+  return ok ? { kind: "replaceable", boothId: row.boothId, accountId: row.accountId } : { kind: "taken" };
 }
 
 /** ① 폼을 받아 가입 대기를 만든다. 코드는 반환값으로만 나간다. */
@@ -101,16 +94,17 @@ export async function requestSignUpCode(raw: unknown, meta: ClientMeta): Promise
     if ((await emailState(tx, email)).kind === "taken") {
       return { ok: false, error: SIGNUP_EMAIL_TAKEN, field: "email" } as const;
     }
-    // 한 주소에 메일을 퍼붓지 못하게 — 요청(대기 건) 기준 1시간 5건
-    const [recent] = await tx.select({ n: count() }).from(signupChallenge).where(and(
+    // 한 주소에 메일을 퍼붓지 못하게 — 같은 IP 에서 1시간 5건 · 모든 IP 합쳐 1시간 15건.
+    // ★ 다른 사람의 요청을 죽이지 않는다. 예전에는 새 요청이 같은 이메일의 대기 건을 폐기했는데,
+    //   그러면 남이 내 주소로 요청만 넣어도 내 코드가 무효가 된다. 대기 건은 각자 자기 쿠키로만 확인한다.
+    const [recent] = await tx.select({
+      mine: sql<number>`count(*) FILTER (WHERE ${signupChallenge.ip} = ${ipKey(meta)})::int`,
+      all: count(),
+    }).from(signupChallenge).where(and(
       eq(signupChallenge.email, email), gt(signupChallenge.createdAt, sql`now() - interval '1 hour'`),
     ));
-    if (Number(recent?.n ?? 0) >= 5) return { ok: false, error: SIGNUP_TOO_MANY } as const;
+    if (Number(recent?.mine ?? 0) >= 5 || Number(recent?.all ?? 0) >= 15) return { ok: false, error: SIGNUP_TOO_MANY } as const;
 
-    // 살아 있는 코드는 이메일마다 하나뿐이다
-    await tx.update(signupChallenge).set({ revokedAt: sql`now()` }).where(and(
-      eq(signupChallenge.email, email), isNull(signupChallenge.usedAt), isNull(signupChallenge.revokedAt),
-    ));
     const challengeToken = newChallengeToken();
     const code = newEmailCode();
     const challengeHash = hashSignupSecret(challengeToken, "challenge");
@@ -201,9 +195,11 @@ export async function confirmSignUp(challengeToken: unknown, code: unknown, meta
  * ★ 시도 수(attempts)는 초기화하지 않는다 — 재발송만 눌러 추측 횟수를 늘리지 못하게.
  * 보내지 않을 때(간격·횟수·만료)는 null — 화면은 같은 응답을 보여준다.
  */
-export async function resendSignUpCode(challengeToken: unknown): Promise<PendingSignUpCodeMail | null> {
+export async function resendSignUpCode(challengeToken: unknown, meta: ClientMeta): Promise<PendingSignUpCodeMail | null> {
   if (!validChallengeToken(challengeToken)) return null;
-  return authSystem("requestSignUpCode", async (tx) => {
+  return authSystem("resendSignUpCode", async (tx) => {
+    // 재발송도 메일이 나간다 — 코드 요청과 같은 IP 제한에 넣는다
+    if (await signUpCodeBlocked(tx, meta)) return null;
     const row = await lockLive(tx, challengeToken);
     if (!row || row.sentCount >= SIGNUP_CODE_MAX_SENDS) return null;
     const code = newEmailCode();
@@ -215,6 +211,8 @@ export async function resendSignUpCode(challengeToken: unknown): Promise<Pending
         sql`${signupChallenge.lastSentAt} < now() - make_interval(secs => ${SIGNUP_CODE_RESEND_SECONDS})`,
       ))
       .returning({ id: signupChallenge.id });
-    return fresh ? { to: row.email, code } : null;
+    if (!fresh) return null;
+    await writeAuthAudit(tx, { action: "auth.signup_code_resent", meta });
+    return { to: row.email, code };
   });
 }

@@ -13,6 +13,7 @@ import {
   clearSessionCookie, clearSignupChallengeCookie, clientMeta, confirmSignUp, firstError, getSession, logIn,
   readSignupChallengeCookie, requestPasswordReset, requestSignUpCode, resendSignUpCode, resetPassword,
   resetRequestInput, RESET_REQUESTED, revokeSession, safeNextPath, setSessionCookie, setSignupChallengeCookie, SIGNUP_EMAIL_TAKEN,
+  SIGNUP_CODE_RESEND_SECONDS,
   type LogInFailureReason, type PendingSignUpCodeMail,
 } from "@/lib/auth";
 import { sendPasswordResetMail } from "@/lib/mail/password-reset";
@@ -24,7 +25,7 @@ import { fail, ok, type ActionResult } from "@/lib/action-error";
  * 실패해도 다시 치지 않게 email·boothName 은 되돌려준다 (비밀번호는 절대 되돌리지 않는다).
  */
 export type SignUpCodeState = ActionResult<
-  { stage: "code"; email: string; boothName: string },
+  { stage: "code"; email: string; resendSeconds: number },
   { email: string; boothName: string; emailTaken?: boolean }
 >;
 export type ConfirmSignUpState = ActionResult<object, { restart?: boolean }>;
@@ -60,7 +61,7 @@ export async function requestSignUpCodeAction(_: SignUpCodeState | null, fd: For
   await setSignupChallengeCookie(r.challengeToken, r.expiresAt);
   mailSignupCode(r.mail);
   // 화면에는 사용자가 입력한(정규화된) 주소만 보인다 — 오타를 확인하게
-  return ok({ stage: "code" as const, email: r.mail.to, boothName: input.boothName.trim() });
+  return ok({ stage: "code" as const, email: r.mail.to, resendSeconds: SIGNUP_CODE_RESEND_SECONDS });
 }
 
 /** 가입 ② — 코드가 맞으면 부스·계정·세션을 만들고 이용권 화면으로. */
@@ -77,7 +78,7 @@ export async function confirmSignUpAction(_: ConfirmSignUpState | null, fd: Form
 
 /** 코드 다시 보내기. 실제로 보냈는지는 알려주지 않는다 — 간격·횟수 제한도 같은 응답이다. */
 export async function resendSignUpCodeAction(): Promise<ActionResult> {
-  const pending = await resendSignUpCode(await readSignupChallengeCookie());
+  const pending = await resendSignUpCode(await readSignupChallengeCookie(), await clientMeta());
   if (pending) mailSignupCode(pending);
   return ok();
 }

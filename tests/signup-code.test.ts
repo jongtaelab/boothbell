@@ -4,8 +4,8 @@
  * 여기서 확인하는 것
  *   · 코드를 맞혀야만 부스·계정이 생긴다 · 1회용 · 만료 · 5번 틀리면 폐기
  *   · 재발송 — 60초 간격 · 최대 5통 · 이전 코드 무효 · 시도 수는 초기화하지 않는다
- *   · 같은 이메일로 다시 요청하면 이전 요청은 죽는다 · 한 주소 1시간 5건
- *   · 예전 방식의 인증 안 된 owner 부스는 재가입이 대체한다 — 결제 기록·팀원이 있으면 대체하지 않는다
+ *   · 남이 같은 이메일로 요청해도 내 요청은 살아 있다 · 한 주소 같은 IP 1시간 5건 · 전체 15건
+ *   · 예전 방식의 인증 안 된 owner 부스는 재가입이 대체한다 — 운영·결제 흔적·팀원이 있으면 대체하지 않는다
  *   · 원문 코드·토큰은 DB·감사 로그에 없다 · 부스 문맥에서는 가입 대기가 0행이다
  *
  * ★ 메일은 한 통도 보내지 않는다. 코드는 반환값으로 받는다.
@@ -98,10 +98,10 @@ describe.skipIf(!HAS_DB)("가입 이메일 코드 — 실 DB, 발송 없음", { 
 
   it("재발송 — 60초 안에는 안 보내고, 지나면 새 코드 · 이전 코드 무효 · 시도 수 유지 · 최대 5통", async () => {
     const req = await request("resend");
-    expect(await su.resendSignUpCode(req.challengeToken), "60초 안에 재발송되었습니다").toBeNull();
+    expect(await su.resendSignUpCode(req.challengeToken, meta()), "60초 안에 재발송되었습니다").toBeNull();
     await su.confirmSignUp(req.challengeToken, wrongCode(req.mail.code), meta()); // 시도 1
     await owner`UPDATE signup_challenge SET last_sent_at = now() - interval '2 minutes' WHERE email = ${mail("resend")}`;
-    const again = await su.resendSignUpCode(req.challengeToken);
+    const again = await su.resendSignUpCode(req.challengeToken, meta());
     expect(again?.to).toBe(mail("resend"));
     const [row] = await owner<{ attempts: number; sent_count: number }[]>`SELECT attempts, sent_count FROM signup_challenge WHERE email = ${mail("resend")}`;
     expect(row).toMatchObject({ attempts: 1, sent_count: 2 });
@@ -110,20 +110,36 @@ describe.skipIf(!HAS_DB)("가입 이메일 코드 — 실 DB, 발송 없음", { 
     }
     for (let i = 3; i <= 5; i++) {
       await owner`UPDATE signup_challenge SET last_sent_at = now() - interval '2 minutes' WHERE email = ${mail("resend")}`;
-      expect(await su.resendSignUpCode(req.challengeToken)).not.toBeNull();
+      expect(await su.resendSignUpCode(req.challengeToken, meta())).not.toBeNull();
     }
     await owner`UPDATE signup_challenge SET last_sent_at = now() - interval '2 minutes' WHERE email = ${mail("resend")}`;
-    expect(await su.resendSignUpCode(req.challengeToken), "6통째가 나갔습니다").toBeNull();
+    expect(await su.resendSignUpCode(req.challengeToken, meta()), "6통째가 나갔습니다").toBeNull();
   });
 
-  it("같은 이메일로 다시 요청하면 이전 요청은 죽는다 · 한 주소 1시간 5건까지", async () => {
-    const first = await request("again");
-    const second = await request("again");
-    expect(await su.confirmSignUp(first.challengeToken, first.mail.code, meta())).toMatchObject({ ok: false, restart: true });
-    for (let i = 0; i < 3; i++) await request("again");
-    const sixth = await su.requestSignUpCode({ email: mail("again"), password: PW, boothName: "x" }, meta());
-    expect(sixth).toEqual({ ok: false, error: su.SIGNUP_TOO_MANY });
-    void second;
+  it("남이 같은 이메일로 요청해도 먼저 받은 코드는 살아 있다", async () => {
+    const mine = await request("victim");
+    await request("victim"); // 다른 IP 의 요청
+    const done = await su.confirmSignUp(mine.challengeToken, mine.mail.code, meta());
+    expect(done.ok).toBe(true);
+  });
+
+  it("한 주소 — 같은 IP 에서 1시간 5건 · 모든 IP 합쳐 15건까지", async () => {
+    const same = meta();
+    const ask = (m: ReturnType<typeof meta>) => su.requestSignUpCode({ email: mail("cap"), password: PW, boothName: "x" }, m);
+    for (let i = 0; i < 5; i++) expect((await ask(same)).ok).toBe(true);
+    expect(await ask(same)).toEqual({ ok: false, error: su.SIGNUP_TOO_MANY });
+    for (let i = 0; i < 10; i++) expect((await ask(meta())).ok).toBe(true);
+    expect(await ask(meta()), "IP 를 바꿔도 15건을 넘었습니다").toEqual({ ok: false, error: su.SIGNUP_TOO_MANY });
+  });
+
+  it("재발송도 IP 제한에 들어가고 감사 기록을 남긴다", async () => {
+    const m = meta();
+    const r = await su.requestSignUpCode({ email: mail("resend-audit"), password: PW, boothName: "x" }, m);
+    if (!r.ok) throw new Error(r.error);
+    await owner`UPDATE signup_challenge SET last_sent_at = now() - interval '2 minutes' WHERE email = ${mail("resend-audit")}`;
+    expect(await su.resendSignUpCode(r.challengeToken, m)).not.toBeNull();
+    const [row] = await owner<{ n: number }[]>`SELECT count(*)::int AS n FROM audit_log WHERE ip = ${m.ip} AND action = 'auth.signup_code_resent'`;
+    expect(row?.n).toBe(1);
   });
 
   it("같은 코드를 동시에 두 번 보내도 부스는 하나만 생긴다", async () => {
@@ -163,6 +179,8 @@ describe.skipIf(!HAS_DB)("가입 이메일 코드 — 실 DB, 발송 없음", { 
     await request("rls-other");
     const rows = (await withBooth(boothContext(s!), (tx) => tx.execute(sql`SELECT count(*)::int AS c FROM signup_challenge`))) as unknown as { c: number }[];
     expect(rows[0]?.c).toBe(0);
+    // 대체 판단 함수도 system 문맥이 아니면 거부한다
+    await expect(withBooth(boothContext(s!), (tx) => tx.execute(sql`SELECT signup_booth_replaceable(${s!.boothId})`))).rejects.toThrow();
   });
 
   /* ── 예전 방식의 인증 안 된 계정 ─────────────────────────────── */
@@ -204,6 +222,10 @@ describe.skipIf(!HAS_DB)("가입 이메일 코드 — 실 DB, 발송 없음", { 
   it.each([
     ["이용권 기록", (b: string) => owner`INSERT INTO subscription (booth_id, plan, status, period_start, period_end, provider) VALUES (${b}, 'test', 'expired', now() - interval '2 days', now() - interval '1 day', 'manual')`],
     ["팀원", (b: string) => owner`INSERT INTO account (booth_id, email, password_hash, role, name) VALUES (${b}, ${`su-${RUN}-staff-${b}@example.invalid`}, 'h', 'staff', 's')`],
+    ["영업일", (b: string) => owner`INSERT INTO business_day (booth_id, service_date) VALUES (${b}, '2025-01-01')`],
+    ["정지 상태", (b: string) => owner`UPDATE booth SET status = 'suspended' WHERE id = ${b}`],
+    ["업로드한 QR 이미지", (b: string) => owner`UPDATE booth SET qr_image_url = 'https://example.invalid/qr.png' WHERE id = ${b}`],
+    ["업로드한 메뉴 이미지", (b: string) => owner`UPDATE menu_item SET image_url = 'https://example.invalid/m.png' WHERE booth_id = ${b}`],
   ])("%s 이 있는 인증 안 된 부스는 대체하지 않는다 — 이미 가입된 이메일", async (_label, add) => {
     const who = `keep-${randomUUID().slice(0, 6)}`;
     const oldBooth = await legacyBooth(who);

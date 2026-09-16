@@ -119,13 +119,13 @@ describe("부스 격리 — 소스 규칙", () => {
     expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual(["processDue", "restore"]);
   });
 
-  it("인증의 격리 예외는 문서화된 여섯 개뿐이다", () => {
+  it("인증의 격리 예외는 문서화된 일곱 개뿐이다", () => {
     const src = readFileSync(join(ROOT, "lib/auth/system.ts"), "utf8");
     const list = src.match(/AUTH_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
     const names = [...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
     // 여기를 고쳐야 한다면 먼저 02_설계.md §4 에 withBooth 로 안 되는 이유를 쓴다
-    // 2026-09-16 D-092 — 가입이 코드 요청·확인으로 나뉘고 링크 인증 둘이 빠졌다 (DECISIONS.md D-092)
-    expect(names).toEqual(["confirmSignUp", "logIn", "requestPasswordReset", "requestSignUpCode", "resetPassword", "resolveSession"]);
+    // 2026-09-16 D-092 — 가입이 코드 요청·재발송·확인으로 나뉘고 링크 인증 둘이 빠졌다 (DECISIONS.md D-092)
+    expect(names).toEqual(["confirmSignUp", "logIn", "requestPasswordReset", "requestSignUpCode", "resendSignUpCode", "resetPassword", "resolveSession"]);
 
     // authSystem 은 lib/auth 밖에서 쓰지 않는다
     const outside = files

@@ -33,7 +33,7 @@ export function LeaveGuard({ dirty }: { dirty: boolean }) {
       if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) return;
       const url = new URL(link.href, window.location.href);
       if (url.origin !== window.location.origin) return;
-      if (url.pathname === window.location.pathname && url.hash) return; // 같은 화면 안 이동
+      if (url.pathname === window.location.pathname && url.search === window.location.search) return; // 같은 화면(앵커·자기 자신)
       event.preventDefault();
       event.stopPropagation();
       setTarget(url.pathname + url.search + url.hash);

@@ -39,9 +39,9 @@ PR 생성·머지·배포는 사용자 몫이다.
 |---|---|
 | 설계 문서 · 목업 | 완료 — 화면 25개 · 목업 40개(아트보드 91) |
 | 프로젝트 뼈대 | 완료 — 빌드 통과 · 라우트 목록은 `claude/docs/전체구조_코드.md` §4 |
-| DB 스키마 | 테이블 정의 정본은 `lib/db/schema.ts` · SQL 은 `drizzle/0000`~`0015` (빈 DB 재현 가능 · 적용 이력 `schema_migration`) · 개발 DB `boothbell-dev` baseline 완료 (2026.09.14) · `0011`~`0014` 적용 · **`0015` 적용 (2026.09.16 · 적용 전 백업·스냅숏 대조 · 데이터 손실 0)** |
+| DB 스키마 | 테이블 정의 정본은 `lib/db/schema.ts` · SQL 은 `drizzle/0000`~`0017` (빈 DB 재현 가능 · 적용 이력 `schema_migration`) · 개발 DB `boothbell-dev` baseline 완료 (2026.09.14) · `0011`~`0014` 적용 · **`0015` 적용 (2026.09.16 · 적용 전 백업·스냅숏 대조 · 데이터 손실 0)** · `0017` 가입 코드(D-092) **운영 미적용** |
 | RLS 정책 | 정책 수 정본은 `scripts/lib/migrations.ts` 의 `EXPECTED_POLICIES` · 격리 테스트 `tests/isolation.test.ts` · 최소권한 `tests/rls-least-privilege.test.ts` · 경화 `tests/rls-hardening.test.ts` · 읽기 전용 점검 `npm run db:status` |
-| 인증 | **완료** (2026.09.10) — A1 가입 · A2 로그인 · A3 재설정(Resend) · `/app` 보호 · 흐름 테스트 12개 · 관리자 2단계는 **이메일 6자리 코드** (2026.09.16 · D-091 · 배포·운영 적용·관리자 1명 등록·첫 로그인 확인 완료) |
+| 인증 | **완료** (2026.09.10) — A1 가입(2026.09.16 D-092 메일 6자리 코드 · A4 없앰) · A2 로그인(실패 이유 구분) · A3 재설정(Resend) · `/app` 보호 · 흐름 테스트 12개 · 관리자 2단계는 **이메일 6자리 코드** (2026.09.16 · D-091 · 배포·운영 적용·관리자 1명 등록·첫 로그인 확인 완료) |
 | UI 컴포넌트 | **15개** — 자체 6 + shadcn 9 · 쓰지 않던 drawer·tabs·table·chart·collapsible 은 2026.09.14 제거 |
 | API | `app/api/` — health · health/jobs(외부 heartbeat) · 그로블 웹훅 · cron 6종 (`vercel.json` · 실행마다 `ops_job_run`) · 그 밖에 `/app/report/export` · `/k/status` |
 | 운영 준비 | 2026.09.15 `develop` 병합 — 브라우저 E2E · 관리자 런북 · 보존 기한 파기·경보 · 복구 도구 · 출시 게이트 (`10-operations.md` §3.6 · §4.4 · §10 · §11) · 2026.09.16 `main` 배포·운영 DB 적용 완료 · **경보 채널·외부 heartbeat·Resend 도메인 인증은 사용자 대기** · 관리자 1명 등록 완료(2026.09.16) → `claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_운영_검증_관리자_보존_복구!/04_작업완료_보고서.md` |

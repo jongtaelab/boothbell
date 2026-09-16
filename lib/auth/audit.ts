@@ -21,6 +21,7 @@ export type AuthAction =
   | "auth.email_verified"
   /** 가입 코드 요청 (0017 · D-092). 가입 전이라 계정·부스가 없다 — IP 만 남는다 */
   | "auth.signup_code_requested"
+  | "auth.signup_code_resent"
   /** 예전 방식의 인증 안 된 owner 부스를 같은 이메일 재가입이 대체했다 */
   | "auth.signup_replaced_unverified"
   /** 비밀번호는 맞았지만 이메일 인증이 안 된 계정 — 세션을 만들지 않는다. 실패 횟수 제한에는 넣지 않는다 */

@@ -93,6 +93,8 @@ GRANT UPDATE (code_hash,attempts,sent_count,last_sent_at,used_at,revoked_at) ON 
 REVOKE ALL ON signup_challenge FROM boothbell_app;
 GRANT SELECT, INSERT, DELETE ON signup_challenge TO boothbell_app;
 GRANT UPDATE (code_hash, attempts, sent_count, last_sent_at, used_at, revoked_at) ON signup_challenge TO boothbell_app;
+-- 재가입이 예전 미인증 부스를 대체해도 되는지 — RLS 에 가려지지 않게 함수가 판단한다 (0017)
+GRANT EXECUTE ON FUNCTION signup_booth_replaceable(uuid) TO boothbell_app;
 GRANT EXECUTE ON FUNCTION require_live_admin(uuid) TO boothbell_app;
 -- 슈퍼어드민 정책이 부르는 살아 있는 세션 확인 (0011 · 2026-09-15). 정책 식은 호출자 권한으로 실행된다.
 GRANT EXECUTE ON FUNCTION app_superadmin_live() TO boothbell_app;

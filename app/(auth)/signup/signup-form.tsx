@@ -4,7 +4,8 @@
  *   ① 부스 이름 · 이메일 · 비밀번호 → "인증 코드 받기"
  *   ② 메일로 받은 6자리 코드 → "가입 완료" (그때 부스·계정이 생긴다)
  *
- * ★ ① 폼은 ② 에서도 **숨겨 둔 채 살려 둔다** — "이메일 다시 입력" 을 누르면 비밀번호까지 그대로 돌아온다.
+ * ★ ① 의 입력값은 **상태로 쥔다(controlled).** React 19 는 action 이 끝나면 비제어 폼을 비운다 —
+ *   그러면 "이메일 다시 입력" 이나 실패 뒤에 입력한 내용이 사라진다. 비밀번호도 되돌리지 않고 화면에만 남긴다.
  * ★ 입력한 게 있으면 나가기 전에 묻는다 (LeaveGuard). ② 단계도 가입이 끝나지 않았으니 묻는다.
  */
 import { useActionState, useEffect, useState, useTransition } from "react";
@@ -18,21 +19,26 @@ import { Field } from "../_components/field";
 import { LeaveGuard } from "../_components/leave-guard";
 import { PasswordField } from "../_components/password-field";
 
-/** lib/auth/email-code.ts SIGNUP_CODE_RESEND_SECONDS 와 같다 (서버가 다시 확인한다) */
-const RESEND_SECONDS = 60;
-
-type Sent = { email: string };
+type Sent = { email: string; resendSeconds: number };
+type Values = { boothName: string; email: string; password: string };
+const EMPTY: Values = { boothName: "", email: "", password: "" };
 
 export function SignUpForm() {
   const [sent, setSent] = useState<Sent | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [values, setValues] = useState<Values>(EMPTY);
+  const dirty = Object.values(values).some((v) => v.trim() !== "");
+  const bind = (name: keyof Values) => ({
+    name,
+    value: values[name],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setValues((prev) => ({ ...prev, [name]: e.target.value })),
+  });
   const [state, action, pending] = useActionState(
     async (prev: SignUpCodeState | null, fd: FormData) => {
       const r = await requestSignUpCodeAction(prev, fd);
       if (r.ok) {
         setNotice(null);
-        setSent({ email: r.email });
+        setSent({ email: r.email, resendSeconds: r.resendSeconds });
       }
       return r;
     },
@@ -49,23 +55,19 @@ export function SignUpForm() {
         hidden={sent !== null}
         className="space-y-4"
         noValidate
-        onChange={(e) => {
-          const form = e.currentTarget;
-          setDirty(Array.from(form.elements).some((el) => el instanceof HTMLInputElement && el.value.trim() !== ""));
-        }}
       >
         {notice && <Banner tone="danger">{notice}</Banner>}
         {failed && !failed.field && <Banner tone="danger">{failed.error}</Banner>}
-        <Field label="부스 이름" name="boothName" defaultValue={failed?.boothName} error={err("boothName")}
+        <Field label="부스 이름" {...bind("boothName")} error={err("boothName")}
           placeholder="예) 컴공 떡볶이" maxLength={40} required autoComplete="organization" />
-        <Field label="이메일" name="email" type="email" defaultValue={failed?.email} error={err("email")}
+        <Field label="이메일" type="email" {...bind("email")} error={err("email")}
           hint="인증 코드를 이 주소로 보냅니다" required autoComplete="email" inputMode="email" />
         {failed?.emailTaken && (
           <p className="-mt-2 text-sm">
             <Link href="/login" className="font-semibold text-brand-700 underline-offset-2 hover:underline">로그인하러 가기</Link>
           </p>
         )}
-        <PasswordField label="비밀번호" name="password" error={err("password")}
+        <PasswordField label="비밀번호" {...bind("password")} error={err("password")}
           hint="10자 이상" minLength={10} maxLength={128} required autoComplete="new-password" />
         <Button type="submit" size="lg" className="w-full" loading={pending} loadingText="코드 보내는 중">
           인증 코드 받기
@@ -74,6 +76,7 @@ export function SignUpForm() {
       {sent && (
         <CodeStep
           email={sent.email}
+          resendSeconds={sent.resendSeconds}
           onRestart={(message) => {
             setNotice(message);
             setSent(null);
@@ -84,7 +87,9 @@ export function SignUpForm() {
   );
 }
 
-function CodeStep({ email, onRestart }: { email: string; onRestart: (message: string | null) => void }) {
+function CodeStep({ email, resendSeconds, onRestart }: {
+  email: string; resendSeconds: number; onRestart: (message: string | null) => void;
+}) {
   const [state, action, pending] = useActionState(
     async (prev: ConfirmSignUpState | null, fd: FormData) => {
       const r = await confirmSignUpAction(prev, fd);
@@ -93,7 +98,7 @@ function CodeStep({ email, onRestart }: { email: string; onRestart: (message: st
     },
     null,
   );
-  const [left, setLeft] = useState(RESEND_SECONDS);
+  const [left, setLeft] = useState(resendSeconds);
   const [resent, setResent] = useState(false);
   const [busy, startBusy] = useTransition();
 
@@ -139,7 +144,7 @@ function CodeStep({ email, onRestart }: { email: string; onRestart: (message: st
             startBusy(async () => {
               await resendSignUpCodeAction();
               setResent(true);
-              setLeft(RESEND_SECONDS);
+              setLeft(resendSeconds);
             })
           }
         >
