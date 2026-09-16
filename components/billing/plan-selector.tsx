@@ -21,6 +21,7 @@ import { FESTIVAL_PLANS, PLAN_COMMON_FEATURES, festivalPlanByKey, formatWon, typ
 import { festivalPeriodLabel } from "@/lib/billing/period";
 import type { EntitlementStatus } from "@/lib/policy";
 import { PlanCard } from "./plan-card";
+import { startCheckoutAction } from "@/app/plans/actions";
 
 const ACTIVE = new Set<EntitlementStatus>(["active", "grace", "cancelled-valid", "pilot"]);
 
@@ -29,19 +30,39 @@ export function PlanSelector({
   role,
   emailVerified,
   entitlement,
+  payablePlans = [],
 }: {
   minDate: string;
   role: "owner" | "staff";
   emailVerified: boolean;
   entitlement: EntitlementStatus;
+  /** 그로블 결제창 매핑이 갖춰진 플랜. 비어 있으면 결제는 아직 열리지 않는다 (서버가 정본). */
+  payablePlans?: FestivalPlanKey[];
 }) {
   const [startDate, setStartDate] = useState("");
   const [selectedKey, setSelectedKey] = useState<FestivalPlanKey | "">("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const selectedPlan = useMemo(() => festivalPlanByKey(selectedKey), [selectedKey]);
   const periodLabel = selectedPlan ? festivalPeriodLabel(startDate, selectedPlan.days) : null;
   const hasCurrentAccess = ACTIVE.has(entitlement);
   const canChoose = role === "owner" && !hasCurrentAccess;
   const readyToReview = canChoose && emailVerified && Boolean(periodLabel && selectedPlan);
+  const payable = Boolean(selectedPlan && payablePlans.includes(selectedPlan.key));
+
+  async function goToCheckout() {
+    if (!selectedPlan || pending) return;
+    setPending(true);
+    setError(null);
+    const result = await startCheckoutAction({ planKey: selectedPlan.key, startDate });
+    if (!result.ok) {
+      setError(result.error);
+      setPending(false);
+      return;
+    }
+    // 결제창은 그로블에 있다. 주소는 서버가 만든 것만 쓴다.
+    window.location.assign(result.url);
+  }
 
   return (
     <div>
@@ -141,11 +162,18 @@ export function PlanSelector({
                   <div className="mt-3 flex justify-between gap-4"><dt className="text-ink-500">가격</dt><dd className="font-semibold text-ink-900">{selectedPlan ? formatWon(selectedPlan.price) : "—"}</dd></div>
                 </dl>
                 <Banner tone="info">결제는 그로블 결제창에서 진행됩니다. 결제 확인이 끝날 때까지 다시 결제하지 마세요.</Banner>
+                {error && <Banner tone="warn">{error}</Banner>}
                 <DialogFooter>
                   <DialogClose asChild><Button type="button" variant="ghost">다시 선택</Button></DialogClose>
-                  <Button type="button" disabled>
-                    <ExternalLink size={17} aria-hidden /> 그로블 연동 후 결제 가능
-                  </Button>
+                  {payable ? (
+                    <Button type="button" onClick={goToCheckout} disabled={pending}>
+                      <ExternalLink size={17} aria-hidden /> {pending ? "결제창을 여는 중…" : "그로블에서 결제하기"}
+                    </Button>
+                  ) : (
+                    <Button type="button" disabled>
+                      <ExternalLink size={17} aria-hidden /> 결제 준비 중
+                    </Button>
+                  )}
                 </DialogFooter>
               </DialogContent>
             </Dialog>

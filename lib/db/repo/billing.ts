@@ -182,3 +182,63 @@ export async function markEventRetry(tx: Tx, id: string, errorCode: string): Pro
     WHERE id = ${id}
   `);
 }
+
+/* ── 결제 시작 (owner 문맥) ─────────────────────────────────── */
+
+/** 지금 부스의 이용권 판정 재료. withBooth 안에서만 부른다 — RLS 가 현재 부스만 준다. */
+export async function currentEntitlement(tx: Tx): Promise<{
+  isDemo: boolean;
+  demoExpiresAt: Date | null;
+  subscription: { status: "active" | "grace" | "expired" | "cancelled"; periodEnd: Date; graceUntil: Date | null } | null;
+}> {
+  const boothRows = await tx.execute(sql`SELECT is_demo, demo_expires_at FROM booth LIMIT 1`);
+  const info = (boothRows as unknown as { is_demo: boolean; demo_expires_at: string | null }[])[0];
+  const subRows = await tx.execute(sql`
+    SELECT status::text AS status, period_end, grace_until FROM subscription ORDER BY created_at DESC LIMIT 1
+  `);
+  const sub = (subRows as unknown as { status: string; period_end: string; grace_until: string | null }[])[0];
+  return {
+    isDemo: Boolean(info?.is_demo),
+    demoExpiresAt: info?.demo_expires_at ? new Date(info.demo_expires_at) : null,
+    subscription: sub
+      ? {
+          status: sub.status as "active" | "grace" | "expired" | "cancelled",
+          periodEnd: new Date(sub.period_end),
+          graceUntil: sub.grace_until ? new Date(sub.grace_until) : null,
+        }
+      : null,
+  };
+}
+
+/** 아직 결과를 모르는 결제. 있으면 새 결제를 시작하지 않는다. */
+export async function findOpenCheckout(tx: Tx): Promise<{ id: string; expires_at: string } | null> {
+  const rows = await tx.execute(sql`
+    SELECT id, expires_at FROM billing_checkout
+    WHERE status IN ('created', 'opened') ORDER BY created_at DESC LIMIT 1
+  `);
+  return (rows as unknown as { id: string; expires_at: string }[])[0] ?? null;
+}
+
+/** 결제 의도를 만든다. booth_id 는 넣지 않는다 — RLS 컨텍스트의 부스가 곧 이 행의 부스다. */
+export async function createCheckout(tx: Tx, e: {
+  accountId: string;
+  planKey: string;
+  expectedAmount: number;
+  currency: string;
+  festivalStart: string;
+  periodStart: string;
+  periodEnd: string;
+  referenceHash: string;
+  expiresAt: string;
+}): Promise<{ id: string; expires_at: string }> {
+  const rows = await tx.execute(sql`
+    INSERT INTO billing_checkout
+      (booth_id, account_id, plan_key, expected_amount, currency, festival_start,
+       period_start, period_end, reference_hash, expires_at)
+    VALUES (current_setting('app.booth_id', true)::uuid, ${e.accountId}, ${e.planKey}, ${e.expectedAmount},
+            ${e.currency}, ${e.festivalStart}::date, ${e.periodStart}::timestamptz, ${e.periodEnd}::timestamptz,
+            ${e.referenceHash}, ${e.expiresAt}::timestamptz)
+    RETURNING id, expires_at
+  `);
+  return (rows as unknown as { id: string; expires_at: string }[])[0]!;
+}
