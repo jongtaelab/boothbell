@@ -1,0 +1,56 @@
+{
+  "id": "evt_test_a1b2c3d4e5f60718293a4b5c",
+  "type": "payment.completed",
+  "version": "2026-04-30",
+  "occurredAt": "2026-04-20T14:22:11+09:00",
+  "data": {
+    "object": {
+      "merchantUid": "test_merchant_0001",
+      "sellerReference": "bb_9TQ3n-Xk2pL0aZs7vRuYbG",
+      "buyer": {
+        "type": "MEMBER",
+        "displayName": "테스트 구매자",
+        "email": "test@buyer.example",
+        "phoneNumber": "01000000000"
+      },
+      "content": {
+        "id": "test_content_0001",
+        "title": "부스벨 축제권",
+        "type": "DOCUMENT",
+        "paymentType": "ONE_TIME",
+        "inputMode": "NORMAL"
+      },
+      "options": [
+        {
+          "optionId": "test_option_0001",
+          "name": "기본 옵션",
+          "description": "테스트용 기본 옵션",
+          "quantity": 1,
+          "unitOriginalPrice": 19900,
+          "unitDiscountedPrice": 19900,
+          "discount": { "type": "AMOUNT", "value": 0 },
+          "additionalOptions": [],
+          "subtotal": 19900
+        }
+      ],
+      "pricing": {
+        "currency": "KRW",
+        "originalAmount": 19900,
+        "optionDiscountAmount": 0,
+        "shippingFee": 0,
+        "finalAmount": 19900,
+        "couponDiscountAmount": 0
+      },
+      "paymentMethod": {
+        "type": "CARD",
+        "cardName": "테스트카드",
+        "maskedCardNumber": "1234-****-****-5678"
+      },
+      "questionAnswers": [
+        { "question": "부스 이름", "answer": "테스트 주점" }
+      ],
+      "payment": { "purchasedAt": "2026-04-20T14:22:11+09:00" },
+      "trackingLink": { "code": "x5w7s62u", "name": "인스타그램 광고" }
+    }
+  }
+}

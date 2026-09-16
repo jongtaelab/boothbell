@@ -3,19 +3,21 @@ import Link from "next/link";
 import { CreditCard } from "lucide-react";
 import { PageHeader, PageShell } from "@/components/app";
 import { Banner, Card } from "@/components/ui";
-import { boothContext, requireOwner } from "@/lib/auth";
-import { withBooth } from "@/lib/db/tx";
-import { festivalPlanByKey } from "@/lib/billing/plans";
-import { latestSubscription } from "@/lib/subscription";
+import { requireOwner } from "@/lib/auth";
+import { festivalPlanByKey, formatWon } from "@/lib/billing/plans";
+import { billingOverview } from "@/lib/domain/billing";
 
 export const metadata: Metadata = { title: "내 이용권" };
 
-const STATUS = {
+const STATUS: Record<string, string> = {
   active: "사용 중",
   grace: "결제 확인 필요",
   expired: "이용 종료",
   cancelled: "종료 예정",
-} as const;
+};
+
+/** 모르는 상태 값이 와도 화면이 깨지지 않게 한다. */
+const statusLabel = (status: string) => STATUS[status] ?? "상태 확인 중";
 
 const DATE = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
@@ -34,7 +36,9 @@ function planName(plan: string) {
 
 export default async function AccountBillingPage() {
   const session = await requireOwner();
-  const current = await withBooth(boothContext(session), (tx) => latestSubscription(tx));
+  const overview = await billingOverview(session);
+  const current = overview.subscription;
+  const waiting = overview.view === "pending" || overview.view === "delayed";
 
   return (
     <PageShell>
@@ -50,7 +54,7 @@ export default async function AccountBillingPage() {
         <Card className="p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold text-brand-700">{STATUS[current.status]}</p>
+              <p className="text-sm font-semibold text-brand-700">{statusLabel(current.status)}</p>
               <h2 className="mt-1 text-xl font-bold text-ink-900">{planName(current.plan)}</h2>
             </div>
             <span className="rounded-full bg-ink-50 px-3 py-1 text-xs font-semibold text-ink-600">1회 이용권</span>
@@ -60,6 +64,44 @@ export default async function AccountBillingPage() {
             <div className="flex justify-between gap-4 py-4"><dt className="text-ink-500">종료</dt><dd className="text-right font-semibold text-ink-900">{DATE.format(current.periodEnd)}</dd></div>
             <div className="flex justify-between gap-4 py-4"><dt className="text-ink-500">결제 서비스</dt><dd className="font-semibold text-ink-900">{current.provider === "groble" ? "그로블" : current.provider}</dd></div>
           </dl>
+        </Card>
+      )}
+
+      {waiting && (
+        <Banner tone="warn" className="mt-5">
+          결제 확인이 진행 중입니다. <strong>다시 결제하지 마세요.</strong>
+          {overview.requestCode && <> 문의 번호 <span className="font-mono font-semibold">{overview.requestCode}</span></>}
+        </Banner>
+      )}
+      {overview.view === "conflict" && (
+        <Banner tone="warn" className="mt-5">
+          결제 금액이나 상품이 예상과 달라 이용권을 자동으로 열지 않았습니다. 확인 중이니 다시 결제하지 마세요.
+          {overview.requestCode && <> 문의 번호 <span className="font-mono font-semibold">{overview.requestCode}</span></>}
+        </Banner>
+      )}
+      {overview.view === "refund_pending" && (
+        <Banner tone="info" className="mt-5">
+          환불 요청을 확인하고 있습니다. 환불이 끝나기 전까지는 이용권을 그대로 쓸 수 있습니다.
+        </Banner>
+      )}
+
+      {overview.transactions.length > 0 && (
+        <Card className="mt-5 p-5 sm:p-6">
+          <h2 className="text-lg font-bold text-ink-900">결제 내역</h2>
+          <p className="mt-1 text-sm text-ink-600">부스벨이 남기는 것은 금액과 시각뿐입니다. 카드 정보는 저장하지 않습니다.</p>
+          <ul className="mt-4 divide-y divide-ink-200 border-y border-ink-200 text-sm">
+            {overview.transactions.map((row) => (
+              <li key={row.id} className="flex items-center justify-between gap-4 py-4">
+                <div>
+                  <p className="font-semibold text-ink-900">{row.kind === "refund" ? "환불" : "결제"}</p>
+                  <p className="mt-1 text-ink-500">{DATE.format(new Date(row.occurredAt))}</p>
+                </div>
+                <span className={`font-semibold ${row.kind === "refund" ? "text-danger" : "text-ink-900"}`}>
+                  {row.kind === "refund" ? "-" : ""}{formatWon(row.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 

@@ -265,7 +265,16 @@ export const legalBillingRecord = pgTable("legal_billing_record", {
   periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
   retentionUntil: timestamp("retention_until", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("legal_billing_retention_idx").on(t.retentionUntil)]);
+  /* 0016 — 거래 단위 보존. 결제 원장이 없던 과거 행은 NULL 이다. */
+  kind:        text("kind"),                  // payment · refund
+  amount:      integer("amount"),
+  currency:    text("currency"),
+  merchantUid: text("merchant_uid"),
+  occurredAt:  timestamp("occurred_at", { withTimezone: true }),
+}, (t) => [
+  index("legal_billing_retention_idx").on(t.retentionUntil),
+  index("legal_billing_txn_idx").on(t.withdrawalRequestId, t.provider, t.providerRef),
+]);
 
 /* ── Kiosk : 손님 기기. 계정이 아니라 기기 토큰이다 ──────────── */
 export const kiosk = pgTable("kiosk", {
@@ -445,9 +454,89 @@ export const webhookEvent = pgTable("webhook_event", {
   processedAt: timestamp("processed_at", { withTimezone: true }),
   error:       text("error"),
   receivedAt:  timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  /* 0016 — 공식 봉투 필드와 처리 상태. 기존 행과 호환되도록 전부 nullable. */
+  eventVersion:   text("event_version"),
+  occurredAt:     timestamp("occurred_at", { withTimezone: true }),
+  idempotencyKey: text("idempotency_key"),
+  bodySha256:     text("body_sha256"),
+  bodyBytes:      integer("body_bytes"),
+  attempts:       integer("attempts").notNull().default(0),
+  nextAttemptAt:  timestamp("next_attempt_at", { withTimezone: true }),
+  errorCode:      text("error_code"),
 }, (t) => [
   uniqueIndex("webhook_event_uq").on(t.provider, t.eventId),
   index("webhook_unprocessed_idx").on(t.processedAt),
+  uniqueIndex("webhook_event_idempotency_uq").on(t.provider, t.idempotencyKey).where(sql`idempotency_key IS NOT NULL`),
+  index("webhook_event_retry_idx").on(t.processedAt, t.nextAttemptAt).where(sql`processed_at IS NULL`),
+]);
+
+/* ── 결제 원장 (0016 · 그로블 결제 실연동) ─────────────────────
+ * billing_checkout    : 결제 버튼을 누른 한 번의 의도. 참조값은 해시로만 둔다
+ * billing_transaction : 결제·환불의 최소 원장. 고치지 않고 덧붙인다 (UPDATE·DELETE 권한 없음)
+ * email_outbox        : 거래성 메일 대기열 (문자 outbox 와 별개)
+ * 구매자 개인정보는 어디에도 넣지 않는다. */
+export const billingCheckout = pgTable("billing_checkout", {
+  id:      uuid("id").primaryKey().defaultRandom(),
+  boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  accountId: uuid("account_id").notNull(),
+  planKey: text("plan_key").notNull(),
+  expectedAmount: integer("expected_amount").notNull(),
+  currency: text("currency").notNull().default("KRW"),
+  festivalStart: date("festival_start").notNull(),
+  periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+  periodEnd:   timestamp("period_end", { withTimezone: true }).notNull(),
+  referenceHash: text("reference_hash").notNull(),
+  status:  text("status").notNull().default("created"), // created·opened·completed·cancelled·failed·conflict·expired·refunded
+  refundRequestedAt: timestamp("refund_requested_at", { withTimezone: true }),
+  merchantUid: text("merchant_uid"),
+  lastEventAt: timestamp("last_event_at", { withTimezone: true }),
+  expiresAt:   timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt:   timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:   timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("billing_checkout_reference_uq").on(t.referenceHash),
+  uniqueIndex("billing_checkout_merchant_uq").on(t.merchantUid).where(sql`merchant_uid IS NOT NULL`),
+  uniqueIndex("billing_checkout_open_uq").on(t.boothId).where(sql`status IN ('created', 'opened')`),
+  index("billing_checkout_booth_idx").on(t.boothId, t.createdAt),
+  index("billing_checkout_expiry_idx").on(t.status, t.expiresAt),
+]);
+
+export const billingTransaction = pgTable("billing_transaction", {
+  id:      uuid("id").primaryKey().defaultRandom(),
+  boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
+  checkoutId: uuid("checkout_id").references(() => billingCheckout.id, { onDelete: "set null" }),
+  subscriptionId: uuid("subscription_id").references(() => subscription.id, { onDelete: "set null" }),
+  provider: text("provider").notNull().default("groble"),
+  providerEventId: text("provider_event_id").notNull(),
+  merchantUid: text("merchant_uid").notNull(),
+  kind:   text("kind").notNull(),   // payment · refund
+  amount: integer("amount").notNull(),
+  currency: text("currency").notNull().default("KRW"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+  createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("billing_transaction_event_uq").on(t.provider, t.providerEventId),
+  index("billing_transaction_booth_idx").on(t.boothId, t.occurredAt),
+  index("billing_transaction_merchant_idx").on(t.merchantUid),
+]);
+
+export const emailOutbox = pgTable("email_outbox", {
+  id:      uuid("id").primaryKey().defaultRandom(),
+  boothId: uuid("booth_id").references(() => booth.id, { onDelete: "cascade" }),
+  accountId: uuid("account_id").notNull(),
+  template: text("template").notNull(),
+  dedupeKey: text("dedupe_key").notNull(),
+  payload: jsonb("payload").notNull().default(sql`'{}'::jsonb`),
+  status:  text("status").notNull().default("pending"), // pending·sending·sent·failed·skipped
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  providerMessageId: text("provider_message_id"),
+  lastErrorCode: text("last_error_code"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("email_outbox_dedupe_uq").on(t.template, t.dedupeKey),
+  index("email_outbox_pending_idx").on(t.status, t.nextAttemptAt),
 ]);
 
 /* ── SchemaMigration : db:setup 의 적용 이력 (drizzle/0000_migration_journal.sql) ──
@@ -501,5 +590,6 @@ export const boothRetention = pgTable("booth_retention", {
 export const schema = {
   booth, account, session, passwordReset, emailVerification, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, notificationOutbox, auditLog, webhookEvent,
+  billingCheckout, billingTransaction, emailOutbox,
   superAdmin, adminSession, adminRecoveryCode, adminEmailChallenge, schemaMigration, opsJobRun, opsAlert, boothRetention,
 };

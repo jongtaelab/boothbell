@@ -16,6 +16,9 @@ out/
 .codex/
 .vscode/
 
+# 작업용 git worktree — 저장소 안에 있지만 별도 체크아웃이다. 커밋하지 않는다 (2026-09-16)
+.claude/worktrees/
+
 # 브라우저 E2E 실패 산출물 (스크린샷·영상·trace) — 커밋하지 않는다
 test-results/
 playwright-report/

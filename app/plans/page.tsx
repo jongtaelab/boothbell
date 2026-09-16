@@ -7,6 +7,7 @@ import { getSession, boothContext } from "@/lib/auth";
 import { withBooth } from "@/lib/db/tx";
 import { booth } from "@/lib/db/repo";
 import { todayInSeoul } from "@/lib/billing/period";
+import { payablePlanKeys } from "@/lib/billing/catalog.server";
 import { logOutAction } from "../(auth)/actions";
 
 export const metadata: Metadata = {
@@ -68,6 +69,7 @@ export default async function PlansPage({
             role={session.role}
             emailVerified={session.emailVerified}
             entitlement={session.entitlement}
+            payablePlans={payablePlanKeys()}
           />
         </div>
 

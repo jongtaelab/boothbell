@@ -567,6 +567,51 @@ DROP POLICY IF EXISTS booth_retention_superadmin_read ON booth_retention;
 CREATE POLICY booth_retention_superadmin_read ON booth_retention FOR SELECT
   USING ((SELECT app_superadmin_live()));
 
+-- ── 결제 원장 : billing_checkout · billing_transaction · email_outbox (0016 · 2026-09-16) ──
+-- owner 는 자기 부스 것을 **읽기만** 한다. 상태 확정·금액 기록은 결제 처리(system)만 한다.
+-- staff 는 결제를 볼 수 없다 (금액·환불은 부스 대표의 정보다).
+ALTER TABLE "billing_checkout" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "billing_checkout" FORCE  ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS billing_checkout_owner_read ON "billing_checkout";
+CREATE POLICY billing_checkout_owner_read ON "billing_checkout" FOR SELECT
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
+DROP POLICY IF EXISTS billing_checkout_owner_insert ON "billing_checkout";
+CREATE POLICY billing_checkout_owner_insert ON "billing_checkout" FOR INSERT
+  WITH CHECK (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id)
+              AND account_id = app_account() AND status = 'created');
+DROP POLICY IF EXISTS billing_checkout_system ON "billing_checkout";
+CREATE POLICY billing_checkout_system ON "billing_checkout" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS billing_checkout_superadmin_read ON "billing_checkout";
+CREATE POLICY billing_checkout_superadmin_read ON "billing_checkout" FOR SELECT
+  USING ((SELECT app_superadmin_live()));
+
+ALTER TABLE "billing_transaction" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "billing_transaction" FORCE  ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS billing_transaction_owner_read ON "billing_transaction";
+CREATE POLICY billing_transaction_owner_read ON "billing_transaction" FOR SELECT
+  USING (app_actor() = 'account' AND app_account_role() = 'owner' AND is_my_booth(booth_id));
+-- 원장은 고치지 않는다. system 도 INSERT·SELECT 만 한다 (UPDATE·DELETE 정책 없음).
+DROP POLICY IF EXISTS billing_transaction_system_read ON "billing_transaction";
+CREATE POLICY billing_transaction_system_read ON "billing_transaction" FOR SELECT
+  USING (app_actor() = 'system');
+DROP POLICY IF EXISTS billing_transaction_system_insert ON "billing_transaction";
+CREATE POLICY billing_transaction_system_insert ON "billing_transaction" FOR INSERT
+  WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS billing_transaction_superadmin_read ON "billing_transaction";
+CREATE POLICY billing_transaction_superadmin_read ON "billing_transaction" FOR SELECT
+  USING ((SELECT app_superadmin_live()));
+
+-- 메일 대기열은 부스 화면에 노출하지 않는다. 보내는 쪽(system)만 보고 쓴다.
+ALTER TABLE "email_outbox" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "email_outbox" FORCE  ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS email_outbox_system ON "email_outbox";
+CREATE POLICY email_outbox_system ON "email_outbox" FOR ALL
+  USING (app_actor() = 'system') WITH CHECK (app_actor() = 'system');
+DROP POLICY IF EXISTS email_outbox_superadmin_read ON "email_outbox";
+CREATE POLICY email_outbox_superadmin_read ON "email_outbox" FOR SELECT
+  USING ((SELECT app_superadmin_live()));
+
 -- ── schema_migration : 적용 이력 (2026-09-14) ─────────────────────────────
 -- db:setup 이 소유자 연결로만 쓰고 읽는다. 앱 역할은 0002 에서 권한 자체를 회수한다.
 -- 정책이 하나도 없으면 db:setup 검사가 "정책 없는 테이블" 로 실패하므로 system 읽기만 둔다.

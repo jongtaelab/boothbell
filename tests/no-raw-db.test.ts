@@ -59,8 +59,12 @@ describe("부스 격리 — 소스 규칙", () => {
     const offenders: string[] = [];
     for (const file of walk(repoDir)) {
       const src = readFileSync(file, "utf8");
-      // createOrder 는 INSERT 시 booth_id 컬럼이 필요해 예외
-      if (/export async function (?!createOrder)\w+\([^)]*\bboothId\s*:/s.test(src)) {
+      // 예외 — INSERT 에 booth_id 컬럼이 필요한 곳
+      //   createOrder : 키오스크 주문 생성
+      //   결제 4종 (0016) : 웹훅에는 부스 문맥이 없다. booth_id 는 사람이 넘기는 값이 아니라
+      //     **잠근 billing_checkout 행에서 읽은 값**이며, 호출 경로는 lib/billing/system.ts 하나뿐이다
+      const EXCEPT = "createOrder|recordTransaction|activateSubscription|cancelSubscription|queueEmail";
+      if (new RegExp(`export async function (?!(?:${EXCEPT})\\b)\\w+\\([^)]*\\bboothId\\s*:`, "s").test(src)) {
         offenders.push(relative(ROOT, file));
       }
     }
@@ -89,7 +93,7 @@ describe("부스 격리 — 소스 규칙", () => {
       "app/api/health/route.ts",             // DB 생존 확인
       "app/api/cron/purge-phones/route.ts",  // 전화번호 파기
       "app/api/cron/integrity/route.ts",     // 정합성 점검
-      "app/api/webhooks/groble/route.ts",    // 결제 웹훅
+      "lib/billing/system.ts",               // 결제 웹훅 수신·처리 전용 관문
     ]);
     const offenders = files
       .map((f) => relative(ROOT, f))

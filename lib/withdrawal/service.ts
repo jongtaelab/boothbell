@@ -185,9 +185,27 @@ export async function processDueWithdrawals(limit = 20): Promise<number> {
           }
         }
         if (req.scope === "booth") {
+          // 법정 보존 5년 (11-legal-privacy §4.2). 부스를 지우면 결제·이용권 기록이 함께 사라지므로
+          // 지우기 **직전에** 옮겨 둔다. 구매자 개인정보는 옮기지 않는다.
+          //  1) 이용권 기간 — 결제 원장이 없던 과거 이용권까지 남긴다
           await tx.execute(sql`INSERT INTO legal_billing_record (withdrawal_request_id, provider, provider_ref, plan, status, period_start, period_end, retention_until)
             SELECT ${req.id}, provider, provider_ref, plan, status::text, period_start, period_end, now() + interval '5 years'
-            FROM subscription WHERE booth_id=${req.booth_id} AND provider_ref IS NOT NULL ON CONFLICT DO NOTHING`);
+            FROM subscription s WHERE s.booth_id=${req.booth_id} AND s.provider_ref IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM legal_billing_record r
+                WHERE r.withdrawal_request_id=${req.id} AND r.provider=s.provider AND r.provider_ref=s.provider_ref)`);
+          //  2) 거래 단위 — 얼마를 받았고 얼마를 돌려줬는지 (0016 · 결정 #9 A안)
+          await tx.execute(sql`INSERT INTO legal_billing_record
+              (withdrawal_request_id, provider, provider_ref, plan, status, period_start, period_end, retention_until,
+               kind, amount, currency, merchant_uid, occurred_at)
+            SELECT ${req.id}, t.provider, t.provider_event_id,
+                   COALESCE(c.plan_key, 'unknown'), t.kind,
+                   COALESCE(c.period_start, t.occurred_at), COALESCE(c.period_end, t.occurred_at),
+                   now() + interval '5 years',
+                   t.kind, t.amount, t.currency, t.merchant_uid, t.occurred_at
+            FROM billing_transaction t LEFT JOIN billing_checkout c ON c.id = t.checkout_id
+            WHERE t.booth_id=${req.booth_id}
+              AND NOT EXISTS (SELECT 1 FROM legal_billing_record r
+                WHERE r.withdrawal_request_id=${req.id} AND r.provider=t.provider AND r.provider_ref=t.provider_event_id)`);
         }
         await tx.execute(sql`SELECT redact_withdrawal_audit(${req.account_id}, ${req.booth_id}, ${req.scope === "booth"})`);
         if (req.scope === "booth") await tx.execute(sql`DELETE FROM booth WHERE id=${req.booth_id}`);
