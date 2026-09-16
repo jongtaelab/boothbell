@@ -55,7 +55,7 @@ export function Pricing({ standalone = false }: { standalone?: boolean }) {
           <h3>주문부터 마감까지, 기본 기능은 함께.</h3>
           <p>메뉴 관리 · 입금 확인 · 조리 · 번호 호출 · 매출 기록</p>
           <small>손님 주문대금은 부스로 직접 들어갑니다. 부스벨 이용료와는 별개입니다.<br />{' '}
-            문자 사용권과 충전 상품은 현재 플랜에 포함하지 않습니다.</small>
+            준비 완료 문자 알림은 준비 중이며 현재 플랜에 포함하지 않습니다.</small>
         </div>
         <div className="pricing-links">
           {standalone ? <a className="pricing-more" href="/#features">기능 살펴보기 ↗</a> :
