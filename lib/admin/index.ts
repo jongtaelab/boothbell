@@ -1,5 +1,9 @@
-export { authenticateAdmin, requireAdmin } from "./auth";
-export { adminConfigured, clearAdminCookie, setAdminCookie } from "./session";
+export { startAdminLogin, finishAdminLogin, resendAdminLoginCode, requireAdmin } from "./auth";
+export type { AdminGrant, AdminChallenge, PendingAdminCode } from "./auth";
+export {
+  adminConfigured, clearAdminCookie, setAdminCookie,
+  setAdminChallengeCookie, readAdminChallengeCookie, clearAdminChallengeCookie,
+} from "./session";
 export { adminRead } from "./read";
 export * as adminData from "./data";
 

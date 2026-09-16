@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -6,12 +6,6 @@ import { allowDdl, hasOwnerDatabase, loadEnvLocal } from "./helpers/env";
 const browser=vi.hoisted(()=>({token:""}));
 vi.mock("next/headers",()=>({cookies:async()=>({get:()=>browser.token ? {value:browser.token} : undefined}),headers:async()=>({get:()=>null})}));
 loadEnvLocal();
-
-function otp(step:number) {
-  const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(step));
-  const digest=createHmac("sha1",Buffer.from("12345678901234567890")).update(counter).digest();
-  return String((digest.readUInt32BE(digest[digest.length-1]!&15)&0x7fffffff)%1000000).padStart(6,"0");
-}
 
 describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{timeout:30000},()=>{
   const adminId=randomUUID(), boothId=randomUUID(), otherBooth=randomUUID(), accountId=randomUUID();
@@ -29,9 +23,9 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     process.env.ADMIN_SESSION_SECRET ??= "isolated-admin-test-key-".repeat(3);
     owner=postgres(process.env.DIRECT_URL!,{max:1,prepare:false,onnotice:()=>{}});
     auth=await import("@/lib/admin/auth");session=await import("@/lib/admin/session");token=await import("@/lib/admin/token");tx=await import("@/lib/db/tx");
-    const {hashPassword}=await import("@/lib/auth/password");const {encrypt}=await import("@/lib/crypto");
+    const {hashPassword}=await import("@/lib/auth/password");
     passwordHash=await hashPassword(password);
-    await owner`INSERT INTO super_admin(id,email,password_hash,totp_secret_enc) VALUES(${adminId},${`${adminId}@example.invalid`},${passwordHash},${encrypt("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")})`;
+    await owner`INSERT INTO super_admin(id,email,password_hash) VALUES(${adminId},${`${adminId}@example.invalid`},${passwordHash})`;
     for (const id of [boothId,otherBooth]) await owner`INSERT INTO booth(id,name,slug,status) VALUES(${id},'관리자 검증',${id},'active')`;
     await owner`INSERT INTO account(id,booth_id,email,password_hash,role,name,email_verified) VALUES(${accountId},${boothId},${`${accountId}@example.invalid`},'test','owner','검증',true)`;
   });
@@ -45,25 +39,80 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     await owner.end();
     const {getSqlClient}=await import("@/lib/db/client");await getSqlClient().end({timeout:5});
   });
-  async function login(input:{totp?:string;recoveryCode?:string;password?:string}) {
-    return auth.authenticateAdmin({email:`${adminId}@example.invalid`,password:input.password??password,totp:input.totp??"",recoveryCode:input.recoveryCode},{ip:`test-${randomUUID()}`,userAgent:"test"});
+  /** 1단계. 비밀번호가 맞으면 challenge + 보낼 코드가, 복구 코드면 곧바로 세션이 돌아온다. */
+  async function start(input:{recoveryCode?:string;password?:string;ip?:string}) {
+    return auth.startAdminLogin({email:`${adminId}@example.invalid`,password:input.password??password,recoveryCode:input.recoveryCode},{ip:input.ip??`test-${randomUUID()}`,userAgent:"test"});
   }
-  it("비밀번호·OTP를 확인하고 같은 OTP 및 이전 서명 쿠키는 거부한다",async()=>{
-    const code=otp(Math.floor(Date.now()/30000));
-    expect(await login({password:"wrong",totp:code})).toBe(false);
-    const accepted=await login({totp:code});expect(accepted).not.toBe(false);
-    if (!accepted) throw new Error("login failed");
+  it("비밀번호가 맞아야 코드를 보내고, 코드 원문은 DB 에 남지 않는다",async()=>{
+    // 틀린 비밀번호로는 메일도 대기 상태도 만들지 않는다 — 아무나 메일을 쏘아 과금시킬 수 없다.
+    expect(await start({password:"wrong"})).toBe(false);
+    const [none]=await owner`SELECT count(*)::int AS n FROM admin_email_challenge WHERE admin_id=${adminId}`;
+    expect(none?.n).toBe(0);
+
+    const started=await start({});
+    if (started===false || started.kind!=="challenge") throw new Error("challenge expected");
+    expect(started.mail.code).toMatch(/^\d{6}$/);
+    expect(started.mail.to).toBe(`${adminId}@example.invalid`);
+    // 1단계만으로는 세션이 없다
+    const [pending]=await owner`SELECT * FROM admin_email_challenge WHERE admin_id=${adminId} AND used_at IS NULL AND revoked_at IS NULL`;
+    expect(pending).toBeDefined();
+    expect(pending!.purpose).toBe("login");
+    expect(JSON.stringify(pending)).not.toContain(started.mail.code);
+    expect(JSON.stringify(pending)).not.toContain(started.token);
+
+    const accepted=await auth.finishAdminLogin({challengeToken:started.token,code:started.mail.code},{ip:"test-code",userAgent:"test"});
+    if (accepted===false) throw new Error("login failed");
     const resolved=await session.resolveAdminSession(accepted.token);expect(resolved?.id).toBe(adminId);
-    expect(await login({totp:code})).toBe(false);
+    expect(accepted.notice.to).toBe(`${adminId}@example.invalid`);
+    // 같은 코드는 두 번 쓰이지 않는다
+    expect(await auth.finishAdminLogin({challengeToken:started.token,code:started.mail.code},{ip:"test-code",userAgent:"test"})).toBe(false);
     expect(await session.resolveAdminSession("old.payload.signature")).toBeNull();
     const [stored]=await owner`SELECT token_hash FROM admin_session WHERE id=${resolved!.sessionId}`;
     expect(stored?.token_hash).not.toBe(accepted.token);
   });
+
+  it("코드를 5회 틀리면 그 대기 상태를 폐기한다 · 만료된 코드는 거부한다",async()=>{
+    const started=await start({});
+    if (started===false || started.kind!=="challenge") throw new Error("challenge expected");
+    const wrong=started.mail.code==="000000" ? "111111" : "000000";
+    for (let i=0;i<5;i++) expect(await auth.finishAdminLogin({challengeToken:started.token,code:wrong},{ip:`test-wrong-${randomUUID()}`,userAgent:"test"})).toBe(false);
+    // 다섯 번째에서 폐기됐으므로 맞는 코드도 더는 통하지 않는다
+    expect(await auth.finishAdminLogin({challengeToken:started.token,code:started.mail.code},{ip:`test-wrong-${randomUUID()}`,userAgent:"test"})).toBe(false);
+    const [row]=await owner`SELECT attempts,revoked_at FROM admin_email_challenge WHERE challenge_hash=${token.hashAdminSecret(started.token,"challenge")}`;
+    expect(row?.attempts).toBe(5);expect(row?.revoked_at).not.toBeNull();
+
+    const fresh=await start({});
+    if (fresh===false || fresh.kind!=="challenge") throw new Error("challenge expected");
+    await owner`UPDATE admin_email_challenge SET expires_at=now()-interval '1 second' WHERE challenge_hash=${token.hashAdminSecret(fresh.token,"challenge")}`;
+    expect(await auth.finishAdminLogin({challengeToken:fresh.token,code:fresh.mail.code},{ip:`test-expired-${randomUUID()}`,userAgent:"test"})).toBe(false);
+  });
+
+  it("새 코드를 받으면 이전 코드는 죽고, 재발송은 60초·5회로 막는다",async()=>{
+    const first=await start({});
+    if (first===false || first.kind!=="challenge") throw new Error("challenge expected");
+    const second=await start({});
+    if (second===false || second.kind!=="challenge") throw new Error("challenge expected");
+    // 1단계를 다시 하면 앞의 대기 상태는 폐기된다 — 살아 있는 코드는 언제나 하나뿐이다
+    expect(await auth.finishAdminLogin({challengeToken:first.token,code:first.mail.code},{ip:`test-old-${randomUUID()}`,userAgent:"test"})).toBe(false);
+
+    // 방금 보냈으므로 재발송은 거절된다
+    expect(await auth.resendAdminLoginCode(second.token)).toBeNull();
+    await owner`UPDATE admin_email_challenge SET last_sent_at=now()-interval '61 seconds' WHERE challenge_hash=${token.hashAdminSecret(second.token,"challenge")}`;
+    const resent=await auth.resendAdminLoginCode(second.token);
+    expect(resent?.code).toMatch(/^\d{6}$/);
+    // 재발송하면 이전 코드는 즉시 무효, 새 코드로만 들어간다
+    expect(await auth.finishAdminLogin({challengeToken:second.token,code:second.mail.code},{ip:`test-resend-${randomUUID()}`,userAgent:"test"})).toBe(false);
+
+    await owner`UPDATE admin_email_challenge SET sent_count=5,last_sent_at=now()-interval '61 seconds',attempts=0,revoked_at=NULL WHERE challenge_hash=${token.hashAdminSecret(second.token,"challenge")}`;
+    expect(await auth.resendAdminLoginCode(second.token)).toBeNull();
+  });
+
   it("복구 코드 동시 사용은 한 번만 성공하고 기존 세션을 모두 폐기한다",async()=>{
     const code=token.newRecoveryCodes()[0]!;
     await owner`INSERT INTO admin_recovery_code(admin_id,code_hash) VALUES(${adminId},${token.hashAdminSecret(token.normalizeRecovery(code),"recovery")})`;
-    const results=await Promise.all([login({recoveryCode:code}),login({recoveryCode:code})]);
-    const successes=results.filter(row=>row!==false);expect(successes).toHaveLength(1);
+    // 복구 코드는 1단계에서 곧바로 세션이 된다 — 코드 메일을 기다리지 않는다
+    const results=await Promise.all([start({recoveryCode:code}),start({recoveryCode:code})]);
+    const successes=results.filter(row=>row!==false && row.kind==="session");expect(successes).toHaveLength(1);
     const resolved=await session.resolveAdminSession(successes[0]!.token);expect(resolved?.recovered).toBe(true);liveId=resolved!.sessionId;browser.token=successes[0]!.token;ctx.sessionTokenHash=resolved!.tokenHash;
     expect(resolved!.tokenHash).toBe(token.hashAdminSecret(successes[0]!.token,"session"));
     const [remaining]=await owner`SELECT count(*)::int AS n FROM admin_session WHERE admin_id=${adminId} AND revoked_at IS NULL`;
@@ -150,16 +199,20 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
   });
   it("복구 코드 재발급은 재인증 후 기존 코드를 전부 폐기한다",async()=>{
     const {rotateRecoveryCodes}=await import("@/lib/admin/recovery");
-    await owner`UPDATE super_admin SET last_totp_step=-1 WHERE id=${adminId}`;
+    const {requestAdminCode}=await import("@/lib/admin/reauth");
     const old=token.newRecoveryCodes()[0]!;
     await owner`INSERT INTO admin_recovery_code(admin_id,code_hash) VALUES(${adminId},${token.hashAdminSecret(token.normalizeRecovery(old),"recovery")})`;
-    const code=otp(Math.floor(Date.now()/30000));
-    expect(await rotateRecoveryCodes({password:"wrong",totp:code})).toBeNull();
-    const codes=await rotateRecoveryCodes({password,totp:code});expect(codes).toHaveLength(10);
-    expect(await rotateRecoveryCodes({password,totp:code})).toBeNull();
+    // 재확인 코드는 로그인한 관리자가 이 화면에서 직접 받는다 (메일은 보내지 않는다 — 코드가 반환값에 실려 온다)
+    const pending=await requestAdminCode("rotate_recovery");
+    expect(pending?.code).toMatch(/^\d{6}$/);
+    const code=pending!.code;
+    expect(await rotateRecoveryCodes({password:"wrong",code})).toBeNull();
+    const codes=await rotateRecoveryCodes({password,code});expect(codes).toHaveLength(10);
+    // 쓴 코드는 두 번 통하지 않는다
+    expect(await rotateRecoveryCodes({password,code})).toBeNull();
     const [remaining]=await owner`SELECT count(*)::int AS n FROM admin_recovery_code WHERE admin_id=${adminId} AND used_at IS NULL`;
     expect(remaining?.n).toBe(10);
-    expect(await login({recoveryCode:old})).toBe(false);
+    expect(await start({recoveryCode:old})).toBe(false);
     const logs=await owner`SELECT * FROM audit_log WHERE target_id=${adminId}`;
     expect(JSON.stringify(logs)).not.toContain(codes![0]);
   });
@@ -175,7 +228,12 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     await expect(tx.withSuperadmin({...ctx,superadminId:randomUUID()},t=>t.execute(sql`SELECT require_live_admin(${liveId}::uuid)`))).rejects.toThrow();
     const changed=await tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE booth SET status='closed' WHERE id=${boothId} RETURNING id`));
     expect(changed).toHaveLength(0);
-    await expect(tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE super_admin SET password_hash='forbidden' WHERE id=${adminId}`))).rejects.toThrow();
+    // 비밀번호 해시 교체는 system 문맥(lib/admin/reauth)만 할 수 있다.
+    // 앱 역할에 컬럼 권한은 있어도 RLS(admin_identity_auth_update)가 관리자 문맥을 0행으로 만든다.
+    const forbidden=await tx.withSuperadmin(ctx,t=>t.execute(sql`UPDATE super_admin SET password_hash='forbidden' WHERE id=${adminId} RETURNING id`));
+    expect(forbidden).toHaveLength(0);
+    const [intact]=await owner`SELECT password_hash FROM super_admin WHERE id=${adminId}`;
+    expect(intact?.password_hash).toBe(passwordHash);
   });
 
   // ADM-07 — 개별 폐기는 지정한 세션만, 전체 폐기는 현재 세션을 남긴다. 다른 관리자의 세션은 건드리지 못한다.
@@ -186,7 +244,7 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     const extra=[randomUUID(),randomUUID()];
     for (const id of extra) await owner`INSERT INTO admin_session(id,admin_id,token_hash,expires_at) VALUES(${id},${adminId},${token.hashAdminSecret(token.newAdminToken(),"session")},now()+interval '1 hour')`;
     const otherAdmin=randomUUID(), otherSession=randomUUID();
-    await owner`INSERT INTO super_admin(id,email,password_hash,totp_secret_enc) VALUES(${otherAdmin},${`${otherAdmin}@example.invalid`},'x','x')`;
+    await owner`INSERT INTO super_admin(id,email,password_hash) VALUES(${otherAdmin},${`${otherAdmin}@example.invalid`},'x')`;
     await owner`INSERT INTO admin_session(id,admin_id,token_hash,expires_at) VALUES(${otherSession},${otherAdmin},${token.hashAdminSecret(token.newAdminToken(),"session")},now()+interval '1 hour')`;
     try {
       const listed=(await listAdminSessions()).map(s=>s.id);
@@ -214,7 +272,7 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
   // ★ 성공하면 모든 세션을 폐기하므로 이 파일의 마지막에 둔다.
   it("ADM-03 5회 실패 뒤 15분 제한 · 계정 존재 여부를 드러내지 않는다",async()=>{
     const ip=`test-rate-${randomUUID()}`;
-    const attempt=(input:{email?:string;password?:string;recoveryCode?:string})=>auth.authenticateAdmin({email:input.email??`${adminId}@example.invalid`,password:input.password??password,totp:"000000",recoveryCode:input.recoveryCode},{ip,userAgent:"test"});
+    const attempt=(input:{email?:string;password?:string;recoveryCode?:string})=>auth.startAdminLogin({email:input.email??`${adminId}@example.invalid`,password:input.password??password,recoveryCode:input.recoveryCode},{ip,userAgent:"test"});
     expect(await attempt({email:`nobody-${randomUUID()}@example.invalid`,password:"wrong"})).toBe(false);
     for (let i=0;i<4;i++) expect(await attempt({password:"wrong"})).toBe(false);
     const code=token.newRecoveryCodes()[0]!;
@@ -225,7 +283,7 @@ describe.skipIf(!hasOwnerDatabase())("관리자 DB 인증·고권한 경계",{ti
     const [failed]=await owner`SELECT count(*)::int AS n FROM audit_log WHERE action='admin.login_failed' AND ip=${ip}`;
     expect(failed?.n).toBe(5);
     // 다른 IP 는 영향받지 않는다 — 같은 코드로 로그인된다
-    expect(await auth.authenticateAdmin({email:`${adminId}@example.invalid`,password,totp:"",recoveryCode:code},{ip:`test-rate-other-${randomUUID()}`,userAgent:"test"})).not.toBe(false);
+    expect(await auth.startAdminLogin({email:`${adminId}@example.invalid`,password,recoveryCode:code},{ip:`test-rate-other-${randomUUID()}`,userAgent:"test"})).not.toBe(false);
   });
 
 });

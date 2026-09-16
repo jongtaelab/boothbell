@@ -4,7 +4,7 @@
  * ★ 공유 테스트 DB 가 아니라 **이 테스트가 만든 빈 DB** 에서 돈다.
  *   bootstrap 은 "관리자가 한 명이라도 있으면 거부" 하므로, 다른 테스트 파일이 동시에 관리자 행을 넣으면
  *   결과가 흔들린다. CREATE DATABASE 가 필요해 일회용 DB(TEST_ALLOW_DDL=true)에서만 실행한다.
- * → claude/in-progress/2026-09-13_운영_검증_관리자_보존_복구/05_수용_시나리오.md ADM-01 · ADM-02
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_운영_검증_관리자_보존_복구!/05_수용_시나리오.md ADM-01 · ADM-02
  */
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -37,7 +37,8 @@ describe("관리자 상태 점검 — 순수 함수", () => {
 describe.skipIf(!hasOwnerDatabase() || !allowDdl())("관리자 운영 스크립트 — 빈 DB 에서 실제 실행", { timeout: 120_000 }, () => {
   const dbName = `bb_admin_ops_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   const email = `ops-${randomUUID().slice(0, 8)}@example.invalid`;
-  const totp = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  // 2026-09-16 (D-091): 등록에 인증 앱 비밀키를 더 받지 않는다. 옛 변수를 주면 멈춰야 한다.
+  const retiredTotp = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
   let admin: import("postgres").Sql;
   let target: import("postgres").Sql;
   let targetUrl: string;
@@ -60,7 +61,7 @@ describe.skipIf(!hasOwnerDatabase() || !allowDdl())("관리자 운영 스크립�
     return { code: out.status, stdout: out.stdout, stderr: out.stderr };
   }
 
-  const bootstrapEnv = () => ({ ADMIN_EMAIL: email, ADMIN_PASSWORD_HASH: passwordHash, ADMIN_TOTP_SECRET: totp });
+  const bootstrapEnv = () => ({ ADMIN_EMAIL: email, ADMIN_PASSWORD_HASH: passwordHash });
   const counts = async () => {
     const [row] = await target<{ admins: number; codes: number; audits: number }[]>`
       SELECT (SELECT count(*) FROM super_admin)::int AS admins,
@@ -104,7 +105,7 @@ describe.skipIf(!hasOwnerDatabase() || !allowDdl())("관리자 운영 스크립�
 
   it("설정 형식이 틀리면 파일도 DB 도 만들지 않는다", async () => {
     const path = join(workDir, "bad-config.txt");
-    const result = run("scripts/admin-bootstrap.ts", { ...bootstrapEnv(), ADMIN_TOTP_SECRET: "not-base32!" }, [path]);
+    const result = run("scripts/admin-bootstrap.ts", { ...bootstrapEnv(), ADMIN_EMAIL: "이메일아님" }, [path]);
     expect(result.code).toBe(1);
     expect(existsSync(path)).toBe(false);
     expect(await counts()).toEqual({ admins: 0, codes: 0, audits: 0 });
@@ -116,6 +117,14 @@ describe.skipIf(!hasOwnerDatabase() || !allowDdl())("관리자 운영 스크립�
     const result = run("scripts/admin-bootstrap.ts", bootstrapEnv(), [path]);
     expect(result.code).toBe(1);
     expect(readFileSync(path, "utf8")).toBe("다른 파일");
+    expect(await counts()).toEqual({ admins: 0, codes: 0, audits: 0 });
+  });
+
+  it("옛 ADMIN_TOTP_SECRET 을 주면 조용히 무시하지 않고 멈춘다", async () => {
+    const path = join(workDir, "retired.txt");
+    const result = run("scripts/admin-bootstrap.ts", { ...bootstrapEnv(), ADMIN_TOTP_SECRET: retiredTotp }, [path]);
+    expect(result.code).toBe(1);
+    expect(existsSync(path)).toBe(false);
     expect(await counts()).toEqual({ admins: 0, codes: 0, audits: 0 });
   });
 
@@ -131,12 +140,13 @@ describe.skipIf(!hasOwnerDatabase() || !allowDdl())("관리자 운영 스크립�
     const printed = result.stdout + result.stderr;
     for (const code of codes) expect(printed).not.toContain(code);
     expect(printed).not.toContain(email);
-    expect(printed).not.toContain(totp);
-    // DB 에는 복구 코드 원문도 TOTP 원문도 없다
+    // DB 에는 복구 코드 원문이 없고, 인증 앱 비밀키 자리는 비어 있다
     const dump = JSON.stringify(await target`SELECT * FROM super_admin`) + JSON.stringify(await target`SELECT * FROM admin_recovery_code`);
     for (const code of codes) expect(dump).not.toContain(code);
-    expect(dump).not.toContain(totp);
+    const [row] = await target`SELECT totp_secret_enc FROM super_admin`;
+    expect(row!.totp_secret_enc).toBeNull();
   });
+
 
   it("ADM-02 두 번째 등록은 거부되고 DB·새 출력 파일이 남지 않는다", async () => {
     const path = join(workDir, "second.txt");

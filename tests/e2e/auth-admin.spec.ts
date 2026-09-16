@@ -6,9 +6,10 @@
  * 관리자 로그인 성공은 이 파일에서 한 번만 한다.
  */
 import { expect, test } from "@playwright/test";
-import { ACTIONS, adminAs, callAction, signInAs, totpAt } from "./fixtures/actors";
+import { ACTIONS, adminAs, callAction, signInAs } from "./fixtures/actors";
 import {
-  boothFingerprint, closeDb, db, PASSWORD, seedAdmin, seedAdminSession, seedBooth, seedExpiredSession,
+  boothFingerprint, closeDb, db, PASSWORD, plantAdminEmailCode, seedAdmin, seedAdminSession, seedBooth,
+  seedExpiredSession, seedRecoveryCode,
   type SeedAdmin, type SeedBooth,
 } from "./fixtures/db";
 
@@ -29,7 +30,8 @@ test.describe("E2E-08 미인증 · 만료 · 이메일 미인증", () => {
     for (const path of ["/admin", "/admin/security", "/admin/audit", `/admin/booth/${booth.id}`]) {
       await page.goto(path);
       await page.waitForURL(/\/admin\/login$/);
-      await expect(page.getByRole("button", { name: "보안 로그인" })).toBeVisible();
+      // 1단계 화면 — 비밀번호를 확인한 뒤에야 코드를 보낸다 (2026-09-16 · D-091)
+      await expect(page.getByRole("button", { name: "인증 코드 받기" })).toBeVisible();
     }
   });
 
@@ -91,28 +93,41 @@ test.describe("부스 계정 로그인 · 로그아웃", () => {
   });
 });
 
-test.describe("슈퍼어드민 — 비밀번호 + TOTP 로그인 · 세션 폐기", () => {
+test.describe("슈퍼어드민 — 비밀번호 + 이메일 코드 로그인 · 세션 폐기", () => {
   let admin: SeedAdmin;
   test.beforeAll(async () => {
     admin = await seedAdmin();
   });
 
-  test("로그인 → 부스 목록 → 다른 기기 세션 폐기 → 폐기된 세션은 즉시 거부 · 같은 TOTP 재사용 거부", async ({ browser, context, page }) => {
+  test("1단계 → 코드 화면 → 2단계 로그인 → 다른 기기 세션 폐기 · 쓴 코드 재사용 거부", async ({ browser, context, page }) => {
     test.setTimeout(90_000);
     const other = await seedAdminSession(admin.id, "e2e-other-device");
 
+    // 비밀번호가 틀리면 코드 화면으로 넘어가지 않는다
     await page.goto("/admin/login");
     await page.getByLabel("관리자 이메일").fill(admin.email);
+    await page.getByLabel("비밀번호").fill("wrong-password-e2e");
+    await page.getByRole("button", { name: "인증 코드 받기" }).click();
+    await expect(page.getByText("이메일, 비밀번호 또는 인증 코드를 확인해 주세요")).toBeVisible();
+
+    // 비밀번호가 맞으면 2단계(코드 입력) 화면으로 간다
+    await page.getByLabel("관리자 이메일").fill(admin.email);
     await page.getByLabel("비밀번호").fill(PASSWORD);
-    await page.getByLabel("6자리 인증 코드").fill("000000" === totpAt(admin.totpSecret) ? "111111" : "000000");
+    await page.getByRole("button", { name: "인증 코드 받기" }).click();
+    const codeField = page.getByLabel("메일로 받은 6자리 코드");
+    await expect(codeField).toBeVisible();
+    // 1단계만으로는 아직 세션이 없다
+    expect((await context.cookies()).find((c) => c.name === "bb_admin")).toBeUndefined();
+
+    // 메일 대신 — 서버가 저장했을 것과 같은 방식으로 아는 코드를 심는다 (fixtures/db.ts 주석)
+    const code = "424242";
+    await plantAdminEmailCode(admin.id, code);
+
+    await codeField.fill("000000");
     await page.getByRole("button", { name: "보안 로그인" }).click();
     await expect(page.getByText("이메일, 비밀번호 또는 인증 코드를 확인해 주세요")).toBeVisible();
 
-    // 실패하면 폼이 비워진다 — 전부 다시 입력
-    const code = totpAt(admin.totpSecret);
-    await page.getByLabel("관리자 이메일").fill(admin.email);
-    await page.getByLabel("비밀번호").fill(PASSWORD);
-    await page.getByLabel("6자리 인증 코드").fill(code);
+    await page.getByLabel("메일로 받은 6자리 코드").fill(code);
     await page.getByRole("button", { name: "보안 로그인" }).click();
     await page.waitForURL(/\/admin$/);
     await page.getByPlaceholder("부스명 검색").fill(booth.name);
@@ -120,14 +135,17 @@ test.describe("슈퍼어드민 — 비밀번호 + TOTP 로그인 · 세션 폐�
     await expect(page.getByRole("link", { name: booth.name })).toBeVisible();
     const cookie = (await context.cookies()).find((c) => c.name === "bb_admin");
     expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Strict", path: "/admin" });
+    // 1단계 증표 쿠키는 로그인과 함께 지워진다
+    expect((await context.cookies()).find((c) => c.name === "bb_admin_ch")?.value || "").toBe("");
 
-    // 같은 코드를 다른 기기에서 다시 쓰면 거부 (ADM-04)
+    // 쓴 코드는 다른 기기에서 다시 쓰이지 않는다 (ADM-04) — 그 기기의 challenge 는 별개다
     const replay = await browser.newContext();
     const replayPage = await replay.newPage();
     await replayPage.goto("/admin/login");
     await replayPage.getByLabel("관리자 이메일").fill(admin.email);
     await replayPage.getByLabel("비밀번호").fill(PASSWORD);
-    await replayPage.getByLabel("6자리 인증 코드").fill(code);
+    await replayPage.getByRole("button", { name: "인증 코드 받기" }).click();
+    await replayPage.getByLabel("메일로 받은 6자리 코드").fill(code);
     await replayPage.getByRole("button", { name: "보안 로그인" }).click();
     await expect(replayPage.getByText("이메일, 비밀번호 또는 인증 코드를 확인해 주세요")).toBeVisible();
     await replay.close();
@@ -159,7 +177,25 @@ test.describe("슈퍼어드민 — 비밀번호 + TOTP 로그인 · 세션 폐�
     await page.reload();
     await expect(page.getByRole("heading", { name: "관리자 보안 설정" })).toBeVisible();
     const logins = await db()`SELECT action FROM audit_log WHERE target_id = ${admin.id} AND action LIKE 'admin.login%' ORDER BY created_at`;
-    expect(logins.map((r) => r.action)).toEqual(["admin.login_failed", "admin.login", "admin.login_failed"]);
+    expect(logins.map((r) => r.action)).toEqual(["admin.login_failed", "admin.login_code_sent", "admin.login", "admin.login_code_sent"]);
+  });
+
+  test("메일이 막혀도 복구 코드로 들어온다 — 그리고 기존 세션은 전부 끊긴다", async ({ browser }) => {
+    const recovery = await seedRecoveryCode(admin.id);
+    const live = await seedAdminSession(admin.id, "e2e-before-recovery");
+    const fresh = await browser.newContext();
+    const page = await fresh.newPage();
+    await page.goto("/admin/login");
+    await page.getByRole("button", { name: "복구 코드로 로그인" }).click();
+    await page.getByLabel("관리자 이메일").fill(admin.email);
+    await page.getByLabel("비밀번호").fill(PASSWORD);
+    await page.getByLabel("1회용 복구 코드").fill(recovery);
+    await page.getByRole("button", { name: "보안 로그인" }).click();
+    // 코드 화면을 거치지 않고 곧바로 들어온다
+    await page.waitForURL(/\/admin$/);
+    const [revoked] = await db()`SELECT revoked_at FROM admin_session WHERE id = ${live.id}`;
+    expect(revoked?.revoked_at).not.toBeNull();
+    await fresh.close();
   });
 
   test("부스 세션으로는 관리자 Action 이 동작하지 않는다", async ({ context }) => {

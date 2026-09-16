@@ -11,6 +11,8 @@ export const RETENTION = {
   authTokensDays: 30,
   /** 만료·폐기한 관리자 세션 (보안 조사 최소 기간) */
   adminSessionsDays: 30,
+  /** 끝난(사용·폐기·만료) 관리자 이메일 코드 대기 상태 (2026-09-16 · 0015) */
+  adminChallengeDays: 7,
   /** 끝난(sent·failed·skipped) 문자 outbox */
   notificationOutboxDays: 90,
   /** 처리 완료한 결제 웹훅 원문. 미처리는 기한이 지나도 지우지 않고 경보 */
