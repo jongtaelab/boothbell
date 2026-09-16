@@ -530,6 +530,14 @@ CREATE POLICY admin_recovery_insert ON admin_recovery_code FOR INSERT WITH CHECK
 DROP POLICY IF EXISTS admin_recovery_consume ON admin_recovery_code;
 CREATE POLICY admin_recovery_consume ON admin_recovery_code FOR UPDATE USING (app_actor()='system') WITH CHECK (app_actor()='system');
 
+-- 이메일 코드 대기 상태 (2026-09-16 · 0015) — system 문맥만. 살아 있는 관리자에게도 읽기를 주지 않는다.
+-- 화면에 코드 해시를 보일 이유가 없고, 로그인 전에는 관리자 문맥 자체가 없다.
+ALTER TABLE admin_email_challenge ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_email_challenge FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS admin_email_challenge_system ON admin_email_challenge;
+CREATE POLICY admin_email_challenge_system ON admin_email_challenge FOR ALL
+  USING (app_actor()='system') WITH CHECK (app_actor()='system');
+
 -- ── 운영 원장 · 보존 상태 (2026-09-15 · 0014) ────────────────────────────
 -- cron(system)이 쓰고, 살아 있는 관리자 세션만 읽는다. 부스·키오스크는 0행.
 ALTER TABLE ops_job_run ENABLE ROW LEVEL SECURITY;
