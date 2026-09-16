@@ -40,3 +40,31 @@ export async function clearSessionCookie(): Promise<void> {
     path: "/",
   });
 }
+
+/**
+ * 가입 코드 대기 증표 (2026-09-16 · D-092). 원문 challenge 토큰 — DB 에는 해시만 있다.
+ *
+ * `/signup` 에만 둔다 (Server Action 은 그 화면 주소로 POST 한다). `__Host-` 는 Path=/ 를 요구해 쓰지 않는다.
+ * 지울 때는 만들 때와 **같은 속성**으로 지운다 (위 clearSessionCookie 교훈).
+ */
+const SIGNUP_CHALLENGE_COOKIE = "bb_signup_ch";
+const signupChallengeOptions = (maxAgeSeconds: number) => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "strict" as const,
+  path: "/signup",
+  maxAge: maxAgeSeconds,
+});
+
+export async function setSignupChallengeCookie(token: string, expiresAt: Date): Promise<void> {
+  const seconds = Math.max(1, Math.ceil((expiresAt.getTime() - Date.now()) / 1000));
+  (await cookies()).set(SIGNUP_CHALLENGE_COOKIE, token, signupChallengeOptions(seconds));
+}
+
+export async function readSignupChallengeCookie(): Promise<string | undefined> {
+  return (await cookies()).get(SIGNUP_CHALLENGE_COOKIE)?.value;
+}
+
+export async function clearSignupChallengeCookie(): Promise<void> {
+  (await cookies()).set(SIGNUP_CHALLENGE_COOKIE, "", signupChallengeOptions(0));
+}

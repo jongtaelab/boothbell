@@ -20,6 +20,8 @@ export const LIMITS = {
   /** 15분에 20번 실패까지는 그냥 둔다. 그 뒤로는 실패마다 대기가 두 배 (최대 15분) */
   loginFailures: { windowMin: 15, free: 20, maxWaitSec: 15 * 60 },
   signUp:        { windowMin: 60, max: 20 },
+  /** 가입 코드 요청 — 메일이 나가므로 완료된 가입보다 넉넉하되 상한을 둔다 (0017 · D-092) */
+  signUpCode:    { windowMin: 60, max: 40 },
   resetPerIp:    { windowMin: 15, max: 10 },
   resetPerAccount: { windowMin: 60, max: 3 },
 } as const;
@@ -56,6 +58,14 @@ export async function loginRetryAfter(tx: Tx, meta: ClientMeta): Promise<number>
 export async function signUpBlocked(tx: Tx, meta: ClientMeta): Promise<boolean> {
   const { windowMin, max: limit } = LIMITS.signUp;
   return (await countRecent(tx, "auth.signup", windowMin, { ip: ipKey(meta) })).n >= limit;
+}
+
+/** 가입 코드 메일(요청 + 재발송) — 같은 IP 에서 나간 수를 합쳐 센다 */
+export async function signUpCodeBlocked(tx: Tx, meta: ClientMeta): Promise<boolean> {
+  const { windowMin, max: limit } = LIMITS.signUpCode;
+  const requested = await countRecent(tx, "auth.signup_code_requested", windowMin, { ip: ipKey(meta) });
+  const resent = await countRecent(tx, "auth.signup_code_resent", windowMin, { ip: ipKey(meta) });
+  return requested.n + resent.n >= limit;
 }
 
 export async function resetBlockedByIp(tx: Tx, meta: ClientMeta): Promise<boolean> {

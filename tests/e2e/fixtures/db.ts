@@ -13,6 +13,7 @@ import postgres from "postgres";
 import { hashPassword } from "../../../lib/auth/password";
 import { hashToken, newToken } from "../../../lib/auth/token";
 import { hashAdminSecret } from "../../../lib/admin/token";
+import { signupCodeHash } from "../../../lib/auth/email-code";
 import { encrypt } from "../../../lib/crypto";
 import { assertLocalE2eDatabase, loadE2eEnv, runId } from "./env";
 
@@ -44,7 +45,11 @@ export async function closeDb(): Promise<void> {
 export async function cleanupE2eData(): Promise<{ booths: number; admins: number }> {
   const sql = db();
   const booths = await sql`
-    DELETE FROM booth WHERE name LIKE ${BOOTH_PREFIX + "%"} AND slug LIKE ${SLUG_PREFIX + "%"} RETURNING id`;
+    DELETE FROM booth WHERE (name LIKE ${BOOTH_PREFIX + "%"} AND slug LIKE ${SLUG_PREFIX + "%"})
+      -- 가입 화면으로 만든 부스는 slug 를 앱이 정한다(bb-…) — e2e 이메일의 계정으로 찾는다 (2026-09-16 D-092)
+      OR id IN (SELECT booth_id FROM account WHERE email LIKE ${EMAIL_LIKE})
+    RETURNING id`;
+  await sql`DELETE FROM signup_challenge WHERE email LIKE ${EMAIL_LIKE}`;
   const admins = await sql`DELETE FROM super_admin WHERE email LIKE ${EMAIL_LIKE} RETURNING id`;
   return { booths: booths.length, admins: admins.length };
 }
@@ -259,6 +264,17 @@ export async function plantAdminEmailCode(adminId: string, code: string): Promis
     ORDER BY created_at DESC LIMIT 1`;
   if (!row) throw new Error("대기 중인 이메일 코드가 없습니다 — 1단계를 먼저 지나세요");
   await db()`UPDATE admin_email_challenge SET code_hash = ${hashAdminSecret(`${row.challenge_hash}:${code}`, "email_code")}
+    WHERE challenge_hash = ${row.challenge_hash}`;
+}
+
+/** 가입 코드도 같은 방식으로 심는다 (2026-09-16 · D-092 · lib/auth/email-code.ts signupCodeHash). */
+export async function plantSignupCode(email: string, code: string): Promise<void> {
+  const [row] = await db()<{ challenge_hash: string }[]>`
+    SELECT challenge_hash FROM signup_challenge
+    WHERE email = ${email} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+    ORDER BY created_at DESC LIMIT 1`;
+  if (!row) throw new Error("대기 중인 가입 코드가 없습니다 — 코드 받기를 먼저 누르세요");
+  await db()`UPDATE signup_challenge SET code_hash = ${signupCodeHash(row.challenge_hash, code)}
     WHERE challenge_hash = ${row.challenge_hash}`;
 }
 

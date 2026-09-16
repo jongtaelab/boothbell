@@ -52,6 +52,9 @@ export function BoothManager({boothId}:{boothId:string}) {
     {data && <>
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-2xl font-bold">{data.info.name}</h2><Badge>{data.info.status}</Badge></div>
       <p className="text-sm text-ink-600">생성 {formatDate(data.info.createdAt)} · 계좌 {data.info.bankName ?? "—"} {data.info.maskedAccount}</p>
+      <p className="text-sm text-ink-600">소속 {data.info.eventKind === "school"
+        ? <>학교 축제 · {data.info.schoolName}{data.info.schoolCode ? ` (${data.info.schoolCode})` : " · 목록에 없어 직접 입력"}{data.info.department ? ` · ${data.info.department}` : ""}</>
+        : data.info.eventKind === "other" ? <>그 밖의 행사{data.info.eventName ? ` · ${data.info.eventName}` : ""}</> : "미입력 (학교 선택 기능 이전 가입)"}</p>
       <Card className="space-y-3 p-5"><h3 className="font-bold">부스 운영 상태</h3><Button type="button" disabled={pending || !validReason || data.info.status==="deleting"} onClick={()=>mutate("state",{suspend:data.info.status!=="suspended"})}>{data.info.status==="suspended" ? "정지 해제" : "부스 정지"}</Button></Card>
       <div className="grid gap-5 md:grid-cols-2">
         <Card className="space-y-3 p-5"><h3 className="font-bold">계정</h3>{data.accounts.map(account=><div key={account.id}><p>{account.name} · {account.role}</p><p className="text-sm text-ink-600">{account.maskedEmail} · {formatDate(account.lastLoginAt)}</p></div>)}</Card>

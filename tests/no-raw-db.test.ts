@@ -124,7 +124,8 @@ describe("부스 격리 — 소스 규칙", () => {
     const list = src.match(/AUTH_EXCEPTIONS = \[([^\]]*)\]/)?.[1] ?? "";
     const names = [...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
     // 여기를 고쳐야 한다면 먼저 02_설계.md §4 에 withBooth 로 안 되는 이유를 쓴다
-    expect(names).toEqual(["logIn", "requestEmailVerification", "requestPasswordReset", "resetPassword", "resolveSession", "signUp", "verifyEmail"]);
+    // 2026-09-16 D-092 — 가입이 코드 요청·재발송·확인으로 나뉘고 링크 인증 둘이 빠졌다 (DECISIONS.md D-092)
+    expect(names).toEqual(["confirmSignUp", "logIn", "requestPasswordReset", "requestSignUpCode", "resendSignUpCode", "resetPassword", "resolveSession"]);
 
     // authSystem 은 lib/auth 밖에서 쓰지 않는다
     const outside = files

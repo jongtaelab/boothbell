@@ -1,9 +1,11 @@
 import "server-only";
 import { decrypt, maskAccount } from "@/lib/crypto";
-import { and, count, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { account, auditLog, booth, businessDay, kiosk, order, orderItem, subscription } from "@/lib/db/schema";
 import type { Tx } from "@/lib/db/tx";
 import { AUDIT_PAGE_SIZE, auditDateRange, auditQuery, type AuditQuery } from "@/lib/audit/query";
+import { SCHOOLS } from "@/lib/schools/catalog";
+import { normalizeSchoolName, searchSchools } from "@/lib/schools/search";
 
 export async function dashboard(tx: Tx) {
   const booths = await tx.select({ id: booth.id, name: booth.name, status: booth.status, createdAt: booth.createdAt }).from(booth).orderBy(desc(booth.createdAt));
@@ -52,7 +54,8 @@ export async function billingHealth(tx: Tx) {
 }
 
 export async function boothDetail(tx: Tx, id: string) {
-  const [info] = await tx.select({id:booth.id,name:booth.name,status:booth.status,createdAt:booth.createdAt,bankName:booth.bankName,accountNumberEnc:booth.accountNumberEnc}).from(booth).where(eq(booth.id, id)).limit(1);
+  const [info] = await tx.select({id:booth.id,name:booth.name,status:booth.status,createdAt:booth.createdAt,bankName:booth.bankName,accountNumberEnc:booth.accountNumberEnc,
+    eventKind:booth.eventKind,schoolCode:booth.schoolCode,schoolName:booth.schoolName,schoolKind:booth.schoolKind,department:booth.department,eventName:booth.eventName}).from(booth).where(eq(booth.id, id)).limit(1);
   if (!info) return null;
   const accounts = await tx.select({ id: account.id, email: account.email, name: account.name, role: account.role, lastLoginAt: account.lastLoginAt }).from(account).where(eq(account.boothId, id));
   const kiosks = await tx.select({ id: kiosk.id, name: kiosk.name, mode: kiosk.mode, lastSeen: kiosk.lastSeen, revokedAt: kiosk.revokedAt }).from(kiosk).where(eq(kiosk.boothId, id));
@@ -92,6 +95,42 @@ export async function boothDetail(tx: Tx, id: string) {
       return {...row,maskedPhone:digits.length>=7 ? `${digits.slice(0,3)}-****-${digits.slice(-4)}` : "—",hasContact:Boolean(phoneEnc)};
     }), items,
   };
+}
+
+/**
+ * 목록에 없는 학교 — 가입할 때 학교를 직접 입력한 부스를 이름별로 묶는다 (02_설계.md §5.3 · 결정 D2).
+ * 별도 로그 테이블 없이 booth 행이 기록이다. 공백·괄호만 다른 입력은 한 묶음으로 본다.
+ * 목록 후보는 지금 스냅숏에서 같은 이름으로 검색한 결과다 — 약칭·범위 문제인지 판단을 돕는다.
+ */
+export async function unlistedSchools(tx: Tx) {
+  const rows = await tx.select({ id: booth.id, name: booth.name, status: booth.status, schoolName: booth.schoolName, department: booth.department, createdAt: booth.createdAt })
+    .from(booth)
+    .where(and(eq(booth.eventKind, "school"), isNull(booth.schoolCode)))
+    .orderBy(desc(booth.createdAt))
+    .limit(1000);
+  const groups = new Map<string, { key: string; variants: Map<string, number>; booths: typeof rows }>();
+  for (const row of rows) {
+    const typed = row.schoolName ?? "";
+    const key = normalizeSchoolName(typed);
+    const group = groups.get(key) ?? { key, variants: new Map<string, number>(), booths: [] };
+    group.variants.set(typed, (group.variants.get(typed) ?? 0) + 1);
+    group.booths.push(row);
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .map((g) => {
+      const names = [...g.variants.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+      return {
+        key: g.key,
+        names,
+        boothCount: g.booths.length,
+        firstAt: g.booths[g.booths.length - 1]!.createdAt,
+        lastAt: g.booths[0]!.createdAt,
+        booths: g.booths.slice(0, 5).map(({ id, name, status, department }) => ({ id, name, status, department })),
+        candidates: searchSchools(SCHOOLS, names[0] ?? "", 3).map((c) => ({ code: c.code, name: c.name, campus: c.campus, region: c.region })),
+      };
+    })
+    .sort((a, b) => b.boothCount - a.boothCount || b.lastAt.getTime() - a.lastAt.getTime());
 }
 
 export async function audit(tx: Tx, raw: AuditQuery) {

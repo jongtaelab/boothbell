@@ -22,7 +22,9 @@ export const getSession = cache(async (): Promise<ResolvedSession | null> => {
 export async function requireAccount(): Promise<ResolvedSession> {
   const s = await getSession();
   if (!s) redirect("/login");
-  if (!s.emailVerified) redirect("/verify");
+  // 가입이 이메일 코드로 바뀌어(D-092) 새로는 생기지 않는다. 예전 방식 계정을 막는 안전장치로 남긴다 —
+  // 로그인 화면이 "다시 가입" 을 안내한다 (lib/auth/log-in.ts)
+  if (!s.emailVerified) redirect("/login");
   return s;
 }
 

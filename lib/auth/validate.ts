@@ -6,6 +6,7 @@
  *   `A@x.com` 과 `a@x.com` 이 두 계정이 된다.
  */
 import { z } from "zod";
+import { affiliationFields } from "@/lib/schools/affiliation";
 
 export const email = z
   .string({ required_error: "이메일을 입력해 주세요." })
@@ -29,8 +30,12 @@ export const boothName = z
   .min(1, "부스 이름을 입력해 주세요.")
   .max(40, "부스 이름은 40자 이하여야 합니다.");
 
-/** A1 — 필드를 늘리지 않는다. 축제 전날 밤에 가입하는 사람이 주 타깃이다 (07 A1) */
-export const signUpInput = z.object({ email, password: newPassword, boothName });
+/**
+ * A1 — 필수 입력은 "어디서 여는 부스인가" 선택 1 + 학교 검색 1 까지만 늘린다 (D-093).
+ * 축제 전날 밤에 가입하는 사람이 주 타깃이다 (07 A1). 학교 코드 대조는 sign-up.ts 가 한다.
+ * 필드 순서가 화면 순서다 — 첫 오류가 화면 위쪽 칸을 가리키게.
+ */
+export const signUpInput = z.object({ ...affiliationFields, boothName, email, password: newPassword });
 
 /** A2 — 길이 하한을 걸지 않는다. 틀린 비밀번호와 짧은 비밀번호를 구분해 알려주지 않는다 */
 export const logInInput = z.object({

@@ -225,7 +225,7 @@ describe.skipIf(!hasOwnerDatabase())("보존·파기·경보 — 실 DB", { time
     const ago = (d: number) => `${d} days`;
     const id = () => randomUUID();
     const ids = {
-      sessionOld: id(), sessionNew: id(), sessionRevokedOld: id(), resetOld: id(), resetNew: id(), verifyOld: id(), inviteOld: id(), inviteNew: id(),
+      sessionOld: id(), sessionNew: id(), sessionRevokedOld: id(), resetOld: id(), resetNew: id(), verifyOld: id(), signupOld: id(), signupRevokedOld: id(), signupNew: id(), signupLive: id(), inviteOld: id(), inviteNew: id(),
       orderSent: id(), orderPending: id(), outboxSent: id(), outboxPending: id(),
       hookDone: id(), hookDoneNew: id(), hookOpen: id(), wdOld: id(), wdNew: id(), wdPending: id(), legalOld: id(), legalNew: id(),
       auditOld: id(), auditNew: id(), adminId: id(), adminOld: id(), adminNew: id(), opsOld: id(),
@@ -241,6 +241,12 @@ describe.skipIf(!hasOwnerDatabase())("보존·파기·경보 — 실 DB", { time
       (${ids.resetNew}, ${boothA}, ${ownerA}, ${`ret-r2-${run}`}, ${await t(ago(RETENTION.authTokensDays - 1))}, NULL)`;
     await owner`INSERT INTO email_verification (id, booth_id, account_id, token_hash, expires_at) VALUES
       (${ids.verifyOld}, ${boothA}, ${ownerA}, ${`ret-v1-${run}`}, ${await t(ago(RETENTION.authTokensDays + 1))})`;
+    // 가입 코드 대기 (0017) — 끝난 지 1일 넘은 것만 지운다. 아직 살아 있는 대기 건은 남는다
+    await owner`INSERT INTO signup_challenge (id, email, password_hash, booth_name, challenge_hash, code_hash, expires_at, used_at, revoked_at) VALUES
+      (${ids.signupOld}, ${`ret-su1-${run}@example.invalid`}, 'h', 'b', ${`ret-su1-${run}`}, 'c', ${await t(ago(RETENTION.signupChallengeDays + 1))}, NULL, NULL),
+      (${ids.signupRevokedOld}, ${`ret-su2-${run}@example.invalid`}, 'h', 'b', ${`ret-su2-${run}`}, 'c', now() + interval '10 minutes', NULL, ${await t(ago(RETENTION.signupChallengeDays + 1))}),
+      (${ids.signupNew}, ${`ret-su3-${run}@example.invalid`}, 'h', 'b', ${`ret-su3-${run}`}, 'c', now() - interval '1 hour', now() - interval '1 hour', NULL),
+      (${ids.signupLive}, ${`ret-su4-${run}@example.invalid`}, 'h', 'b', ${`ret-su4-${run}`}, 'c', now() + interval '10 minutes', NULL, NULL)`;
     await owner`INSERT INTO team_invite (id, booth_id, email, token_hash, expires_at) VALUES
       (${ids.inviteOld}, ${boothA}, ${`ret-i1-${run}@example.invalid`}, ${`ret-i1-${run}`}, ${await t(ago(RETENTION.authTokensDays + 1))}),
       (${ids.inviteNew}, ${boothA}, ${`ret-i2-${run}@example.invalid`}, ${`ret-i2-${run}`}, ${await t(ago(RETENTION.authTokensDays - 1))})`;
@@ -285,6 +291,8 @@ describe.skipIf(!hasOwnerDatabase())("보존·파기·경보 — 실 DB", { time
     await expectGone("password_reset", ids.resetOld);
     await expectKept("password_reset", ids.resetNew);
     await expectGone("email_verification", ids.verifyOld);
+    await expectGone("signup_challenge", ids.signupOld, ids.signupRevokedOld);
+    await expectKept("signup_challenge", ids.signupNew, ids.signupLive);
     await expectGone("team_invite", ids.inviteOld);
     await expectKept("team_invite", ids.inviteNew);
     await expectGone("notification_outbox", ids.outboxSent);
