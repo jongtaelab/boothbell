@@ -89,7 +89,7 @@ describe("부스 격리 — 소스 규칙", () => {
       "app/api/health/route.ts",             // DB 생존 확인
       "app/api/cron/purge-phones/route.ts",  // 전화번호 파기
       "app/api/cron/integrity/route.ts",     // 정합성 점검
-      "app/api/webhooks/groble/route.ts",    // 결제 웹훅
+      "lib/billing/system.ts",               // 결제 웹훅 수신·처리 전용 관문
     ]);
     const offenders = files
       .map((f) => relative(ROOT, f))

@@ -6,7 +6,6 @@
       "app/api/cron/integrity/route.ts",
       "app/api/cron/purge-phones/route.ts",
       "app/api/health/route.ts",
-      "app/api/webhooks/groble/route.ts",
       "app/app/account/page.tsx",
       "app/app/close/page.tsx",
       "app/app/cooking/page.tsx",
