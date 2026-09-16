@@ -193,6 +193,26 @@ export const adminEmailChallenge = pgTable("admin_email_challenge", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("admin_email_challenge_hash_uq").on(t.challengeHash), index("admin_email_challenge_admin_idx").on(t.adminId, t.createdAt.desc())]);
 
+/* ── SignupChallenge : 가입 폼 제출 뒤 이메일 코드 대기 (0017 · D-092) ─────
+   부스·계정이 아직 없어 booth_id 가 없다. system 만 읽고 쓴다.
+   challenge·code 는 HMAC 해시, 비밀번호는 scrypt 해시만 넣는다. 코드를 맞히면 이 행으로 부스·계정을 만든다. */
+export const signupChallenge = pgTable("signup_challenge", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  boothName: text("booth_name").notNull(),
+  challengeHash: text("challenge_hash").notNull(),
+  codeHash: text("code_hash").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  sentCount: integer("sent_count").notNull().default(1),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  ip: text("ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("signup_challenge_hash_uq").on(t.challengeHash), index("signup_challenge_email_idx").on(t.email, t.createdAt.desc())]);
+
 /* ── TeamInvite : owner가 만드는 24시간 1회용 staff 초대 ───── */
 export const teamInvite = pgTable("team_invite", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -591,5 +611,5 @@ export const schema = {
   booth, account, session, passwordReset, emailVerification, teamInvite, subscription, withdrawalRequest, legalBillingRecord, kiosk, menuItem, order, orderItem,
   businessDay, queueCounter, notifyCounter, notificationOutbox, auditLog, webhookEvent,
   billingCheckout, billingTransaction, emailOutbox,
-  superAdmin, adminSession, adminRecoveryCode, adminEmailChallenge, schemaMigration, opsJobRun, opsAlert, boothRetention,
+  superAdmin, adminSession, adminRecoveryCode, adminEmailChallenge, signupChallenge, schemaMigration, opsJobRun, opsAlert, boothRetention,
 };

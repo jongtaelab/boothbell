@@ -7,7 +7,7 @@
  *
  * 가두는 방법
  *  1. lib/auth/ 에서 withSystem 을 부르는 곳은 이 파일뿐이다
- *  2. 예외는 아래 일곱 함수뿐이다 — 이름을 타입으로 고정했다
+ *  2. 예외는 아래 여섯 함수뿐이다 — 이름을 타입으로 고정했다 (2026-09-16 D-092: 가입이 코드 요청·확인 둘로 나뉘고 링크 인증 둘이 빠졌다)
  *  3. 예외 구간은 필요한 값만 들고 나온다 (resolveSession 은 id·역할·상태만)
  *  4. tests/no-raw-db.test.ts 가 1·2 를 소스에서 강제한다
  *
@@ -20,13 +20,12 @@ import { sql } from "drizzle-orm";
 import { withSystem, type Tx } from "@/lib/db/tx";
 
 export const AUTH_EXCEPTIONS = [
-  "signUp",
+  "requestSignUpCode",
+  "confirmSignUp",
   "logIn",
   "resolveSession",
   "requestPasswordReset",
   "resetPassword",
-  "requestEmailVerification",
-  "verifyEmail",
 ] as const;
 
 export type AuthException = (typeof AUTH_EXCEPTIONS)[number];

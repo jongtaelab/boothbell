@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appUrl, passwordResetMail, resetLink } from "@/lib/mail/password-reset";
-import { emailVerificationMail, verificationLink } from "@/lib/mail/email-verification";
+import { signupCodeMail } from "@/lib/mail/signup-code";
 import { sendMail } from "@/lib/mail/send";
 
 const saved = { ...process.env };
@@ -62,13 +62,14 @@ describe("메일", () => {
     expect(m.text).toContain("30분");
   });
 
-  it("이메일 인증 토큰도 # 뒤에 두고 외부 리소스를 넣지 않는다", () => {
-    const link = verificationLink("verify-token");
-    const mail = emailVerificationMail("a@b.co", link);
-    expect(link).toBe("https://boothbell.example/verify#t=verify-token");
-    expect(link).not.toContain("?");
-    expect(mail.html).not.toMatch(/<img|<script|src=/i);
-    expect(mail.html.match(/href=/g)).toHaveLength(1);
+  it("가입 코드 메일 — 링크·외부 리소스 없음 · 코드는 제목과 본문에 · 10분 안내", () => {
+    const mail = signupCodeMail("a@b.co", "042917");
+    expect(mail.subject).toContain("042917");
+    expect(mail.text).toContain("042917");
+    expect(mail.html).toContain("042917");
+    expect(mail.html).not.toMatch(/<img|<script|src=|href=/i);
+    expect(mail.text).toContain("10분");
+    expect(mail.text).toContain("요청하지 않았다면");
   });
 
   it("링크 주소 — 명시값이 우선 · 없으면 Vercel 이 넣어주는 환경별 주소", () => {
