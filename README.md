@@ -121,6 +121,7 @@ export async function saveMenuAction(input: unknown): Promise<ActionResult> {
 | `npm run db:setup` | 적용 이력(`schema_migration`)에 없는 `drizzle/00NN_*.sql` 을 파일별 트랜잭션으로 적용 → RLS 정책(`0001`) → 권한(`0002`) → 검사. 빈 DB 도 이것 하나로 만든다 · 정책 수는 `scripts/lib/migrations.ts` 의 `EXPECTED_POLICIES` |
 | `npm run db:status` | **읽기 전용** — 대상 DB 가 저장소 SQL·정책 수·RLS/FORCE·앱 역할과 같은지. 배포 전 게이트 (`10-operations.md §4.4`) |
 | `npm run admin:status` | **읽기 전용** — 관리자 수·활성·미사용 복구 코드·살아 있는 세션 수 (`§10`) |
+| `npm run admin:reset-password` | 관리자 비밀번호 재설정 — **소유자 연결**. 화면에 보이지 않게 두 번 입력 · 모든 관리자 세션과 대기 코드 폐기. 앱에는 재설정 화면이 없다 (D-091) |
 | `npm run backup:tools -- snapshot\|ledger\|manifest\|verify` | 백업 직전 스냅숏 · 삭제 원장 · 덤프 SHA-256 manifest · 복원 전 무결성 확인 (`§3.6`) |
 | `npm run restore:verify` | 격리 복원 DB 검사 · `--apply` 로 삭제 원장·전화번호 파기 재적용 (확인 문자열 필요 · `§3.6`) |
 | `npm run db:setup -- --baseline` | 이 방식을 처음 쓰는 기존 DB 에 한 번. 반영된 SQL 을 실행하지 않고 기록만 (`--baseline=0009` 는 0009 까지만 기록하고 0010 부터 적용) |

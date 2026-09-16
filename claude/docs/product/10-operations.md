@@ -564,7 +564,9 @@ DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → co
 
 ## 10. 관리자 운영 런북 (2026.09.15)
 
-> 관리자는 **DB 계정 1명**이다 (`super_admin` · `/admin` · 비밀번호 + TOTP · 세션 8시간 · 복구 코드 10개 1회용).
+> 관리자는 **DB 계정 1명**이다 (`super_admin` · `/admin` · 비밀번호 + **이메일 6자리 코드** · 세션 8시간 · 복구 코드 10개 1회용).
+> **2026.09.16 (D-091)** — 두 번째 단계가 인증 앱(TOTP)에서 **관리자 이메일로 가는 코드**로 바뀌었다.
+> 비밀번호 재설정은 **앱에 없다** — 소유자 CLI `npm run admin:reset-password` 뿐이다.
 > 부스 계정과 완전히 분리돼 있고, 계좌 수정 · 대리 로그인 · 부스 CSV 권한은 **없다**.
 > 코드: `lib/admin/*` · `scripts/admin-bootstrap.ts` · `scripts/admin-status.ts` · 테스트 `tests/admin-database.test.ts` · `tests/admin-ops-scripts.test.ts`
 
@@ -572,7 +574,9 @@ DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → co
 
 | 원칙 | 이유 |
 |---|---|
-| 복구 코드·TOTP 비밀키를 **화면 공유 · 채팅 · git · 클라우드 메모 · 사진**에 두지 않는다 | 이 둘이 있으면 비밀번호만으로 관리자가 된다 |
+| 복구 코드를 **화면 공유 · 채팅 · git · 클라우드 메모 · 사진**에 두지 않는다 | 복구 코드는 비밀번호만 있으면 곧바로 관리자가 되는 열쇠다 |
+| 관리자 이메일은 **전용 주소**로 하고 그 메일 계정에 **2단계 인증을 켠다** | 두 번째 단계가 그 메일함이다. 다만 비밀번호는 메일로 바꿀 수 없으므로(E3), 메일만 털려서는 로그인되지 않는다 |
+| 코드 메일이 스팸함으로 가지 않는지 주기적으로 본다 | 스팸함으로 가면 로그인이 막힌다. 복구 코드로 들어와 원인을 고친다 |
 | 운영 DB 에 대한 쓰기(`admin:bootstrap` · 아래 비상 SQL)는 **대상 DB 를 `npm run admin:status` 로 먼저 확인**한다 | 개발 DB 와 운영 DB 를 헷갈리는 사고가 가장 흔하다 |
 | 장애 중에는 **읽기 먼저**. 기존 세션이 살아 있으면 폐기하지 않는다 | 유일한 접근 경로를 스스로 끊지 않기 위해 |
 | `ADMIN_SESSION_SECRET` 은 바꾸지 않는다 (바꾸면 모든 관리자 세션 **과 복구 코드**가 무효) | 교체가 필요하면 10.4 절차 안에서만 |
@@ -586,18 +590,19 @@ DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → co
    npx tsx -e 'import("./lib/auth/password.ts").then(async (m) => console.log(await (m.hashPassword ?? m.default.hashPassword)(process.env.ADMIN_PW)))'
    unset ADMIN_PW
    ```
-3. TOTP 비밀키(Base32 32자)를 만들어 인증 앱에 **직접 입력**으로 등록한다 (QR 사진을 남기지 않는다).
-   ```bash
-   node -e 'const b=require("crypto").randomBytes(20),a="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let s="",o="";for(const x of b)s+=x.toString(2).padStart(8,"0");for(let i=0;i+5<=s.length;i+=5)o+=a[parseInt(s.slice(i,i+5),2)];console.log(o)'
-   ```
-4. `ADMIN_EMAIL` · `ADMIN_PASSWORD_HASH` · `ADMIN_TOTP_SECRET` · `DIRECT_URL` · `ENCRYPTION_KEY` · `ADMIN_SESSION_SECRET` 을 환경에 넣고 **존재하지 않는 새 파일 경로**를 준다.
+3. 인증 앱 등록은 **더 하지 않는다** (D-091). `ADMIN_TOTP_SECRET` 이 환경에 남아 있으면 4단계가 멈춘다 — 먼저 지운다.
+   대신 `ADMIN_EMAIL` 이 **실제로 받을 수 있는 관리자 전용 주소**인지, 그 메일 계정에 2단계 인증이 켜져 있는지 확인한다.
+4. `ADMIN_EMAIL` · `ADMIN_PASSWORD_HASH` · `DIRECT_URL` · `ENCRYPTION_KEY` · `ADMIN_SESSION_SECRET` 을 환경에 넣고 **존재하지 않는 새 파일 경로**를 준다.
    ```bash
    npm run admin:bootstrap -- ./admin-recovery-codes.txt
    ```
    - 관리자가 이미 있으면 **아무것도 바꾸지 않고 거부**한다. 출력 파일이 이미 있어도 거부한다.
    - 성공하면 복구 코드 10개가 **권한 0600 파일**에만 쓰이고 화면에는 나오지 않는다. 감사 로그 `admin.bootstrapped` 1건.
-5. 파일을 두 부 인쇄해 **봉인**하고(10.2), 원본 파일을 삭제한다. 환경에서 세 `ADMIN_*` 값과 TOTP 비밀키 메모를 지운다.
-6. `/admin/login` 에서 비밀번호 + TOTP 로 로그인해 본다. `npm run admin:status` 가 `이상 없음` 이어야 한다.
+5. 파일을 두 부 인쇄해 **봉인**하고(10.2), 원본 파일을 삭제한다. 환경에서 `ADMIN_*` 값을 지운다.
+6. `/admin/login` 에서 이메일 + 비밀번호 → **코드 메일 수신 확인** → 코드 입력으로 로그인해 본다.
+   - 메일이 스팸함으로 갔는지 반드시 본다. `RESEND_API_KEY` · `MAIL_FROM` 이 없으면 코드가 아예 나가지 않는다.
+   - 로그인 알림 메일도 한 통 와야 한다.
+   - `npm run admin:status` 가 `이상 없음` 이어야 한다.
 
 ### 10.2 복구 코드 보관 · 회전
 
@@ -606,15 +611,20 @@ DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → co
 | 보관 | 봉인 인쇄본 2부를 **서로 다른 물리 장소 2곳** (1차 책임자 · 2차 장소) |
 | 허용 매체 | 봉인 인쇄본 또는 오프라인 암호화 매체. 클라우드 · 사진 · 메신저 금지 |
 | 전량 회전 시점 | ① 코드를 1개라도 **사용**했을 때 ② 보관처가 **노출**됐을 수 있을 때 ③ `admin:status` 가 미사용 5개 미만을 경고할 때 ④ 분기 정기 점검 |
-| 회전 방법 | `/admin/security` → 비밀번호 + **새** TOTP 코드 → 10개 재발급. 기존 코드는 전부 즉시 폐기된다. 화면을 떠나면 다시 볼 수 없다 |
+| 회전 방법 | `/admin/security` → **코드 받기**(관리자 이메일) → 비밀번호 + 그 코드 → 10개 재발급. 기존 코드는 전부 즉시 폐기된다. 화면을 떠나면 다시 볼 수 없다 |
+| 회전이 막히는 때 | 비밀번호를 바꾼 뒤 **24시간** 동안은 재발급할 수 없다 (D-091 — 메일 계정 탈취자가 곧바로 복구 코드까지 가져가는 것을 늦춘다) |
 | 회전 후 | 옛 인쇄본 2부를 회수해 파쇄. 새 인쇄본 봉인 |
 
-### 10.3 TOTP 기기 분실
+### 10.3 코드 메일이 오지 않을 때 (메일 장애 · 스팸함 · Resend 한도)
 
-1. 봉인한 복구 코드 1개로 `/admin/login` 복구 로그인. **이 순간 기존 관리자 세션이 전부 폐기된다** (분실 기기의 세션 포함).
-2. `/admin/security` 에서 복구 코드 전량 회전 → **TOTP 코드가 필요하다.** 분실 상태에서는 회전할 수 없다.
-3. ⚠️ **현재 TOTP 재등록 화면이 없다.** 새 기기로 옮기려면 10.5 의 소유자 SQL 로 `totp_secret_enc` 를 새 비밀키 암호문으로 바꾼 뒤 로그인하고, 이어서 복구 코드를 회전한다.
-   — 재인증 · 감사가 붙은 TOTP 재등록 명령은 **별도 작업 후보**다 (운영 검증 폴더 곁가지).
+> 인증 앱을 쓰던 때의 "기기 분실" 자리다. 이제 막히는 지점은 **메일**이다.
+
+1. 봉인한 복구 코드 1개로 `/admin/login` → "복구 코드로 로그인". **이 순간 기존 관리자 세션이 전부 폐기된다.**
+   복구 코드는 코드 메일을 기다리지 않는다 — 메일이 완전히 죽어도 들어올 수 있는 유일한 길이다.
+2. 원인을 본다: 스팸함 · `RESEND_API_KEY` 만료 · 발송 한도 · 도메인 인증(SPF/DKIM) 상태 · `MAIL_FROM`.
+3. 고친 뒤 `/admin/security` 에서 **코드 받기**가 실제로 도착하는지 확인하고, 쓴 복구 코드가 있으므로 **전량 회전**한다(10.2).
+4. 관리자 이메일 주소 자체를 바꿔야 하면 10.5 의 소유자 SQL 로 `super_admin.email` 을 바꾼다
+   (앱에는 주소 변경 화면이 없다 — 별도 작업 후보).
 
 ### 10.4 탈취 의심 (비밀번호 · 세션 · 복구 코드 노출)
 
@@ -623,7 +633,7 @@ DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → co
 | 1 | **즉시 차단** | 소유자 연결로 `UPDATE super_admin SET disabled_at = now();` — 모든 관리자 로그인·세션이 바로 거부된다 (`resolveAdminSession` · `require_live_admin` 이 `disabled_at` 을 본다) |
 | 2 | 확인 | `npm run admin:status` 가 `활성 관리자가 없습니다` 를 출력하는지 |
 | 3 | 흔적 확인 | 소유자 연결로 `audit_log` 에서 `admin.login%` · `admin.sessions_revoked` · `superadmin.read` · `admin.contact_revealed` 를 시간순으로 본다. IP·시각만 보고 원문 값은 없다 |
-| 4 | 자격 증명 교체 | 새 비밀번호 해시(10.1-2)·새 TOTP(10.1-3)를 만들어 `UPDATE super_admin SET password_hash=…, totp_secret_enc=…, last_totp_step=-1, disabled_at=NULL;` — `totp_secret_enc` 는 앱의 `ENCRYPTION_KEY` 로 암호화한 값이어야 한다 (`lib/crypto.ts` `encrypt`) |
+| 4 | 자격 증명 교체 | **`npm run admin:reset-password`** (소유자 연결 · 비밀번호를 화면에 보이지 않게 두 번 입력). 비밀번호를 바꾸고 **모든 관리자 세션과 대기 중인 코드를 폐기**한다. 그다음 `UPDATE super_admin SET disabled_at=NULL;` 로 다시 연다. **메일 계정이 함께 털렸다고 의심되면 관리자 이메일 주소부터 바꾼다** (`UPDATE super_admin SET email=…;`) — 그러지 않으면 두 번째 단계가 여전히 공격자 손에 있다 |
 | 5 | 세션 · 코드 무효화 | `UPDATE admin_session SET revoked_at = now() WHERE revoked_at IS NULL;` → 로그인 → `/admin/security` 복구 코드 전량 회전 |
 | 6 | 기록 | 사고 기록에 시각·범위·조치를 남긴다. 부스 연락처 열람(`admin.contact_revealed`)이 있었다면 개인정보 사고 절차([11](11-legal-privacy.md))로 넘긴다 |
 
@@ -645,8 +655,10 @@ DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → co
 
 | 빈틈 | 영향 | 처리 |
 |---|---|---|
-| TOTP 재등록 · 비밀번호 변경 화면 없음 | 교체가 소유자 SQL 로만 가능 | 재인증 + 감사 전용 명령으로 별도 작업 |
-| 관리자 로그인 제한이 IP 단위(15분 5회) | 공격자가 IP 를 바꾸면 계정 단위 제한은 없다 | 비밀번호 + TOTP 가 모두 필요해 위험은 낮음. `admin.login_failed` 급증 경보는 **아직 없다** — 감사 로그 화면(/admin/audit)으로 본다. 경보 규칙 추가는 별도 작업 후보 |
+| ~~TOTP 재등록 · 비밀번호 변경 화면 없음~~ | **2026.09.16 해결** — `/admin/security` 에 비밀번호 변경(현재 비밀번호 + 이메일 코드 · 다른 세션 폐기 · 알림 메일). 잊었을 때의 재설정은 의도적으로 앱에 두지 않았다 (D-091 E3) |
+| 관리자 이메일 주소 변경 화면 없음 | 메일 계정을 옮기려면 소유자 SQL (10.5) | 재인증 + 감사가 붙은 명령으로 별도 작업 후보 |
+| ~~관리자 로그인 제한이 IP 단위(15분 5회)~~ | **2026.09.16 보완** — 관리자 계정 단위 **15분 10회**를 더했다. 여러 IP 로 흩어 두드려도 막힌다. 잠긴 동안에는 코드 메일도 나가지 않는다 |
+| `admin.login_failed` 급증 경보 없음 | 누가 두드리는 것을 자동으로 알려 주지 않는다 | 감사 로그 화면(/admin/audit)으로 본다. 다만 이메일 코드로 바꾼 뒤에는 **비밀번호가 맞으면 코드 메일이 오므로** 사람이 먼저 알아챈다. 경보 규칙 추가는 별도 작업 후보 |
 
 ---
 
@@ -676,6 +688,7 @@ DROP·컬럼 삭제가 필요하면 다음 릴리스로 미룬다 (expand → co
 |---|---|---|
 | 로그인 세션 · 재설정 · 이메일 인증 · 팀 초대 | 만료·폐기·사용 +30일 | batch 1000 DELETE |
 | 관리자 세션 | 만료·폐기 +30일 | 전용 함수 `purge_expired_admin_sessions` |
+| 관리자 이메일 코드 대기 상태 | 끝난(사용·폐기·만료) +7일 | 전용 함수 `purge_finished_admin_challenges` (2026-09-16 · 0015). 코드 원문은 애초에 없고 해시만 남는다 |
 | 끝난 문자 outbox (sent·failed·skipped) | +90일 | 전용 함수 · **pending·processing 은 남긴다** |
 | 결제 웹훅 원문 | 처리 완료 +90일 | **미처리는 기한이 지나도 지우지 않고** 경보 |
 | 탈퇴 작업 원장 (completed·cancelled) | +1년 | batch DELETE |
