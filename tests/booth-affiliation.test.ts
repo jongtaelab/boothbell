@@ -5,7 +5,7 @@
  * 앱이 쓰는 두 함수를 그대로 불러 대기 행·부스의 저장값을 보고, 메일은 보내지 않는다(코드는 반환값). 막아야 할 것(가입 뒤 변경 · 모순된 값)이
  * DB 에서도 막히는지 앱 역할(boothbell_app)의 행위자 문맥으로 시도한다.
  * 테스트 데이터: 이메일 `*@example.invalid` · 부스는 끝나면 지운다.
- * → claude/in-progress/2026-09-16_가입_학교_선택/02_설계.md §5
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_가입_학교_선택!/02_설계.md §5
  */
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";

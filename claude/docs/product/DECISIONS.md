@@ -1891,4 +1891,4 @@ SQL 은 되돌리지 않는다 — 추가만 하는 마이그레이션이다.
 
 **영향** — `drizzle/0018_booth_affiliation.sql` · `lib/schools/*` · `scripts/schools/*` · `lib/auth/{validate,sign-up}.ts` ·
 `app/(auth)/signup/*` · `app/admin/schools` · `lib/admin/data.ts` · [05 §4.1](05-data-model.md) · [07 A1 · §6](07-screens.md) · [11 §2.1](11-legal-privacy.md) ·
-작업 폴더 `claude/in-progress/2026-09-16_가입_학교_선택/`
+작업 폴더 `claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_가입_학교_선택!/`

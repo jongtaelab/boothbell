@@ -1,6 +1,6 @@
 /**
  * 가입 학교 선택 — 목록 스냅숏 · 검색 · 소속 입력 검증 (DB 없음).
- * → claude/in-progress/2026-09-16_가입_학교_선택/02_설계.md §4 · §5
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_가입_학교_선택!/02_설계.md §4 · §5
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";

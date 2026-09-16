@@ -3,7 +3,7 @@
  *
  * 서버(가입 검증)와 브라우저(검색)가 **같은 파일**을 본다.
  * 브라우저는 「학교 축제」를 누를 때 이 모듈을 동적으로 불러온다 — 가입 화면 첫 번들에 넣지 않는다.
- * → claude/in-progress/2026-09-16_가입_학교_선택/02_설계.md §5.1
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_가입_학교_선택!/02_설계.md §5.1
  */
 import snapshot from "./schools.json";
 import type { School, SchoolSnapshot } from "./types";

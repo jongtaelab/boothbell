@@ -3,7 +3,7 @@
  *
  * 입력 모양 검증은 zod(affiliationFields), 학교 코드 대조는 resolveAffiliation 이 한다.
  * ★ 목록에서 고른 학교는 **클라이언트가 보낸 이름을 믿지 않고** 코드로 목록에서 이름·구분을 채운다.
- * → claude/in-progress/2026-09-16_가입_학교_선택/02_설계.md §5.5
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_가입_학교_선택!/02_설계.md §5.5
  */
 import { z } from "zod";
 import { findSchool } from "./catalog";

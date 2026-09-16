@@ -6,7 +6,7 @@
  * · 목록을 못 불러오면 한 번 다시 시도하고, 그래도 안 되면 직접 입력으로 바꾼다 — 가입은 막지 않는다.
  * · 목록에 없으면 "직접 입력" — 친 그대로 저장되고 관리자가 /admin/schools 에서 확인한다 (결정 D2).
  * · 폼에는 schoolCode(목록 선택) 또는 schoolName(직접 입력) 중 하나만 실린다. 이름·구분은 서버가 코드로 채운다.
- * → claude/in-progress/2026-09-16_가입_학교_선택/02_설계.md §4
+ * → claude/done/2026-09/2026-W38_(09.14-09.20)/2026-09-16_가입_학교_선택!/02_설계.md §4
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
