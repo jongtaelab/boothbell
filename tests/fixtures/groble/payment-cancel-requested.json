@@ -1,0 +1,50 @@
+{
+  "id": "evt_test_b2c3d4e5f60718293a4b5c6d",
+  "type": "payment.cancel_requested",
+  "version": "2026-04-30",
+  "occurredAt": "2026-04-21T09:03:44+09:00",
+  "data": {
+    "object": {
+      "merchantUid": "test_merchant_0001",
+      "buyer": {
+        "type": "MEMBER",
+        "displayName": "테스트 구매자",
+        "email": "test@buyer.example",
+        "phoneNumber": "01000000000"
+      },
+      "content": {
+        "id": "test_content_0001",
+        "title": "부스벨 축제권",
+        "type": "DOCUMENT",
+        "paymentType": "ONE_TIME",
+        "inputMode": "NORMAL"
+      },
+      "options": [
+        {
+          "optionId": "test_option_0001",
+          "name": "기본 옵션",
+          "quantity": 1,
+          "unitOriginalPrice": 19900,
+          "unitDiscountedPrice": 19900,
+          "subtotal": 19900
+        }
+      ],
+      "pricing": {
+        "currency": "KRW",
+        "originalAmount": 19900,
+        "optionDiscountAmount": 0,
+        "shippingFee": 0,
+        "finalAmount": 19900,
+        "couponDiscountAmount": 0
+      },
+      "cancelRequest": {
+        "reason": { "code": "ETC", "label": "기타" },
+        "detailReason": "축제가 취소됐어요",
+        "requestedBy": "BUYER",
+        "requestedAt": "2026-04-21T09:03:44+09:00"
+      },
+      "questionAnswers": [],
+      "payment": { "purchasedAt": "2026-04-20T14:22:11+09:00" }
+    }
+  }
+}
