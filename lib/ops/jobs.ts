@@ -10,6 +10,7 @@ export const OPS_JOBS = {
   "process-retention":     { path: "/api/cron/process-retention",     schedule: "30 4 * * *",   staleHighMinutes: 26 * 60, staleCriticalMinutes: 50 * 60 },
   "monitor-jobs":          { path: "/api/cron/monitor-jobs",          schedule: "*/10 * * * *", staleHighMinutes: 30,      staleCriticalMinutes: 60 },
   "process-webhooks":      { path: "/api/cron/process-webhooks",      schedule: "*/5 * * * *",  staleHighMinutes: 30,      staleCriticalMinutes: 3 * 60 },
+  "process-mails":         { path: "/api/cron/process-mails",         schedule: "*/10 * * * *", staleHighMinutes: 40,      staleCriticalMinutes: 6 * 60 },
 } as const;
 
 export type OpsJobName = keyof typeof OPS_JOBS;

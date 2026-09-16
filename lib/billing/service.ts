@@ -87,7 +87,12 @@ async function completePayment(tx: Tx, event: SanitizedEvent): Promise<ProcessOu
     accountId: checkout.account_id,
     template: "subscription-activated",
     dedupeKey: `${event.merchantUid}:activated`,
-    payload: { plan: checkout.plan_key, amount: event.finalAmount, periodEnd: checkout.period_end },
+    payload: {
+      plan: checkout.plan_key,
+      amount: event.finalAmount,
+      periodStart: checkout.period_start,
+      periodEnd: checkout.period_end,
+    },
   });
   return { result: "applied", detail: "activated" };
 }
@@ -142,7 +147,7 @@ async function refund(tx: Tx, event: SanitizedEvent): Promise<ProcessOutcome> {
     accountId: checkout.account_id,
     template: "refund-completed",
     dedupeKey: `${event.merchantUid}:refunded`,
-    payload: { amount, currency },
+    payload: { plan: checkout.plan_key, amount, currency },
   });
   return { result: "applied", detail: "refunded" };
 }

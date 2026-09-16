@@ -36,6 +36,10 @@
     {
       "path": "/api/cron/process-webhooks",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/process-mails",
+      "schedule": "*/10 * * * *"
     }
   ]
 }

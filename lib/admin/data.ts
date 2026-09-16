@@ -13,6 +13,40 @@ export async function dashboard(tx: Tx) {
   return booths.map((row) => ({ ...row, todayOrders: Number(todayOrders.find((item) => item.boothId === row.id)?.n ?? 0), devices: Number(devices.find((item) => item.boothId === row.id)?.n ?? 0), subscription: subscriptions.find((item) => item.boothId === row.id) ?? null }));
 }
 
+/**
+ * 결제 감시 요약 — 대시보드 상단. 사람이 손을 대야 하는 것만 센다.
+ *   conflict     : 돈은 들어왔는데 금액·상품이 달라 이용권을 열지 않은 결제
+ *   pending      : 30분 넘게 확인 중인 결제
+ *   unprocessed  : 처리되지 않은 채 쌓인 웹훅
+ *   failedMails  : 재시도를 다 쓰고 실패한 메일
+ *   lastWebhookAt: 마지막으로 웹훅을 받은 시각 (24시간 넘게 없으면 의심한다 — 03 §5.5)
+ */
+export async function billingHealth(tx: Tx) {
+  const rows = await tx.execute(sql`
+    SELECT
+      (SELECT count(*)::int FROM billing_checkout WHERE status = 'conflict') AS conflicts,
+      (SELECT count(*)::int FROM billing_checkout
+        WHERE status IN ('created','opened') AND created_at < now() - interval '30 minutes') AS pending,
+      (SELECT count(*)::int FROM webhook_event WHERE processed_at IS NULL AND signature_ok = true) AS unprocessed,
+      (SELECT count(*)::int FROM email_outbox WHERE status = 'failed') AS failed_mails,
+      (SELECT max(received_at) FROM webhook_event) AS last_webhook_at,
+      (SELECT max(received_at) < now() - interval '24 hours' FROM webhook_event) AS webhook_stale
+  `) as unknown as {
+    conflicts: number; pending: number; unprocessed: number;
+    failed_mails: number; last_webhook_at: Date | null; webhook_stale: boolean | null;
+  }[];
+  const row = rows[0];
+  return {
+    conflicts: Number(row?.conflicts ?? 0),
+    pending: Number(row?.pending ?? 0),
+    unprocessed: Number(row?.unprocessed ?? 0),
+    failedMails: Number(row?.failed_mails ?? 0),
+    lastWebhookAt: row?.last_webhook_at ?? null,
+    /** 판정은 DB 시각으로 한다 — 화면이 렌더 중에 현재 시각을 읽지 않게 (10 §12) */
+    webhookStale: Boolean(row?.webhook_stale),
+  };
+}
+
 export async function boothDetail(tx: Tx, id: string) {
   const [info] = await tx.select({id:booth.id,name:booth.name,status:booth.status,createdAt:booth.createdAt,bankName:booth.bankName,accountNumberEnc:booth.accountNumberEnc}).from(booth).where(eq(booth.id, id)).limit(1);
   if (!info) return null;
@@ -27,11 +61,28 @@ export async function boothDetail(tx: Tx, id: string) {
     eq(businessDay.boothId, order.boothId), eq(businessDay.serviceDate, order.serviceDate),
   )).where(eq(order.boothId, id)).orderBy(desc(order.createdAt)).limit(100);
   const items = orders.length ? await tx.select({ orderId: orderItem.orderId, name: orderItem.nameSnapshot, quantity: orderItem.quantity }).from(orderItem).where(and(eq(orderItem.boothId, id),inArray(orderItem.orderId,orders.map(row=>row.id)))) : [];
+  // 결제 상태 (0016 · 2026-09-16). 금액과 상태만 — 구매자 정보는 애초에 저장하지 않는다.
+  const checkouts = await tx.execute(sql`
+    SELECT id, plan_key, expected_amount, status, refund_requested_at IS NOT NULL AS refund_requested,
+           merchant_uid IS NOT NULL AS has_merchant, created_at
+    FROM billing_checkout WHERE booth_id = ${id} ORDER BY created_at DESC LIMIT 20
+  `) as unknown as {
+    id: string; plan_key: string; expected_amount: number; status: string;
+    refund_requested: boolean; has_merchant: boolean; created_at: Date;
+  }[];
+  const transactions = await tx.execute(sql`
+    SELECT id, kind, amount, currency, occurred_at FROM billing_transaction
+    WHERE booth_id = ${id} ORDER BY occurred_at DESC LIMIT 20
+  `) as unknown as { id: string; kind: string; amount: number; currency: string; occurred_at: Date }[];
+  const mails = await tx.execute(sql`
+    SELECT id, template, status, attempts, last_error_code FROM email_outbox
+    WHERE booth_id = ${id} ORDER BY created_at DESC LIMIT 20
+  `) as unknown as { id: string; template: string; status: string; attempts: number; last_error_code: string | null }[];
   const {accountNumberEnc,...safeInfo} = info;
   return {
     info:{...safeInfo,maskedAccount:accountNumberEnc ? maskAccount(decrypt(accountNumberEnc)) : "미등록"},
     accounts:accounts.map(({email,...row})=>({...row,maskedEmail:email.replace(/^(.).*(@.*)$/, "$1***$2")})),
-    kiosks, subscriptions,
+    kiosks, subscriptions, checkouts, transactions, mails,
     orders:orders.map(({phoneEnc,...row})=>{
       const digits=phoneEnc ? decrypt(phoneEnc).replace(/\D/g,"") : "";
       return {...row,maskedPhone:digits.length>=7 ? `${digits.slice(0,3)}-****-${digits.slice(-4)}` : "—",hasContact:Boolean(phoneEnc)};

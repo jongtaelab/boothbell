@@ -2,7 +2,9 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Clock3, CreditCard, XCircle } from "lucide-react";
 import { Banner, Card } from "@/components/ui";
 
-export type BillingReturnStatus = "unavailable" | "pending" | "active" | "delayed" | "cancelled" | "failed" | "conflict";
+export type BillingReturnStatus =
+  | "unavailable" | "pending" | "active" | "delayed" | "cancelled" | "failed" | "conflict"
+  | "refund_pending" | "refunded";
 
 const CONTENT: Record<BillingReturnStatus, {
   title: string;
@@ -60,6 +62,20 @@ const CONTENT: Record<BillingReturnStatus, {
     icon: AlertTriangle,
     tone: "warn",
   },
+  refund_pending: {
+    title: "환불 요청을 확인하고 있어요",
+    description: "환불이 끝나기 전까지는 이용권을 그대로 쓸 수 있습니다.",
+    detail: "환불이 확정되면 이용권이 종료되고 안내 메일을 보냅니다.",
+    icon: Clock3,
+    tone: "warn",
+  },
+  refunded: {
+    title: "환불이 완료됐어요",
+    description: "환불 처리가 확인되어 이용권이 종료됐습니다.",
+    detail: "다시 이용하시려면 플랜 화면에서 새로 결제해 주세요.",
+    icon: XCircle,
+    tone: "neutral",
+  },
 };
 
 const ICON_STYLE = {
@@ -69,7 +85,12 @@ const ICON_STYLE = {
   warn: "bg-warn-bg text-warn",
 } as const;
 
-export function BillingReturnState({ status, preview = false }: { status: BillingReturnStatus; preview?: boolean }) {
+export function BillingReturnState({ status, preview = false, requestCode = null }: {
+  status: BillingReturnStatus;
+  preview?: boolean;
+  /** 문의할 때 쓰는 짧은 번호. 개인정보도 아니고 이것만으로는 아무것도 열지 못한다. */
+  requestCode?: string | null;
+}) {
   const content = CONTENT[status];
   const Icon = content.icon;
   return (
@@ -81,6 +102,11 @@ export function BillingReturnState({ status, preview = false }: { status: Billin
       <h1 className="mt-6 text-2xl font-bold leading-tight text-ink-900">{content.title}</h1>
       <p className="mt-3 leading-relaxed text-ink-600">{content.description}</p>
       <p className="mt-4 rounded-lg bg-ink-50 p-4 text-sm leading-relaxed text-ink-700">{content.detail}</p>
+      {requestCode && (
+        <p className="mt-3 text-sm text-ink-500">
+          문의하실 때 이 번호를 알려 주세요 — <span className="font-mono font-semibold text-ink-700">{requestCode}</span>
+        </p>
+      )}
       <div className="mt-6 flex flex-col gap-3 sm:flex-row">
         {status === "active" ? (
           <Link href="/app/settings" className="inline-flex h-12 items-center justify-center rounded-md bg-brand-700 px-5 text-sm font-semibold text-white hover:bg-brand-600">부스 설정 계속하기</Link>

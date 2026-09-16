@@ -33,6 +33,24 @@ export const INTEGRITY_QUERIES: IntegrityQuery[] = [
   { check: 7, name: "열린 영업일이 2개 이상인 부스", isolation: false, q: sql`
       SELECT booth_id FROM business_day WHERE closed_at IS NULL
       GROUP BY 1 HAVING count(*) > 1` },
+  // 8~11 : 결제 (0016 · 2026-09-16). 돈과 접근권이 어긋난 상태를 찾는다.
+  { check: 8, name: "결제 완료인데 이용권이 없는 부스", isolation: false, q: sql`
+      SELECT c.id FROM billing_checkout c
+      WHERE c.status = 'completed' AND c.merchant_uid IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM subscription s
+          WHERE s.booth_id = c.booth_id AND s.provider_ref = c.merchant_uid)` },
+  { check: 9, name: "환불됐는데 이용권이 살아 있는 부스", isolation: false, q: sql`
+      SELECT c.id FROM billing_checkout c
+      JOIN subscription s ON s.booth_id = c.booth_id AND s.provider_ref = c.merchant_uid
+      WHERE c.status = 'refunded' AND s.status = 'active' AND s.period_end > now()` },
+  { check: 10, name: "30분 넘게 확인 중인 결제", isolation: false, q: sql`
+      SELECT id FROM billing_checkout
+      WHERE status IN ('created', 'opened') AND created_at < now() - interval '30 minutes'
+        AND expires_at > now() - interval '1 day'` },
+  { check: 11, name: "처리되지 않은 채 6시간 넘긴 결제 웹훅", isolation: false, q: sql`
+      SELECT id FROM webhook_event
+      WHERE processed_at IS NULL AND signature_ok = true
+        AND received_at < now() - interval '6 hours'` },
 ];
 
 /**

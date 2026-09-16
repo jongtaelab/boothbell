@@ -242,3 +242,45 @@ export async function createCheckout(tx: Tx, e: {
   `);
   return (rows as unknown as { id: string; expires_at: string }[])[0]!;
 }
+
+/* ── 화면용 조회 (owner 문맥) ───────────────────────────────── */
+
+export type CheckoutSummary = {
+  id: string;
+  plan_key: string;
+  expected_amount: number;
+  currency: string;
+  status: string;
+  period_start: string;
+  period_end: string;
+  refund_requested_at: string | null;
+  expires_at: string;
+  created_at: string;
+};
+
+/** 가장 최근 결제 시도 하나. 결제 복귀 화면이 "지금 어떤 상태인가" 를 여기서 읽는다. */
+export async function latestCheckout(tx: Tx): Promise<CheckoutSummary | null> {
+  const rows = await tx.execute(sql`
+    SELECT id, plan_key, expected_amount, currency, status, period_start, period_end,
+           refund_requested_at, expires_at, created_at
+    FROM billing_checkout ORDER BY created_at DESC LIMIT 1
+  `);
+  return (rows as unknown as CheckoutSummary[])[0] ?? null;
+}
+
+export type TransactionSummary = {
+  id: string;
+  kind: "payment" | "refund";
+  amount: number;
+  currency: string;
+  occurred_at: string;
+};
+
+/** 내 이용권 화면의 결제·환불 내역. 금액과 시각만 — 구매자 정보는 애초에 없다. */
+export async function recentTransactions(tx: Tx, limit = 20): Promise<TransactionSummary[]> {
+  const rows = await tx.execute(sql`
+    SELECT id, kind, amount, currency, occurred_at
+    FROM billing_transaction ORDER BY occurred_at DESC LIMIT ${limit}
+  `);
+  return rows as unknown as TransactionSummary[];
+}
