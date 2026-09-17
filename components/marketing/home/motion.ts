@@ -9,10 +9,13 @@ export function mountHome(root: HTMLElement): () => void {
   const opts = { signal: controller.signal };
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const desktop = window.matchMedia('(min-width:761px) and (min-height:650px)');
+  const mobile = window.matchMedia('(max-width:760px)');
   const observers: IntersectionObserver[] = [];
   const header = one('.site-header');
   const featureStory = one('.feat-block');
   const setupStory = one('.setup .stack');
+  const featureStatus = one('.features .mobile-story-status');
+  const setupStatus = one('.setup .mobile-story-status');
   const tabs = all<HTMLButtonElement>('.tab');
   const panels = all('.feat-panel');
   const setupCards = all('.stack-card');
@@ -25,6 +28,16 @@ export function mountHome(root: HTMLElement): () => void {
 
   function sceneMode() {
     return desktop.matches && !reduced.matches;
+  }
+
+  function mobileMode() {
+    return mobile.matches && !reduced.matches;
+  }
+
+  function setStoryStatus(status: HTMLElement, index: number, count: number) {
+    const current = status.querySelector<HTMLElement>('.mobile-step-current');
+    if (current) current.textContent = String(index + 1);
+    status.style.setProperty('--story-progress', String((index + 1) / count));
   }
 
   function setFeature(index: number, focus = false) {
@@ -40,11 +53,13 @@ export function mountHome(root: HTMLElement): () => void {
       panel.classList.toggle('on', selected);
       panel.classList.toggle('scene-before', i < index);
       panel.classList.toggle('scene-after', i > index);
+      panel.classList.toggle('mobile-current', mobileMode() && selected);
       panel.hidden = false;
       panel.setAttribute('aria-hidden', String(sceneMode() && !selected));
       panel.tabIndex = sceneMode() && !selected ? -1 : 0;
     });
     featureStory.dataset.activeScene = String(index);
+    setStoryStatus(featureStatus, index, panels.length);
     if (focus) tabs[index]?.focus();
   }
 
@@ -54,8 +69,10 @@ export function mountHome(root: HTMLElement): () => void {
       card.classList.toggle('on', i === index);
       card.classList.toggle('scene-before', i < index);
       card.classList.toggle('scene-after', i > index);
+      card.classList.toggle('mobile-current', mobileMode() && i === index);
     });
     setupStory.dataset.activeScene = String(index);
+    setStoryStatus(setupStatus, index, setupCards.length);
   }
 
   function progressFor(story: HTMLElement) {
@@ -65,6 +82,21 @@ export function mountHome(root: HTMLElement): () => void {
 
   function indexFor(story: HTMLElement, count: number) {
     return sceneIndex(progressFor(story), count);
+  }
+
+  function mobileIndexFor(items: HTMLElement[]) {
+    const anchor = header.offsetHeight + (window.innerHeight - header.offsetHeight) * .42;
+    let nearest = 0;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    items.forEach((item, index) => {
+      const rect = item.getBoundingClientRect();
+      const distance = anchor < rect.top ? rect.top - anchor : anchor > rect.bottom ? anchor - rect.bottom : 0;
+      if (distance < nearestDistance) {
+        nearest = index;
+        nearestDistance = distance;
+      }
+    });
+    return nearest;
   }
 
   function updateScroll() {
@@ -86,7 +118,6 @@ export function mountHome(root: HTMLElement): () => void {
 
   window.addEventListener('scroll', queueScroll, { ...opts, passive: true });
   window.addEventListener('resize', queueScroll, opts);
-  desktop.addEventListener('change', queueScroll, opts);
 
   const reveal = new IntersectionObserver(entries => {
     for (const entry of entries) {
@@ -97,6 +128,20 @@ export function mountHome(root: HTMLElement): () => void {
   }, { threshold: .12 });
   all('.reveal').forEach(element => reveal.observe(element));
   observers.push(reveal);
+
+  const mobileStory = new IntersectionObserver(entries => {
+    if (!mobileMode()) return;
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add('mobile-entered');
+      const featureIndex = panels.indexOf(entry.target as HTMLElement);
+      if (featureIndex >= 0) setFeature(featureIndex);
+      const setupIndex = setupCards.indexOf(entry.target as HTMLElement);
+      if (setupIndex >= 0) setSetup(setupIndex);
+    }
+  }, { rootMargin: '-32% 0px -52% 0px', threshold: 0 });
+  [...panels, ...setupCards].forEach(element => mobileStory.observe(element));
+  observers.push(mobileStory);
 
   const menu = one<HTMLButtonElement>('.menu-btn');
   const nav = one('#mnav');
@@ -168,9 +213,14 @@ export function mountHome(root: HTMLElement): () => void {
     root.classList.toggle('motion', !reduced.matches);
     root.classList.toggle('static-motion', reduced.matches);
     root.classList.toggle('scene-motion', sceneMode());
+    root.classList.toggle('mobile-scroll', mobileMode());
     if (sceneMode()) {
       setFeature(indexFor(featureStory, panels.length));
       setSetup(indexFor(setupStory, setupCards.length));
+    } else if (mobileMode()) {
+      setupStory.style.removeProperty('--setup-story-exit');
+      setFeature(mobileIndexFor(panels));
+      setSetup(mobileIndexFor(setupCards));
     } else {
       setupStory.style.removeProperty('--setup-story-exit');
       panels.forEach(panel => {
@@ -183,6 +233,8 @@ export function mountHome(root: HTMLElement): () => void {
     }
     queueScroll();
   }
+  desktop.addEventListener('change', syncMotion, opts);
+  mobile.addEventListener('change', syncMotion, opts);
   reduced.addEventListener('change', syncMotion, opts);
   syncMotion();
 
@@ -190,17 +242,19 @@ export function mountHome(root: HTMLElement): () => void {
     controller.abort();
     observers.forEach(observer => observer.disconnect());
     cancelAnimationFrame(frame);
-    root.classList.remove('enhanced', 'motion', 'static-motion', 'scene-motion');
+    root.classList.remove('enhanced', 'motion', 'static-motion', 'scene-motion', 'mobile-scroll');
     root.classList.add('no-js');
     panels.forEach(panel => {
       panel.hidden = false;
       panel.removeAttribute('aria-hidden');
       panel.tabIndex = 0;
-      panel.classList.remove('scene-before', 'scene-after');
+      panel.classList.remove('scene-before', 'scene-after', 'mobile-current', 'mobile-entered');
     });
-    setupCards.forEach(card => card.classList.remove('scene-before', 'scene-after'));
+    setupCards.forEach(card => card.classList.remove('scene-before', 'scene-after', 'mobile-current', 'mobile-entered'));
     delete featureStory.dataset.activeScene;
     delete setupStory.dataset.activeScene;
     setupStory.style.removeProperty('--setup-story-exit');
+    featureStatus.style.removeProperty('--story-progress');
+    setupStatus.style.removeProperty('--story-progress');
   };
 }
