@@ -106,3 +106,101 @@
 
 
 final result: passed
+
+## 모바일 기능 소개 다음 섹션 간격 축소
+
+- Source visual truth: `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.33.52.png`
+- Implementation: Codex in-app browser `http://localhost:3101/#features`
+- Viewport and state: 431×807 CSS px, `마감` 장면 선택 후 돈 흐름 섹션 진입
+
+**Evidence**
+
+- 변경 전 마지막 카드 하단에서 돈 흐름 제목까지 약 503px이었다.
+- 모바일 장면 모드에서 돈 흐름 섹션을 144px 당긴 뒤 마지막 카드와 다음 제목 사이는 약 375px로 줄었다.
+- 돈 흐름 제목은 기능 스토리 종료선보다 8px 아래에 남아 겹치지 않는다.
+- 5개 장면의 스크롤 트랙 높이와 선택 계산은 유지해 전환 속도·역방향 동작에 영향을 주지 않는다.
+- 데스크톱과 모션 감소 모드는 해당 규칙의 적용 대상이 아니다.
+
+**Findings**
+
+- P0/P1/P2 차이 없음.
+
+final result: passed
+
+## 데스크톱 기능 탭을 모바일 UI와 통일
+
+- Source visual truth: `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.24.02.png`, `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.24.18.png`
+- Implementation: Codex in-app browser `http://localhost:3101/#features`
+- Target: 데스크톱의 원형 점 표시를 모바일의 탭 구분선·짧은 이동 라인 구조로 교체
+
+**Evidence**
+
+- 공통 탭 규칙에서 원형 `::after`를 제거하고, 탭 그룹의 30×3px 활성 라인을 선택 인덱스에 맞춰 이동시킨다.
+- 두 번째 탭부터 1×18px 세로 구분선을 표시한다.
+- 기존 탭 내부 진행 요소는 숨겨 활성 표시가 겹치지 않는다.
+- 모바일 431px에서 주방 탭 선택 시 활성 라인 위치 변경, 5개 구획, `scrollWidth=431`을 확인했다.
+- 같은 공통 선택자를 사용하므로 데스크톱도 모바일과 동일한 시각 규칙을 사용하고, 기존 sticky 장면 전환 로직은 변경하지 않았다.
+
+**Findings**
+
+- P0/P1/P2 차이 없음.
+
+final result: passed
+
+## 홈 돈 흐름 반복 설명 제거
+
+- Source instruction: `결제와 주문 기록을 한곳에서 확인하세요`, 보조 설명, `입금 확인과 환불` 행 전체 제거
+- Implementation: Codex in-app browser `http://localhost:3101/#money`
+- Viewport and state: 431×807 CSS px, DPR 2, `#money` 진입 상태
+
+**Evidence**
+
+- 섹션의 접근성 텍스트에는 상단 핵심 제목·설명, 결제 경로, 하단 수수료 안내만 남았다.
+- 제거한 내용의 빈 컨테이너나 구분선이 남지 않고 도식 카드가 바로 이어진다.
+- 문서 `scrollWidth` 431px로 뷰포트 폭과 일치한다.
+- 기존 색상, 타이포그래피, 브랜드 이미지, 도식 구조는 변경하지 않았다.
+
+**Findings**
+
+- P0/P1/P2 차이 없음.
+
+final result: passed
+
+## 홈 돈 흐름 수수료 안내 위치 조정
+
+- Source visual truth: `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_IpilxG/스크린샷 2026-09-17 오후 7.00.55.png`, `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_9jW7ho/스크린샷 2026-09-17 오후 7.01.30.png`
+- Implementation: Codex in-app browser `http://localhost:3101/#money` live capture
+- Viewport and state: 431×807 CSS px, DPR 2, `#money` 도식 하단. 데스크톱 규칙은 1440px 그리드 선언과 production 렌더 구조를 함께 확인했다.
+- Pixel normalization: 사용자 화면은 배치 의도 확인용이며 1:1 복제 대상이 아니다. 구현 캡처는 431×807 CSS px에서 원본 배율로 확인했다.
+
+**Full-view comparison evidence**
+
+- 상단 제목·설명·소제목·본문은 사용자 지정 문구를 그대로 유지했다.
+- 위쪽 정의 목록에서는 `주문대금 수수료 0원` 행이 빠지고 `입금 확인과 환불`만 남았다.
+- 도식 하단의 긴 주문 기록 안내 3줄은 제거되고 `주문대금 수수료 0원`과 서비스 이용료 구분 문장만 남았다.
+- 모바일 문서 `scrollWidth`는 뷰포트와 같은 431px이었다.
+
+**Focused region evidence**
+
+- 도식 하단을 화면 상단 가까이 이동해 아이콘, `주문대금 수수료 0원`, 보조 문장의 기준선과 줄바꿈을 확인했다.
+- 다음 `준비는 전날 밤에` 섹션까지 함께 보여 카드 종료 여백과 섹션 연결이 끊기지 않는지 확인했다.
+
+**Required fidelity surfaces**
+
+- Fonts and typography: 기존 글꼴·굵기·크기를 유지하고 `0원`만 기존 브랜드 강조색으로 한 단계 강조했다.
+- Spacing and layout rhythm: 기존 도식 카드의 상단 구분선과 아이콘 간격을 재사용했다. 새 카드나 장식은 추가하지 않았다.
+- Colors and visual tokens: 기존 `--b700`, `--i200` 토큰만 사용했다.
+- Image quality and asset fidelity: 기존 `/brand/boothbell.png` 자산을 그대로 사용했다.
+- Copy and content: 사용자가 유지하라고 지정한 상단 문구는 바꾸지 않았고, 삭제·이동 요청 대상만 조정했다.
+
+**Findings**
+
+- P0/P1/P2 차이 없음.
+- 데스크톱에서는 같은 DOM이 860px 제한 폭 안에서 렌더링되며, 한 행이 된 운영 정보와 하단 수수료 안내가 각 영역의 폭을 넘지 않는다.
+
+**Comparison history**
+
+- 첫 렌더에서 모바일 431×807 기준 상단 정보·도식 하단·다음 섹션 연결을 확인했다.
+- 가로 넘침과 문구 누락이 없어 추가 시각 보정은 필요하지 않았다.
+
+final result: passed

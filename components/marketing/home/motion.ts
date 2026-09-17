@@ -9,6 +9,7 @@ export function mountHome(root: HTMLElement): () => void {
   const opts = { signal: controller.signal };
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const desktop = window.matchMedia('(min-width:761px) and (min-height:650px)');
+  const mobile = window.matchMedia('(max-width:760px)');
   const observers: IntersectionObserver[] = [];
   const header = one('.site-header');
   const featureStory = one('.feat-block');
@@ -24,7 +25,7 @@ export function mountHome(root: HTMLElement): () => void {
   root.classList.add('enhanced');
 
   function sceneMode() {
-    return desktop.matches && !reduced.matches;
+    return (desktop.matches || mobile.matches) && !reduced.matches;
   }
 
   function setFeature(index: number, focus = false) {
@@ -74,7 +75,8 @@ export function mountHome(root: HTMLElement): () => void {
     const nextFeature = indexFor(featureStory, panels.length);
     const setupProgress = progressFor(setupStory);
     const nextSetup = sceneIndex(setupProgress, setupCards.length);
-    const setupExit = clamp((setupProgress - 0.9) / 0.1);
+    const setupExitStart = mobile.matches ? 0.97 : 0.9;
+    const setupExit = clamp((setupProgress - setupExitStart) / (1 - setupExitStart));
     setupStory.style.setProperty('--setup-story-exit', setupExit.toFixed(3));
     if (nextFeature !== activeFeature) setFeature(nextFeature);
     if (nextSetup !== activeSetup) setSetup(nextSetup);
@@ -86,7 +88,6 @@ export function mountHome(root: HTMLElement): () => void {
 
   window.addEventListener('scroll', queueScroll, { ...opts, passive: true });
   window.addEventListener('resize', queueScroll, opts);
-  desktop.addEventListener('change', queueScroll, opts);
 
   const reveal = new IntersectionObserver(entries => {
     for (const entry of entries) {
@@ -183,6 +184,8 @@ export function mountHome(root: HTMLElement): () => void {
     }
     queueScroll();
   }
+  desktop.addEventListener('change', syncMotion, opts);
+  mobile.addEventListener('change', syncMotion, opts);
   reduced.addEventListener('change', syncMotion, opts);
   syncMotion();
 
