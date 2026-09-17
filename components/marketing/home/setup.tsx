@@ -10,11 +10,6 @@ export function Setup() {
     </div>
     <p className={"lead reveal d2"}>{"부스 정보와 메뉴를 등록하고, 가진 기기를 연결하세요."}<br />{" "}{"별도 단말기나 앱 설치 없이 브라우저에서 시작합니다."}</p>
     </div>
-    <div className={"mobile-story-status"} aria-hidden={"true"}>
-    <span>{"준비 순서"}</span>
-    <strong><b className={"mobile-step-current"}>{"1"}</b>{" / 3"}</strong>
-    <i><span></span></i>
-    </div>
     <div className={"stack"} data-scroll-scenes={"3"}>
     <div className={"stack-stage"}>
     <article className={"stack-card"}>

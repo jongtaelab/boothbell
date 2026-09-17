@@ -12,11 +12,6 @@ export function Features() {
     </div>
     <p className={"lead reveal d2"}>{"손님은 주문 화면을, 운영팀은 맡은 일의 화면을 엽니다."}<br />{" "}{"한 계정에서 주문부터 마감까지 연결합니다."}</p>
     </div>
-    <div className={"mobile-story-status"} aria-hidden={"true"}>
-    <span>{"기능 흐름"}</span>
-    <strong><b className={"mobile-step-current"}>{"1"}</b>{" / 5"}</strong>
-    <i><span></span></i>
-    </div>
     <div className={"tabs"} role={"tablist"} aria-label={"기능 화면"}>
     <button className={"tab on"} role={"tab"} id={"t0"} aria-controls={"p0"} aria-selected={"true"}>{"주문 화면"}<span className={"prog"}>
     <i>
