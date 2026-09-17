@@ -53,4 +53,13 @@
 - At 1440px and 390px the document width equals the viewport width. The 390px menu stays within x=37–363 and does not create horizontal overflow.
 - The destructive action was not submitted during visual QA.
 
+## Shared select and switch follow-up
+
+- Evidence: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/40-settings-page-size-select.png`, `41-device-mode-select.png`, `42-menu-soldout-switch.png`, `43-settings-select-mobile.png`.
+- Every remaining native `<select>` was removed. Page-size, admin booth status, and admin subscription status now use the same select primitive as withdrawal scope, device mode, and team role.
+- Default select triggers are 48px high with a 16px radius. Menus use a 16px radius and show all options as 44px rows instead of limiting the popup to one trigger-height row.
+- The shared on/off switch is now a visible 48×28px pill with a 24px thumb. The menu sold-out control and the disabled SMS-preparation control use the same geometry.
+- Page-size selection was checked at desktop width and 390px. The mobile popup stayed inside x=37–267, document width equaled the 390px viewport, Enter/Escape worked, and the hidden form value changed from `20` to `50` and back to `20` without submitting the form.
+- Device mode showed both options in the rounded menu. One local fixture menu was toggled sold out and immediately restored; the track changed from neutral to brand green and the 24px thumb moved across the pill. Admin-only menus passed type and production-build validation; no admin mutation was executed.
+
 final result: passed

@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { Bell, Building2, ClipboardList, Landmark, List, Save } from "lucide-react";
 import { toast } from "sonner";
-import { Banner, Button, Card, Input, Label, Switch } from "@/components/ui";
+import { Banner, Button, Card, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from "@/components/ui";
 import { saveSettingsAction } from "./actions";
 
 type Values = {
@@ -111,11 +111,14 @@ export function SettingsForm({ values, readOnly }: { values: Values; readOnly: b
         </fieldset>
         <div className={listMode === "pages" ? "mt-4 max-w-[220px] space-y-2" : "hidden"}>
           <Label htmlFor="pageSize">한 페이지 주문 수</Label>
-          <select id="pageSize" name="pageSize" defaultValue={values.pageSize} disabled={readOnly} className="h-12 w-full rounded-md border border-ink-200 bg-white px-3 text-ink-800 focus:border-brand-700 focus:outline-none">
-            <option value="10">10건</option>
-            <option value="20">20건</option>
-            <option value="50">50건</option>
-          </select>
+          <Select name="pageSize" defaultValue={String(values.pageSize)} disabled={readOnly} onValueChange={() => setDirty(true)}>
+            <SelectTrigger id="pageSize" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent position="popper" align="start" sideOffset={6}>
+              <SelectItem value="10">10건</SelectItem>
+              <SelectItem value="20">20건</SelectItem>
+              <SelectItem value="50">50건</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </Card>
 
