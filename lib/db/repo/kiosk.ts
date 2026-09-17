@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { kiosk } from "../schema";
 import type { Tx } from "../tx";
 import { ConflictError } from "../context";
@@ -23,6 +23,21 @@ export async function listForAdmin(tx: Tx) {
   }).from(kiosk).where(isNull(kiosk.revokedAt)).orderBy(asc(kiosk.createdAt));
 }
 
+/** 발급·연결·용도 변경의 한도 판정을 한 부스씩 직렬화한다. */
+export async function lockDeviceSlots(tx: Tx) {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:pair:' || current_setting('app.booth_id', true), 0))`);
+}
+
+export async function countPaired(tx: Tx, mode: "order" | "display", excludeId?: string) {
+  const [row] = await tx.select({ n: count() }).from(kiosk).where(and(
+    eq(kiosk.mode, mode),
+    isNotNull(kiosk.pairedAt),
+    isNull(kiosk.revokedAt),
+    excludeId ? ne(kiosk.id, excludeId) : undefined,
+  ));
+  return Number(row?.n ?? 0);
+}
+
 export async function createPairing(tx: Tx, values: {
   name: string;
   mode: "order" | "display";
@@ -30,7 +45,7 @@ export async function createPairing(tx: Tx, values: {
   expiresAt: Date;
 }) {
   // 한 부스에서 유효한 연결 코드는 하나만 둔다. 동시 발급도 직렬화한다.
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:pair:' || current_setting('app.booth_id', true), 0))`);
+  await lockDeviceSlots(tx);
   const replaced = await tx.update(kiosk).set({
     revokedAt: sql`now()`, pairingCode: null, pairingExpires: null,
   }).where(and(isNull(kiosk.revokedAt), isNull(kiosk.pairedAt), isNull(kiosk.tokenHash))).returning({ id: kiosk.id });

@@ -15,6 +15,7 @@ export const AUDIT_ACTIONS = [
   "menu.archived",
   "kiosk.pairing_issued",
   "kiosk.paired",
+  "kiosk.pair_limit",
   "kiosk.mode_changed",
   "kiosk.revoked",
   "team.invited",
