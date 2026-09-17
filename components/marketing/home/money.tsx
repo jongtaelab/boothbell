@@ -10,8 +10,8 @@ export function Money() {
     </div>
     <div className={"money-grid"}>
     <div className={"money-copy reveal"}>
-    <h3>{"돈은 바로 받고,"}<br />{" "}{"주문은 함께 확인하세요."}</h3>
-    <p>{"돈이 처음부터 부스에 있으니,"}<br />{" "}{"축제 뒤 정산금을 기다릴 필요가 없습니다."}</p>
+    <h3>{"결제와 주문 기록을 한곳에서 확인하세요."}</h3>
+    <p>{"돈은 처음부터 부스에 있고, 부스벨에는 운영에 필요한 주문 정보만 남습니다."}</p>
     <dl className={"m-facts"}>
     <div className={"fee-zero"}>
     <dt>{"주문대금 수수료"}</dt>
