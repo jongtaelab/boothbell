@@ -106,3 +106,42 @@
 
 
 final result: passed
+
+## 홈 돈 흐름 수수료 안내 위치 조정
+
+- Source visual truth: `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_IpilxG/스크린샷 2026-09-17 오후 7.00.55.png`, `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_9jW7ho/스크린샷 2026-09-17 오후 7.01.30.png`
+- Implementation: Codex in-app browser `http://localhost:3101/#money` live capture
+- Viewport and state: 431×807 CSS px, DPR 2, `#money` 도식 하단. 데스크톱 규칙은 1440px 그리드 선언과 production 렌더 구조를 함께 확인했다.
+- Pixel normalization: 사용자 화면은 배치 의도 확인용이며 1:1 복제 대상이 아니다. 구현 캡처는 431×807 CSS px에서 원본 배율로 확인했다.
+
+**Full-view comparison evidence**
+
+- 상단 제목·설명·소제목·본문은 사용자 지정 문구를 그대로 유지했다.
+- 위쪽 정의 목록에서는 `주문대금 수수료 0원` 행이 빠지고 `입금 확인과 환불`만 남았다.
+- 도식 하단의 긴 주문 기록 안내 3줄은 제거되고 `주문대금 수수료 0원`과 서비스 이용료 구분 문장만 남았다.
+- 모바일 문서 `scrollWidth`는 뷰포트와 같은 431px이었다.
+
+**Focused region evidence**
+
+- 도식 하단을 화면 상단 가까이 이동해 아이콘, `주문대금 수수료 0원`, 보조 문장의 기준선과 줄바꿈을 확인했다.
+- 다음 `준비는 전날 밤에` 섹션까지 함께 보여 카드 종료 여백과 섹션 연결이 끊기지 않는지 확인했다.
+
+**Required fidelity surfaces**
+
+- Fonts and typography: 기존 글꼴·굵기·크기를 유지하고 `0원`만 기존 브랜드 강조색으로 한 단계 강조했다.
+- Spacing and layout rhythm: 기존 도식 카드의 상단 구분선과 아이콘 간격을 재사용했다. 새 카드나 장식은 추가하지 않았다.
+- Colors and visual tokens: 기존 `--b700`, `--i200` 토큰만 사용했다.
+- Image quality and asset fidelity: 기존 `/brand/boothbell.png` 자산을 그대로 사용했다.
+- Copy and content: 사용자가 유지하라고 지정한 상단 문구는 바꾸지 않았고, 삭제·이동 요청 대상만 조정했다.
+
+**Findings**
+
+- P0/P1/P2 차이 없음.
+- 데스크톱에서는 같은 DOM이 860px 제한 폭 안에서 렌더링되며, 한 행이 된 운영 정보와 하단 수수료 안내가 각 영역의 폭을 넘지 않는다.
+
+**Comparison history**
+
+- 첫 렌더에서 모바일 431×807 기준 상단 정보·도식 하단·다음 섹션 연결을 확인했다.
+- 가로 넘침과 문구 누락이 없어 추가 시각 보정은 필요하지 않았다.
+
+final result: passed
