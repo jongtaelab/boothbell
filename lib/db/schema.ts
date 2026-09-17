@@ -253,7 +253,7 @@ export const teamInvite = pgTable("team_invite", {
 export const subscription = pgTable("subscription", {
   id:      uuid("id").primaryKey().defaultRandom(),
   boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
-  plan:        text("plan").notNull(),              // day | festival
+  plan:        text("plan").notNull(),              // one-day | festival | festival-large | support
   status:      subStatus("status").notNull().default("active"),
   periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
   periodEnd:   timestamp("period_end", { withTimezone: true }).notNull(),

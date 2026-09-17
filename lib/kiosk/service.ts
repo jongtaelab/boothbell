@@ -9,7 +9,7 @@ import { hashToken, isTokenShape, newToken } from "@/lib/auth/token";
 import type { ClientMeta } from "@/lib/auth/audit";
 import { readKioskToken } from "./cookie";
 import { kioskSystem } from "./system";
-import { entitlementForBooth } from "@/lib/subscription";
+import { deviceLimitMessage, deviceLimitsFor, entitlementForBooth, subscriptionContextForBooth } from "@/lib/subscription";
 import type { EntitlementStatus } from "@/lib/policy";
 
 export type KioskSession = {
@@ -95,6 +95,33 @@ export async function pairKiosk(
         userAgent: meta.userAgent?.slice(0, 300) ?? null,
       });
       return { ok: false, error: "코드가 맞지 않거나 시간이 지났어요" };
+    }
+
+    // 서로 다른 코드가 동시에 입력돼도 같은 부스의 마지막 한 자리를 둘 다 차지할 수 없다.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:pair:' || ${row.boothId}::text, 0))`,
+    );
+    const limitContext = await subscriptionContextForBooth(tx, row.boothId);
+    const policy = deviceLimitsFor(limitContext);
+    const [usage] = await tx.select({ n: count() }).from(kiosk).where(and(
+      eq(kiosk.boothId, row.boothId),
+      eq(kiosk.mode, row.mode),
+      sql`${kiosk.pairedAt} is not null`,
+      isNull(kiosk.revokedAt),
+    ));
+    const used = Number(usage?.n ?? 0);
+    if (used >= policy.limits[row.mode]) {
+      await tx.insert(auditLog).values({
+        boothId: row.boothId,
+        actorType: "system",
+        action: "kiosk.pair_limit",
+        targetType: "kiosk",
+        targetId: row.kioskId,
+        after: { mode: row.mode, used, limit: policy.limits[row.mode] },
+        ip: ipKey(meta),
+        userAgent: meta.userAgent?.slice(0, 300) ?? null,
+      });
+      return { ok: false, error: deviceLimitMessage(row.mode, policy.limits[row.mode]) };
     }
 
     const token = newToken();

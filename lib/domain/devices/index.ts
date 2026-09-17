@@ -1,1 +1,1 @@
-export { changeDeviceMode, issuePairing, revokeDevice } from "./service";
+export { changeDeviceMode, DeviceLimitError, issuePairing, revokeDevice } from "./service";
