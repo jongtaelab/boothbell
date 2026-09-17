@@ -204,3 +204,63 @@ final result: passed
 - 가로 넘침과 문구 누락이 없어 추가 시각 보정은 필요하지 않았다.
 
 final result: passed
+
+## 메인 안내문구 중앙 정렬
+
+## 비교 대상
+
+- source visual truth:
+  - `/Users/jongtae/Desktop/스크린샷 2026-09-18 오전 12.34.54.png` — 결제 안내 원본 상태
+  - `/Users/jongtae/Desktop/스크린샷 2026-09-18 오전 12.35.25.png` — 중앙형 제목·설명 구성 기준
+  - `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_dV63no/스크린샷 2026-09-18 오전 12.36.00.png` — 준비 안내와 카드 원본 상태
+- implementation: `http://127.0.0.1:3004/#money`, `http://127.0.0.1:3004/#setup`
+- implementation screenshot: Codex 인앱 브라우저에서 이 작업 대화에 캡처한 1440×900 및 390×844 이미지
+- viewport/state: 데스크톱 1440×900, 모바일 390×844, 라이트 테마, 결제·준비 섹션 첫 장면
+- source pixels: 3006×1604, 1470×344, 2808×1616
+- implementation pixels/CSS size: 1440×900 및 390×844, 브라우저 뷰포트와 캡처가 같은 1× CSS 크기
+- density normalization: 원본은 구성 참고용으로 앱 영역을 비교했고, 구현은 CSS 1×로 확인했다. 픽셀 복제가 아니라 사용자가 지정한 중앙 정렬·자연 줄바꿈·카드 높이 변경을 판정 대상으로 삼았다.
+
+## Full-view comparison evidence
+
+- 결제 안내는 기존 좌우 분할에서 제목과 설명이 한 축에 모인 중앙형 구성으로 바뀌었다. 1440px에서는 제목과 설명이 각각 한 줄이며, 390px에서는 단어 단위로 자연스럽게 줄이 바뀐다.
+- 준비 안내도 데스크톱에서 제목과 설명이 중앙에 모이고, 1440×900에서 첫 카드가 잘림 없이 한 화면에 들어온다.
+- 모바일에서는 제목이 2줄, 설명이 3줄로 자연스럽게 바뀌며 카드 폭과 내부 내용이 기존 모바일 규칙을 유지한다.
+
+## Focused region comparison evidence
+
+제목·설명·첫 준비 카드 영역을 별도로 확인했다. 이번 변경은 해당 영역만 대상으로 하므로 다른 섹션의 집중 비교는 필요하지 않았다.
+
+## Required fidelity surfaces
+
+- Fonts and typography: 기존 Pretendard, 굵기, 크기, 행간, 색상 계층을 그대로 유지했다. 강제 `<br>`만 제거해 폭에 따른 자연 줄바꿈을 확인했다.
+- Spacing and layout rhythm: 중앙축과 제목-설명 간격이 두 번째 참고 이미지의 구조와 맞는다. 준비 카드 최대 높이와 상하 여백을 줄였지만 내부 UI는 잘리지 않는다.
+- Colors and visual tokens: 기존 검정·브랜드 녹색·밝은 배경 토큰을 변경하지 않았다.
+- Image quality and asset fidelity: 결제 흐름 도식, 브랜드 이미지, 아이콘 자산을 변경하거나 대체하지 않았다.
+- Copy and content: 사용자가 지정한 문구를 그대로 유지했다.
+
+## Findings
+
+실행 가능한 P0/P1/P2 차이는 없다.
+
+## Browser checks
+
+- primary interactions tested: 해시 이동으로 결제·준비 섹션 진입, 데스크톱/모바일 반응형 전환, 준비 첫 장면 표시
+- console: 인앱 브라우저의 개발 모드에서 React 디버깅용 `eval()` 제한 안내 2건이 있었고, 화면 코드의 런타임 오류는 없었다. 이 안내는 React 개발 모드 전용이며 프로덕션에서는 사용되지 않는다.
+
+## Comparison history
+
+- 1차 비교: 중앙 정렬, 자연 줄바꿈, 준비 카드 높이 모두 목표 충족. P0/P1/P2 발견 없음. 추가 수정 없음.
+
+## Implementation Checklist
+
+- [x] 결제 안내 중앙 정렬
+- [x] 준비 안내 중앙 정렬
+- [x] 강제 줄바꿈 제거
+- [x] 준비 카드 높이·상하 여백 축소
+- [x] 데스크톱·모바일 시각 확인
+
+## Follow-up Polish
+
+없음.
+
+final result: passed

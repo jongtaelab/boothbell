@@ -4,11 +4,11 @@ export function Setup() {
     <div className={"wrap"}>
     <div className={"head-split section-heading"}>
     <div>
-    <h2 className={"h2 reveal d1"}>{"준비는 전날 밤에."}<br />{" "}
+    <h2 className={"h2 reveal d1"}>{"준비는 전날 밤에."}{" "}
     <span className={"mute"}>{"당일에는 켜기만 하세요."}</span>
     </h2>
     </div>
-    <p className={"lead reveal d2"}>{"부스 정보와 메뉴를 등록하고, 가진 기기를 연결하세요."}<br />{" "}{"별도 단말기나 앱 설치 없이 브라우저에서 시작합니다."}</p>
+    <p className={"lead reveal d2"}>{"부스 정보와 메뉴를 등록하고, 가진 기기를 연결하세요."}{" "}{"별도 단말기나 앱 설치 없이 브라우저에서 시작합니다."}</p>
     </div>
     <div className={"stack"} data-scroll-scenes={"3"}>
     <div className={"stack-stage"}>
