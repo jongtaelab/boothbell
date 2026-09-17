@@ -206,11 +206,11 @@ describe.skipIf(!hasRealDatabase())(
   it("정상 연결은 감사 로그와 함께 커밋되고 한 코드의 동시 연결은 한 번만 성공한다", async () => {
       const { withSystem } = await txs();
       const code = String(Math.floor(100000 + Math.random() * 899999));
-      await withSystem((tx) =>
-        tx.execute(
-          sql`INSERT INTO kiosk(booth_id,name,mode,pairing_code,pairing_expires) VALUES(${boothId},'pair','order',${code},now()+interval '5 minutes')`,
-        ),
-      );
+      await withSystem(async (tx) => {
+        // 체험 부스 주문 한도는 2대다. 기존 보조 기기를 해제해 새 연결 자리 1대를 만든다.
+        await tx.execute(sql`UPDATE kiosk SET revoked_at=now(),token_hash=null WHERE id=${otherKioskId}`);
+        await tx.execute(sql`INSERT INTO kiosk(booth_id,name,mode,pairing_code,pairing_expires) VALUES(${boothId},'pair','order',${code},now()+interval '5 minutes')`);
+      });
       const { pairKiosk, resolveKioskToken } =
         await import("@/lib/kiosk/service");
       const results = await Promise.all([

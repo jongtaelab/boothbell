@@ -51,13 +51,16 @@ test.describe("E2E-01 owner — 로그인 → 설정 → 메뉴 → 주문·호�
 
     // 기기 (B5) — 주문 기기 · 호출 기기
     await page.goto("/app/devices");
+    await expect(page.getByText("체험 부스 기본 한도")).toBeVisible();
+    await expect(page.getByText("0 / 2대")).toBeVisible();
+    await expect(page.getByText("0 / 1대")).toBeVisible();
     const issue = async (name: string, mode: "손님 주문" | "주문 현황판") => {
       await page.getByRole("button", { name: /기기 연결/ }).first().click();
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("기기 이름").fill(name);
       if (mode === "주문 현황판") {
         await dialog.getByRole("combobox").click();
-        await page.getByRole("option", { name: mode }).click();
+        await page.getByRole("option", { name: new RegExp(`^${mode}`) }).click();
       }
       await dialog.getByRole("button", { name: "코드 만들기" }).click();
       await expect(dialog).toBeHidden();
@@ -77,17 +80,27 @@ test.describe("E2E-01 owner — 로그인 → 설정 → 메뉴 → 주문·호�
     const orderCode = await issue("E2E 입구 태블릿", "손님 주문");
     await pair(orderCode, /\/k\/menu$/);
     await page.reload();
+    await expect(page.getByText("1 / 2대")).toBeVisible();
     const displayCode = await issue("E2E 현황판", "주문 현황판");
     await pair(displayCode, /\/k\/display$/);
     await page.reload();
     await expect(page.getByText("연결됨")).toHaveCount(2);
+    await expect(page.getByText("1 / 1대")).toBeVisible();
+    await expect(page.getByText("한도 도달")).toBeVisible();
+    await page.getByRole("button", { name: /기기 연결/ }).first().click();
+    await page.getByRole("dialog").getByRole("combobox").click();
+    await expect(page.getByRole("option", { name: /^주문 현황판/ })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     // 세팅 완료 → 영업 시작
     await page.goto("/app");
     await page.getByRole("button", { name: /세팅 완료/ }).click();
     await page.getByRole("button", { name: "영업 시작" }).click();
     await expect(page.getByRole("heading", { name: "주문" })).toBeVisible();
-    await expect(page.getByText(/영업 중 · /)).toBeVisible();
+    await expect(page.getByText(/영업 중 · \d{2}:\d{2} 시작/)).toBeVisible();
 
     const [row] = await db()`SELECT status FROM booth WHERE id = ${booth.id}`;
     expect(row?.status).toBe("active");
