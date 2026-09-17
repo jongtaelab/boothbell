@@ -5,7 +5,6 @@
  * 카드 위 "부스벨" 글자 대신 홈·요금제와 같은 상단바를 둔다 — 로그인 화면에서도 홈으로 돌아갈 길이 보이게.
  */
 import { MarketingHeader } from "@/components/marketing";
-import { ProductFrame } from "@/components/product-frame";
 
 export function AuthShell({ title, description, current, children, footer }: {
   title: string;
@@ -15,7 +14,7 @@ export function AuthShell({ title, description, current, children, footer }: {
   footer?: React.ReactNode;
 }) {
   return (
-    <ProductFrame>
+    <div className="min-h-dvh bg-ink-50">
       <MarketingHeader current={current} />
       <main className="flex justify-center px-4 py-10 sm:py-16">
         <div className="w-full max-w-[400px]">
@@ -27,6 +26,6 @@ export function AuthShell({ title, description, current, children, footer }: {
           {footer && <div className="mt-4 text-center text-sm text-ink-500">{footer}</div>}
         </div>
       </main>
-    </ProductFrame>
+    </div>
   );
 }

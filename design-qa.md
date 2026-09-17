@@ -2,6 +2,7 @@
 
 - Source visual truth: `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_oZeKEb/스크린샷 2026-09-17 오전 10.20.27.png`
 - Implementation screenshot: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/30-settings-desktop-centered-frame.png`
+- Preserved login screenshot: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/29-login-public-layout-preserved.png`
 - Combined comparison: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/34-centered-frame-reference-comparison.png`
 - Viewport and state: BoothBell `/app/settings`, authenticated owner, 1440×900 CSS px, DPR 1. Responsive measurements were also taken at 1920×1080, 1024×768, 768×1024, and 390×844.
 - Pixel normalization: source 3024×1660 px and implementation capture 1440×900 px were independently downsampled to 1200 px width for the combined full-view comparison. The reference's left assistant panel and travel content are not design targets; only its centered, bounded app-surface composition is used.
@@ -11,6 +12,7 @@
 - The implementation now follows the requested composition: a single 1024px product surface centered on a muted outer canvas, with a 1px vertical boundary on both sides.
 - At 1440px the measured frame is x=208–1232; at 1920px it is x=448–1472. Header, navigation, status, and body stay inside the same frame.
 - At 1024px and below the frame becomes the full viewport width, removes its side borders, and does not create horizontal overflow.
+- At 1440px the login page has no product frame: its header remains 1200px wide at x=120–1320, the login card remains 400px wide at x=520–920, and the page keeps the original open side whitespace.
 
 **Focused region evidence**
 
@@ -36,7 +38,7 @@
 
 **Primary interactions and console**
 
-- Login, plan selection, billing return, authenticated settings rendering, and responsive reflow were loaded from the production build.
+- The public main and login layouts were checked unchanged. Plan selection, billing return, authenticated settings rendering, and responsive reflow were loaded from the production build.
 - Browser console warnings/errors: none.
 
 final result: passed
