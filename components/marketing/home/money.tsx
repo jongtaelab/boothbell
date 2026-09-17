@@ -3,10 +3,10 @@ export function Money() {
     <section className={"sec money"} id={"money"}>
     <div className={"wrap"}>
     <div className={"section-heading reveal"}>
-    <h2 className={"h2"}>{"손님 돈은"}<br />{" "}
+    <h2 className={"h2"}>{"손님 돈은"}{" "}
     <span className={"mute"}>{"부스벨을 거치지 않습니다."}</span>
     </h2>
-    <p className={"lead"}>{"계좌이체는 부스 계좌로, 현금은 부스에서 직접."}<br />{" "}{"부스벨은 주문과 상태를 기록합니다."}</p>
+    <p className={"lead"}>{"계좌이체는 부스 계좌로, 현금은 부스에서 직접."}{" "}{"부스벨은 주문과 상태를 기록합니다."}</p>
     </div>
     <div className={"money-grid"}>
     <figure className={"money-map reveal"} aria-label={"손님이 계좌이체 또는 현금으로 부스에 직접 지불합니다. 부스벨은 돈을 받지 않고 주문 상태만 기록합니다."}>

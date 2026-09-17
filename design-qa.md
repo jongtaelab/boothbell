@@ -107,6 +107,66 @@
 
 final result: passed
 
+---
+
+# Design QA — 기능 섹션 세로 간격 조정 (2026-09-18)
+
+## Evidence
+
+- source visual truth:
+  - `/Users/jongtae/Desktop/스크린샷 2026-09-18 오전 1.02.11.png`
+  - `/Users/jongtae/Desktop/스크린샷 2026-09-18 오전 1.02.26.png`
+  - `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_A3ZJFB/스크린샷 2026-09-18 오전 1.03.00.png`
+- implementation: `http://localhost:3004/#features`, Codex 인앱 브라우저 캡처
+- source pixels: 2534×1740, 2532×738, 2466×646
+- implementation pixels/CSS viewport: 1292×908, 1× CSS 크기
+- state: 데스크톱 라이트 테마, 기능 스크롤 장면 0, 고정 상태
+- density normalization: 참고 캡처의 고밀도 픽셀은 CSS 좌표로 환산하고, 구현은 실제 DOM 경계 좌표로 간격을 확인했다.
+
+## Full-view comparison evidence
+
+상단 바 아래 제목이 기존보다 내려가 숨 쉴 공간이 생겼고, 탭 아래 미리보기는 바로 이어지는 한 묶음으로 보인다. 카드·탭·타이포그래피·색상은 변경 전과 동일하다.
+
+## Focused region comparison evidence
+
+- 상단 바 하단 72px, 제목 상단 106px로 간격 34px 확인.
+- 탭 하단 251px, 활성 미리보기 상단 284px로 간격 약 33px 확인.
+
+## Required fidelity surfaces
+
+- Fonts and typography: 변경 없음. 기존 글꼴·크기·굵기·줄바꿈 유지.
+- Spacing and layout rhythm: 요청한 상단과 중간 간격만 조정했으며 카드 내부 간격은 유지.
+- Colors and visual tokens: 변경 없음.
+- Image quality and asset fidelity: 음식 이미지와 아이콘 자산 변경 없음.
+- Copy and content: 변경 없음.
+
+## Findings
+
+실행 가능한 P0/P1/P2 차이는 없다.
+
+## Browser checks
+
+- primary interactions tested: 기능 해시 진입, 고정 상태, 스크롤 장면 `0 → 1` 전환과 활성 패널 동기화
+- console: React 개발 모드의 `eval()` 제한 안내 외 화면 코드 런타임 오류 없음
+
+## Comparison history
+
+- 1차 측정: 상단 바–제목 약 10px, 탭–미리보기 100px 이상으로 사용자 지적 재현.
+- 수정 후 측정: 각각 34px, 약 33px로 조정. 추가 P0/P1/P2 없음.
+
+## Implementation Checklist
+
+- [x] 상단 제목 영역 아래로 이동
+- [x] 탭과 미리보기 간격 축소
+- [x] 문구·카드·모바일·스크롤 계산 유지
+- [x] 브라우저와 테스트 검증
+
+## Follow-up Polish
+
+없음.
+
+final result: passed
+
 ## 모바일 기능 소개 다음 섹션 간격 축소
 
 - Source visual truth: `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.33.52.png`
@@ -202,5 +262,66 @@ final result: passed
 
 - 첫 렌더에서 모바일 431×807 기준 상단 정보·도식 하단·다음 섹션 연결을 확인했다.
 - 가로 넘침과 문구 누락이 없어 추가 시각 보정은 필요하지 않았다.
+
+final result: passed
+
+## 메인 안내문구 중앙 정렬
+
+## 비교 대상
+
+- source visual truth:
+  - `/Users/jongtae/Desktop/스크린샷 2026-09-18 오전 12.34.54.png` — 결제 안내 원본 상태
+  - `/Users/jongtae/Desktop/스크린샷 2026-09-18 오전 12.35.25.png` — 중앙형 제목·설명 구성 기준
+  - `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_dV63no/스크린샷 2026-09-18 오전 12.36.00.png` — 준비 안내와 카드 원본 상태
+- implementation: `http://127.0.0.1:3004/#money`, `http://127.0.0.1:3004/#setup`
+- implementation screenshot: Codex 인앱 브라우저에서 이 작업 대화에 캡처한 1440×900 및 390×844 이미지
+- viewport/state: 데스크톱 1440×900, 모바일 390×844, 라이트 테마, 결제·준비 섹션 첫 장면
+- source pixels: 3006×1604, 1470×344, 2808×1616
+- implementation pixels/CSS size: 1440×900 및 390×844, 브라우저 뷰포트와 캡처가 같은 1× CSS 크기
+- density normalization: 원본은 구성 참고용으로 앱 영역을 비교했고, 구현은 CSS 1×로 확인했다. 픽셀 복제가 아니라 사용자가 지정한 텍스트 중앙 정렬·자연 줄바꿈을 판정 대상으로 삼았다.
+
+## Full-view comparison evidence
+
+- 결제 안내는 기존 좌우 분할에서 제목과 설명이 한 축에 모인 중앙형 구성으로 바뀌었다. 1440px에서는 제목과 설명이 각각 한 줄이며, 390px에서는 단어 단위로 자연스럽게 줄이 바뀐다.
+- 준비 안내도 데스크톱에서 제목과 설명이 중앙에 모이고, 1440×900에서 첫 카드가 잘림 없이 한 화면에 들어온다.
+- 모바일에서는 제목이 2줄, 설명이 3줄로 자연스럽게 바뀌며 카드 폭과 내부 내용이 기존 모바일 규칙을 유지한다.
+
+## Focused region comparison evidence
+
+제목·설명·첫 준비 카드 영역을 별도로 확인했다. 이번 변경은 해당 영역만 대상으로 하므로 다른 섹션의 집중 비교는 필요하지 않았다.
+
+## Required fidelity surfaces
+
+- Fonts and typography: 기존 Pretendard, 굵기, 크기, 행간, 색상 계층을 그대로 유지했다. 강제 `<br>`만 제거해 폭에 따른 자연 줄바꿈을 확인했다.
+- Spacing and layout rhythm: 중앙축과 제목-설명 간격이 두 번째 참고 이미지의 구조와 맞는다. 준비 카드 최대 높이와 상하 여백은 기존 값을 유지한다.
+- Colors and visual tokens: 기존 검정·브랜드 녹색·밝은 배경 토큰을 변경하지 않았다.
+- Image quality and asset fidelity: 결제 흐름 도식, 브랜드 이미지, 아이콘 자산을 변경하거나 대체하지 않았다.
+- Copy and content: 사용자가 지정한 문구를 그대로 유지했다.
+
+## Findings
+
+실행 가능한 P0/P1/P2 차이는 없다.
+
+## Browser checks
+
+- primary interactions tested: 해시 이동으로 결제·준비 섹션 진입, 데스크톱/모바일 반응형 전환, 준비 장면 `0 → 1 → 2` 스크롤 전환
+- console: 인앱 브라우저의 개발 모드에서 React 디버깅용 `eval()` 제한 안내 2건이 있었고, 화면 코드의 런타임 오류는 없었다. 이 안내는 React 개발 모드 전용이며 프로덕션에서는 사용되지 않는다.
+
+## Comparison history
+
+- 1차 비교: 중앙 정렬과 자연 줄바꿈을 확인했다.
+- 사용자 피드백 보정: 준비 카드 높이·여백 변경을 원복하고, 기존 스크롤 장면 전환을 직접 재확인했다.
+
+## Implementation Checklist
+
+- [x] 결제 안내 중앙 정렬
+- [x] 준비 안내 중앙 정렬
+- [x] 강제 줄바꿈 제거
+- [x] 준비 카드 높이·상하 여백 및 스크롤 장면 규칙 유지
+- [x] 데스크톱·모바일 시각 확인
+
+## Follow-up Polish
+
+없음.
 
 final result: passed
