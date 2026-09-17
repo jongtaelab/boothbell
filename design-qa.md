@@ -107,6 +107,25 @@
 
 final result: passed
 
+## 모바일 기능 소개 다음 섹션 간격 축소
+
+- Source visual truth: `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.33.52.png`
+- Implementation: Codex in-app browser `http://localhost:3101/#features`
+- Viewport and state: 431×807 CSS px, `마감` 장면 선택 후 돈 흐름 섹션 진입
+
+**Evidence**
+
+- 변경 전 마지막 카드 하단에서 돈 흐름 제목까지 약 503px이었다.
+- 모바일 장면 모드에서 돈 흐름 섹션을 96px 당긴 뒤 실제 렌더 간격은 약 423px로 80px 줄었다.
+- 5개 장면의 스크롤 트랙 높이와 선택 계산은 유지해 전환 속도·역방향 동작에 영향을 주지 않는다.
+- 데스크톱과 모션 감소 모드는 해당 규칙의 적용 대상이 아니다.
+
+**Findings**
+
+- P0/P1/P2 차이 없음.
+
+final result: passed
+
 ## 데스크톱 기능 탭을 모바일 UI와 통일
 
 - Source visual truth: `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.24.02.png`, `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.24.18.png`

@@ -622,6 +622,7 @@
 /* Mobile uses the same pinned, reversible scene system with a compact stage. */
 @media(max-width:760px){
   .boothbell-home.scene-motion .features{padding-top:52px;padding-bottom:72px}
+  .boothbell-home.scene-motion .money{margin-top:-96px}
   .boothbell-home.scene-motion .features .feat-block{height:calc(100svh + 320svh)}
   .boothbell-home.scene-motion .feature-sticky{position:sticky;top:calc(var(--header-h) + 8px);height:calc(100svh - var(--header-h) - 16px);display:flex;flex-direction:column;min-height:0}
   .boothbell-home.scene-motion .feature-sticky .feature-heading{padding:0 0 12px;text-align:center}

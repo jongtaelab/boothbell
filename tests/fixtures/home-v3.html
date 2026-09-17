@@ -565,7 +565,7 @@
 .boothbell-home .feature-sticky .tabs:after{content:"";position:absolute;left:calc(10% + var(--feature-tab-index) * 20%);bottom:-2px;width:30px;height:3px;border-radius:999px;background:var(--b700);transform:translateX(-50%);transition:left .42s var(--ease)}
 .boothbell-home .feature-sticky .tab,.boothbell-home .feature-sticky .tab.on{border-bottom:0}
 .boothbell-home .feature-sticky .tab+.tab:before{content:"";position:absolute;left:0;top:50%;width:1px;height:18px;background:var(--i200);transform:translateY(-50%)}
-.boothbell-home .feature-sticky .tab .prog{display:none}
+.boothbell-home.scene-motion .feature-sticky .tab .prog{display:none}
 .boothbell-home .feature-sticky .feat-stage{position:relative;margin-top:0;padding-top:38px}
 .boothbell-home.scene-motion .features{padding-top:34px}
 .boothbell-home.scene-motion .features .feat-block{height:calc(100vh + 288vh);position:relative;margin-top:0}
@@ -622,6 +622,7 @@
 /* Mobile uses the same pinned, reversible scene system with a compact stage. */
 @media(max-width:760px){
   .boothbell-home.scene-motion .features{padding-top:52px;padding-bottom:72px}
+  .boothbell-home.scene-motion .money{margin-top:-96px}
   .boothbell-home.scene-motion .features .feat-block{height:calc(100svh + 320svh)}
   .boothbell-home.scene-motion .feature-sticky{position:sticky;top:calc(var(--header-h) + 8px);height:calc(100svh - var(--header-h) - 16px);display:flex;flex-direction:column;min-height:0}
   .boothbell-home.scene-motion .feature-sticky .feature-heading{padding:0 0 12px;text-align:center}
