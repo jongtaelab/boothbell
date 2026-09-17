@@ -623,7 +623,7 @@
   .boothbell-home.scene-motion .feature-sticky .feature-heading{padding:0 0 12px;text-align:center}
   .boothbell-home.scene-motion .feature-sticky .feature-heading .h2{font-size:24px;line-height:1.25}
   .boothbell-home.scene-motion .feature-sticky .feature-heading .lead{font-size:12px;line-height:1.55;margin-top:8px}
-  .boothbell-home.scene-motion .feature-sticky .tabs{height:50px;flex:none;margin:0;background:var(--i25);border-radius:10px 10px 0 0;padding:0 4px;border:1px solid var(--i200);border-bottom-color:var(--i200)}
+  .boothbell-home.scene-motion .feature-sticky .tabs{height:50px;flex:none;margin:0;background:transparent;border:0;border-bottom:1px solid var(--i200);border-radius:0;padding:0}
   .boothbell-home.scene-motion .feature-sticky .tab,.boothbell-home.scene-motion .feature-sticky .tab.on{height:49px;font-size:11px}
   .boothbell-home.scene-motion .feature-sticky .tab:after{bottom:-4px}
   .boothbell-home.scene-motion .feature-sticky .feat-stage{flex:1;padding:12px 0 0;min-height:0;overflow:hidden;align-items:start}
