@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Banknote, Landmark } from "lucide-react";
+import { Banknote, Landmark } from "lucide-react";
 import { requireOwner, boothContext } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
 import { booth } from "@/lib/db/repo";
@@ -31,15 +30,10 @@ export default async function PaymentGuidePage() {
   );
 
   return (
-    <main className={styles.screen}>
+    <div className={styles.screen}>
       <div className={styles.toolbar}>
-        <Link
-          href="/app/settings"
-          className="inline-flex min-h-12 items-center gap-2 font-semibold text-ink-700"
-        >
-          <ArrowLeft size={19} /> 부스 설정으로
-        </Link>
-        <PrintButton />
+        <div><h1 className="text-xl font-bold text-ink-900">결제 안내</h1>{!transferReady && <p className="mt-1 text-sm text-ink-600">입금 정보를 저장하면 인쇄할 수 있습니다.</p>}</div>
+        <PrintButton disabled={!transferReady} />
       </div>
 
       <article className={styles.sheet}>
@@ -75,7 +69,7 @@ export default async function PaymentGuidePage() {
                 </p>
               </div>
             ) : (
-              <div className="mt-6 rounded-lg bg-warn-bg p-4 font-semibold text-warn">
+              <div className="mt-6 rounded-lg border border-ink-200 bg-ink-25 p-4 font-semibold text-ink-700">
                 인쇄 전에 부스 설정에서 계좌 정보를 저장해 주세요.
               </div>
             )}
@@ -118,6 +112,6 @@ export default async function PaymentGuidePage() {
           </p>
         </footer>
       </article>
-    </main>
+    </div>
   );
 }

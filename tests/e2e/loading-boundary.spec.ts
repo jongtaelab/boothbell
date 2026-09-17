@@ -60,14 +60,16 @@ async function captureOwnerNavigation(page: Page): Promise<Map<string, Captured[
   };
   await page.goto("/app");
   await go("부스 설정", "/app/settings");
-  await go("결제 안내 인쇄", "/app/settings/payment-guide");
-  await go("부스 설정으로", "/app/settings", false);
+  await go("결제 안내", "/app/settings/payment-guide");
+  await go("기본 설정", "/app/settings");
   await go("기기", "/app/devices");
   await go("부스 설정", "/app/settings");
   await go("팀원", "/app/team");
   await go("리포트", "/app/report");
   await go("내 계정", "/app/account");
-  await go("내 이용권 보기", "/app/account/billing");
+  await go("내 이용권", "/app/account/billing");
+  await go("계정 정보", "/app/account");
+  await go("내 이용권", "/app/account/billing");
   return captured;
 }
 

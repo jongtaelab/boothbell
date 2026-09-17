@@ -30,7 +30,7 @@ export function AppNav({ role, showCooking }: {
 
   return (
     <div className="border-b border-ink-200 bg-white">
-      <nav aria-label="부스 운영" className="mx-auto flex max-w-[1180px] items-stretch gap-1 overflow-x-auto px-3">
+      <nav aria-label="부스 운영" className="mx-auto flex max-w-[1120px] items-stretch gap-1 overflow-x-auto px-3 sm:px-5 lg:px-7">
         {links.map(({ href, label, icon: Icon }) => {
           const active = href === "/app" ? pathname === href : pathname.startsWith(href);
           return (
@@ -54,10 +54,10 @@ export function AppNav({ role, showCooking }: {
           <Link
             href="/app/settings"
             aria-label="부스 설정"
-            aria-current={pathname.startsWith("/app/settings") ? "page" : undefined}
+            aria-current={["/app/settings", "/app/devices", "/app/team", "/app/account"].some((route) => pathname === route || pathname.startsWith(`${route}/`)) ? "page" : undefined}
             className={cn(
               "flex min-h-12 min-w-12 items-center justify-center border-b-2 px-3 transition-colors",
-              pathname.startsWith("/app/settings")
+              ["/app/settings", "/app/devices", "/app/team", "/app/account"].some((route) => pathname === route || pathname.startsWith(`${route}/`))
                 ? "border-brand-700 text-brand-700"
                 : "border-transparent text-ink-500 hover:text-ink-800",
             )}

@@ -115,24 +115,24 @@ describe.skipIf(!HAS_DB)("결제 이벤트 처리 — 실 DB", () => {
 
   afterAll(cleanup);
 
-  it("결제 완료 — 이용권을 켜고 원장과 메일을 한 번씩 남긴다", async () => {
+  it("결제 완료 — 이용권과 원장을 남기고 구매자 메일은 만들지 않는다", async () => {
     expect(await apply(completed())).toEqual({ result: "applied", detail: "activated" });
     const after = await state();
     expect(after.checkout_status).toBe("completed");
     expect(after.subs).toBe(1);
     expect(after.sub_status).toBe("active");
     expect(after.txns).toBe(1);
-    expect(after.mails).toBe(1);
+    expect(after.mails).toBe(0);
   });
 
-  it("같은 결제가 두 번 와도 이용권·원장·메일이 늘지 않는다", async () => {
+  it("같은 결제가 두 번 와도 이용권·원장이 늘지 않는다", async () => {
     const first = completed();
     await apply(first);
     expect(await apply(first)).toEqual({ result: "ignored", detail: "already_completed" });
     // 이벤트 id 만 다른 같은 결제(그로블 재전송)도 마찬가지다
     expect(await apply(completed())).toEqual({ result: "ignored", detail: "already_completed" });
     const after = await state();
-    expect([after.subs, after.txns, after.mails]).toEqual([1, 1, 1]);
+    expect([after.subs, after.txns, after.mails]).toEqual([1, 1, 0]);
   });
 
   it("금액이 다르면 이용권을 켜지 않고 conflict 로 격리한다", async () => {
@@ -176,7 +176,7 @@ describe.skipIf(!HAS_DB)("결제 이벤트 처리 — 실 DB", () => {
     expect(after.checkout_status).toBe("completed");
   });
 
-  it("환불이 확정되면 접근을 끝내고 환불 원장·메일을 남긴다", async () => {
+  it("환불이 확정되면 접근을 끝내고 환불 원장을 남긴다", async () => {
     await apply(completed());
     const outcome = await apply(event({
       type: "payment.refunded",
@@ -188,7 +188,7 @@ describe.skipIf(!HAS_DB)("결제 이벤트 처리 — 실 DB", () => {
     expect(after.sub_status).toBe("cancelled");
     expect(after.checkout_status).toBe("refunded");
     expect(after.refunds).toBe(1);
-    expect(after.mails).toBe(2); // 활성화 + 환불
+    expect(after.mails).toBe(0);
   });
 
   it("같은 환불이 두 번 와도 원장은 한 줄이다", async () => {

@@ -7,8 +7,8 @@ export function PageShell({ children, className, wide = false }: {
 }) {
   return (
     <main className={cn(
-      "mx-auto w-full px-4 py-6 sm:px-6 sm:py-8",
-      wide ? "max-w-[1180px]" : "max-w-[560px]",
+      "mx-auto w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8",
+      wide ? "max-w-[1120px]" : "max-w-[820px]",
       className,
     )}>
       {children}

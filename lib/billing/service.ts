@@ -10,10 +10,10 @@ import type { SanitizedEvent } from "./sanitize-event";
  *
  * 지키는 것 (03-pricing §5.4 · 그로블 폴더 02 §8)
  *  - 서명이 맞아도 **금액·통화가 결제 의도와 다르면 켜지 않는다** (conflict 로 격리)
- *  - 같은 이벤트가 두 번 와도 원장·이용권·메일이 한 번만 반영된다
+ *  - 같은 이벤트가 두 번 와도 원장·이용권이 한 번만 반영된다
  *  - `occurredAt` 이 이미 반영한 사건보다 오래됐으면 상태를 되돌리지 않는다
  *  - 취소 "요청" 은 환불이 아니다. 돈이 돌아간 것은 `payment.refunded` 로만 확정한다
- *  - 여기서 메일을 보내지 않는다. outbox 에 예약만 한다 (메일 실패가 결제를 되돌리지 않게)
+ *  - 결제·환불 메일은 보내지 않는다. 상태는 결제 복귀 화면과 내 이용권에서 확인한다
  */
 export type ProcessOutcome =
   | { result: "applied"; detail: string }
@@ -82,18 +82,6 @@ async function completePayment(tx: Tx, event: SanitizedEvent): Promise<ProcessOu
     merchantUid: event.merchantUid,
     lastEventAt: event.occurredAt,
   });
-  await billing.queueEmail(tx, {
-    boothId: checkout.booth_id,
-    accountId: checkout.account_id,
-    template: "subscription-activated",
-    dedupeKey: `${event.merchantUid}:activated`,
-    payload: {
-      plan: checkout.plan_key,
-      amount: event.finalAmount,
-      periodStart: checkout.period_start,
-      periodEnd: checkout.period_end,
-    },
-  });
   return { result: "applied", detail: "activated" };
 }
 
@@ -142,13 +130,6 @@ async function refund(tx: Tx, event: SanitizedEvent): Promise<ProcessOutcome> {
     occurredAt: event.occurredAt,
   });
   await billing.updateCheckout(tx, checkout.id, { status: "refunded", lastEventAt: event.occurredAt });
-  await billing.queueEmail(tx, {
-    boothId: checkout.booth_id,
-    accountId: checkout.account_id,
-    template: "refund-completed",
-    dedupeKey: `${event.merchantUid}:refunded`,
-    payload: { plan: checkout.plan_key, amount, currency },
-  });
   return { result: "applied", detail: "refunded" };
 }
 

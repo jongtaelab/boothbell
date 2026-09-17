@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BillingReturnState, type BillingReturnStatus } from "@/components/billing";
+import { ProductFrame } from "@/components/product-frame";
 import { requireAccount } from "@/lib/auth";
 import { billingOverview, type BillingView } from "@/lib/domain/billing";
 
@@ -33,20 +34,22 @@ export default async function BillingReturnPage() {
   const waiting = overview.view === "pending" || overview.view === "delayed";
 
   return (
-    <main className="flex min-h-dvh items-start justify-center bg-ink-50 px-4 py-10 sm:items-center">
-      <div className="w-full max-w-[560px]">
-        <Link href="/" className="text-sm font-bold text-brand-700">부스벨</Link>
-        <div className="mt-4">
-          <BillingReturnState status={status} requestCode={overview.requestCode} />
+    <ProductFrame>
+      <main className="flex min-h-dvh items-start justify-center px-4 py-10 sm:items-center">
+        <div className="w-full max-w-[560px]">
+          <Link href="/" className="text-sm font-bold text-brand-700">부스벨</Link>
+          <div className="mt-4">
+            <BillingReturnState status={status} boothName={overview.boothName} />
+          </div>
+          {waiting && (
+            <form className="mt-4 text-center">
+              <button type="submit" className="inline-flex h-12 items-center justify-center rounded-md border border-ink-200 bg-white px-5 text-sm font-semibold text-ink-700 hover:border-ink-300">
+                상태 다시 확인
+              </button>
+            </form>
+          )}
         </div>
-        {waiting && (
-          <form className="mt-4 text-center">
-            <button type="submit" className="inline-flex h-12 items-center justify-center rounded-md border border-ink-200 bg-white px-5 text-sm font-semibold text-ink-700 hover:border-ink-300">
-              상태 다시 확인
-            </button>
-          </form>
-        )}
-      </div>
-    </main>
+      </main>
+    </ProductFrame>
   );
 }

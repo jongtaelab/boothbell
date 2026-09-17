@@ -7,17 +7,15 @@
  *   redirect 는 페이지 본문을 만들기 전에 던지므로 staff 응답에는 owner 화면 내용이 없다 —
  *   화면 6곳의 응답 본문을 브라우저 E2E 가 매번 확인한다 (tests/e2e/loading-boundary.spec.ts).
  */
-import { OrderCardSkeleton } from "@/components/ui";
-
 export default function Loading() {
   return (
-    <main className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-8" role="status" aria-live="polite">
+    <main className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8" role="status" aria-live="polite">
       <p className="sr-only">화면을 불러오고 있어요</p>
       <div className="mb-6 h-8 w-32 animate-pulse rounded-sm bg-ink-100 motion-reduce:animate-none" aria-hidden />
-      <div className="grid gap-3 lg:grid-cols-2">
-        <OrderCardSkeleton />
-        <OrderCardSkeleton />
-        <OrderCardSkeleton />
+      <div className="max-w-[820px] space-y-4" aria-hidden>
+        <div className="h-28 animate-pulse rounded-xl border border-ink-200 bg-white motion-reduce:animate-none" />
+        <div className="h-52 animate-pulse rounded-xl border border-ink-200 bg-white motion-reduce:animate-none" />
+        <div className="h-36 animate-pulse rounded-xl border border-ink-200 bg-white motion-reduce:animate-none" />
       </div>
     </main>
   );

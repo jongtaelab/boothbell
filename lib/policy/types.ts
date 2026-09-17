@@ -41,6 +41,7 @@ export const CAPABILITIES = [
 export type Capability = (typeof CAPABILITIES)[number];
 
 export const ENTITLEMENT_STATUSES = [
+  "scheduled",
   "active",
   "grace",
   "cancelled-valid",

@@ -16,7 +16,7 @@ export default async function Page() {
   const readOnly = !authorize(accountAccess(session), "menu.write").allowed;
   return (
     <PageShell>
-      <PageHeader eyebrow="B3" title="메뉴 관리" description="품절은 저장 버튼 없이 바로 손님 화면에 반영돼요." />
+      <PageHeader title="메뉴 관리" description="품절은 저장 버튼 없이 바로 손님 화면에 반영돼요." />
       {readOnly && <Banner tone="warn" className="mb-4">현재 부스는 읽기 전용이라 메뉴를 바꿀 수 없어요.</Banner>}
       <MenuManager initialItems={items} isOwner={session.role === "owner"} readOnly={readOnly} />
     </PageShell>
