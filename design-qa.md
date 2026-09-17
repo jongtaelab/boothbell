@@ -44,4 +44,13 @@
 - At 390px the account sub-navigation measured x=16–374 within the viewport, with document scroll width equal to the 390px viewport.
 - Browser console warnings/errors: none.
 
+## Withdrawal form follow-up
+
+- Evidence: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/37-withdrawal-form-rounded-fields.png`, `38-withdrawal-select-rounded-open.png`, `39-withdrawal-form-mobile.png`.
+- The danger form now keeps an 8px label-to-control gap for the scope, password, and confirmation fields. The booth-name field keeps the same control rhythm after its explanatory sentence.
+- Text controls and the scope trigger are 48px high with a 16px radius. The opened scope menu uses a 16px outer radius and a 12px, 44px-high option instead of the operating system's square blue native menu.
+- The custom select retains the `scope=booth` form value, exposes the trigger as a combobox, opens with Enter, closes with Escape, and keeps the active option focus.
+- At 1440px and 390px the document width equals the viewport width. The 390px menu stays within x=37–363 and does not create horizontal overflow.
+- The destructive action was not submitted during visual QA.
+
 final result: passed
