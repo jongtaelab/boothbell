@@ -21,7 +21,7 @@ export default async function Page() {
   });
   if (!data.day) {
     const exportHref = data.latest ? `/app/report/export?from=${data.latest.serviceDate}&to=${data.latest.serviceDate}` : null;
-    return <PageShell><PageHeader eyebrow="B9" title="영업 마감" description="현재 열린 영업일이 없습니다." /><Card className="p-6 text-center"><p className="text-lg font-bold text-ink-900">{data.latest?.closedAt ? `${formatDate(data.latest.closedAt)} 영업을 마쳤어요` : "아직 시작한 영업이 없어요"}</p>{data.latest?.expectedCash != null && <p className="tnum mt-2 text-ink-600">마감 예상 시재 {formatWon(data.latest.expectedCash)}</p>}<div className="mt-5 flex flex-wrap justify-center gap-2"><Link href="/app" className="inline-flex h-12 items-center rounded-md bg-brand-700 px-5 font-semibold text-white">주문 화면으로</Link>{session.role === "owner" && data.latest && <Link href={`/app/report?from=${data.latest.serviceDate}&to=${data.latest.serviceDate}`} className="inline-flex h-12 items-center rounded-md border border-ink-200 bg-white px-5 font-semibold text-ink-700">리포트 보기</Link>}{session.role === "owner" && exportHref && <a href={exportHref} className="inline-flex h-12 items-center rounded-md border border-ink-200 bg-white px-5 font-semibold text-ink-700">정산표 CSV</a>}</div></Card></PageShell>;
+    return <PageShell><PageHeader title="영업 마감" description="현재 열린 영업일이 없습니다." /><Card className="p-6 text-center"><p className="text-lg font-bold text-ink-900">{data.latest?.closedAt ? `${formatDate(data.latest.closedAt)} 영업을 마쳤어요` : "아직 시작한 영업이 없어요"}</p>{data.latest?.expectedCash != null && <p className="tnum mt-2 text-ink-600">마감 예상 시재 {formatWon(data.latest.expectedCash)}</p>}<div className="mt-5 flex flex-wrap justify-center gap-2"><Link href="/app" className="inline-flex h-12 items-center rounded-md bg-brand-700 px-5 font-semibold text-white">주문 화면으로</Link>{session.role === "owner" && data.latest && <Link href={`/app/report?from=${data.latest.serviceDate}&to=${data.latest.serviceDate}`} className="inline-flex h-12 items-center rounded-md border border-ink-200 bg-white px-5 font-semibold text-ink-700">리포트 보기</Link>}{session.role === "owner" && exportHref && <a href={exportHref} className="inline-flex h-12 items-center rounded-md border border-ink-200 bg-white px-5 font-semibold text-ink-700">정산표 CSV</a>}</div></Card></PageShell>;
   }
   const pendingCount = data.rows.filter((order) => order.status === "PENDING").length;
   const preparingCount = data.rows.filter((order) => order.status === "PREPARING").length;
@@ -36,7 +36,7 @@ export default async function Page() {
   };
   return (
     <PageShell>
-      <PageHeader eyebrow="B9" title="영업 마감" description={`${data.day.serviceDate} 주문과 현금을 확인하고 하루를 닫아요.`} />
+      <PageHeader title="영업 마감" description={`${data.day.serviceDate} 주문과 현금을 확인하고 하루를 닫아요.`} />
       <CloseForm openingCash={data.day.openingCash} cashSales={data.cash?.cashSales ?? 0} cashRefunds={data.cash?.cashRefunds ?? 0} pendingCount={pendingCount} preparingCount={preparingCount} summary={summary} readOnly={!authorize(accountAccess(session), "business-day.close").allowed} />
     </PageShell>
   );

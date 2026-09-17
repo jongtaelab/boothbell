@@ -53,7 +53,9 @@ export function PlanCard({
         <CalendarDays size={18} aria-hidden />
         <strong className="text-2xl">{plan.days === 1 ? "1일" : `최대 ${plan.days}일`}</strong>
       </div>
-      <p className="mt-2 text-sm text-ink-500">{planPeriodLabel(plan)}</p>
+      <p className="mt-2 text-sm text-ink-500">
+        {planPeriodLabel(plan)} · 총 {plan.days * 24 + 6}시간
+      </p>
       <p className="mt-1 text-sm font-semibold text-ink-700">{planDevicesLabel(plan)}</p>
 
       <div className="mt-auto pt-6">
@@ -64,7 +66,7 @@ export function PlanCard({
           <span className="text-2xl font-bold text-ink-900">{formatWon(plan.price)}</span>
           {rate !== null && <span className="text-sm font-bold text-brand-700">{rate}% 절약</span>}
         </p>
-        <p className="mt-1 text-xs text-ink-500">VAT 포함 · 결제 오픈 준비 중</p>
+        <p className="mt-1 text-xs text-ink-500">VAT 포함 · 1회 결제</p>
       </div>
 
       {selected && (

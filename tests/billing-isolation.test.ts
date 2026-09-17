@@ -7,6 +7,7 @@
  * ⚠️ DATABASE_URL 이 없으면 건너뛴다. 건너뛴 것은 통과가 아니다. → isolation.test.ts 머리말
  */
 import { afterAll, describe, expect, it } from "vitest";
+import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { hasRealDatabase, loadEnvLocal } from "./helpers/env";
 
@@ -15,8 +16,9 @@ const HAS_DB = hasRealDatabase();
 
 const A = "verify-billing-a";
 const B = "verify-billing-b";
-const HASH_A = "a".repeat(64);
-const HASH_B = "b".repeat(64);
+const referenceHash = () => randomBytes(32).toString("hex");
+const HASH_A = referenceHash();
+const HASH_B = referenceHash();
 
 async function cleanup(): Promise<void> {
   const { withSystem } = await import("@/lib/db/tx");
@@ -109,7 +111,7 @@ describe.skipIf(!HAS_DB)("결제 원장 격리 — 실 DB", () => {
             (booth_id, account_id, plan_key, expected_amount, festival_start, period_start, period_end,
              reference_hash, expires_at)
           VALUES (${b}, ${ownerA}, 'festival', 19900, CURRENT_DATE,
-                  now(), now() + interval '3 days', ${"c".repeat(64)}, now() + interval '1 hour')
+                  now(), now() + interval '3 days', ${referenceHash()}, now() + interval '1 hour')
         `),
       ),
       "남의 부스 결제를 만들 수 있습니다 — WITH CHECK 가 없습니다",
@@ -126,7 +128,7 @@ describe.skipIf(!HAS_DB)("결제 원장 격리 — 실 DB", () => {
             (booth_id, account_id, plan_key, expected_amount, festival_start, period_start, period_end,
              reference_hash, expires_at)
           VALUES (${a}, ${ownerA}, 'one-day', 9900, CURRENT_DATE,
-                  now(), now() + interval '1 day', ${"d".repeat(64)}, now() + interval '1 hour')
+                  now(), now() + interval '1 day', ${referenceHash()}, now() + interval '1 hour')
         `),
       ),
       "같은 부스에 열린 결제가 둘 생깁니다",
@@ -233,7 +235,7 @@ describe.skipIf(!HAS_DB)("탈퇴해도 결제 기록은 5년 남는다 (결정 #
           (booth_id, account_id, plan_key, expected_amount, festival_start, period_start, period_end,
            reference_hash, status, merchant_uid, expires_at)
         VALUES (${boothId}, ${accountId}, 'festival', 19900, CURRENT_DATE,
-                now(), now() + interval '3 days', ${"e".repeat(64)}, 'completed', 'mu_purge_1',
+                now(), now() + interval '3 days', ${referenceHash()}, 'completed', 'mu_purge_1',
                 now() + interval '1 hour')
         RETURNING id
       `)) as unknown as { id: string }[];

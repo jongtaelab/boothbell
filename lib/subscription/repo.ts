@@ -9,6 +9,7 @@ export async function entitlementForBooth(tx: Tx, boothId: string, now = new Dat
   if (!info) return "none" as const;
   const [sub] = await tx.select({
     status: subscription.status,
+    periodStart: subscription.periodStart,
     periodEnd: subscription.periodEnd,
     graceUntil: subscription.graceUntil,
   }).from(subscription).where(eq(subscription.boothId, boothId))

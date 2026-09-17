@@ -23,7 +23,7 @@ import type { EntitlementStatus } from "@/lib/policy";
 import { PlanCard } from "./plan-card";
 import { startCheckoutAction } from "@/app/plans/actions";
 
-const ACTIVE = new Set<EntitlementStatus>(["active", "grace", "cancelled-valid", "pilot"]);
+const ACTIVE = new Set<EntitlementStatus>(["scheduled", "active", "grace", "cancelled-valid", "pilot"]);
 
 export function PlanSelector({
   minDate,
@@ -97,7 +97,7 @@ export function PlanSelector({
             className="mt-2 h-12 bg-white"
           />
         </div>
-        {startDate && !periodLabel && <p className="mt-2 text-sm text-danger" role="alert">플랜과 올바른 시작 날짜를 선택해 주세요.</p>}
+        {startDate && !selectedPlan && <p className="mt-2 text-sm text-ink-500">이제 아래에서 이용권을 선택해 주세요.</p>}
       </section>
 
       <fieldset className="mt-8" disabled={!canChoose}>
@@ -116,16 +116,16 @@ export function PlanSelector({
         </div>
       </fieldset>
 
-      <section aria-labelledby="common-features-title" className="mt-8 rounded-xl bg-brand-50 p-5 sm:p-6">
-        <h2 id="common-features-title" className="font-bold text-brand-900">모든 이용권에 기본 기능이 함께 들어갑니다</h2>
-        <ul className="mt-4 grid gap-3 text-sm text-brand-800 sm:grid-cols-2 lg:grid-cols-3">
+      <section aria-labelledby="common-features-title" className="mt-8 rounded-xl border border-ink-200 bg-white p-5 sm:p-6">
+        <h2 id="common-features-title" className="font-bold text-ink-900">모든 이용권에 기본 기능이 함께 들어갑니다</h2>
+        <ul className="mt-4 grid gap-3 text-sm text-ink-700 sm:grid-cols-2 lg:grid-cols-3">
           {PLAN_COMMON_FEATURES.map((feature) => (
             <li key={feature} className="flex items-center gap-2">
               <span aria-hidden className="size-1.5 rounded-full bg-brand-500" />{feature}
             </li>
           ))}
         </ul>
-        <p className="mt-5 border-t border-brand-200 pt-4 text-sm leading-relaxed text-brand-800">
+        <p className="mt-5 border-t border-ink-200 pt-4 text-sm leading-relaxed text-ink-700">
           손님 주문대금은 부스 계좌나 현금으로 직접 받습니다. 이 화면의 이용료는 부스벨 서비스 사용료입니다.
         </p>
       </section>

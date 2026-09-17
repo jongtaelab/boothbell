@@ -7,9 +7,10 @@
  */
 import { boothContext, requireAccount } from "@/lib/auth";
 import { withBooth } from "@/lib/db/tx";
-import { booth, orders } from "@/lib/db/repo";
+import { booth, businessDay, orders } from "@/lib/db/repo";
 import { showsCookingTab, type OrderSteps } from "@/lib/order-status";
-import { AppNav, ConnectionBanner } from "@/components/app";
+import { AppNav, ConnectionBanner, SettingsNav } from "@/components/app";
+import { ProductFrame } from "@/components/product-frame";
 import Link from "next/link";
 import { logOutAction } from "../(auth)/actions";
 
@@ -29,20 +30,22 @@ export default async function AppLayout({
   const s = await requireAccount();
   const data = await withBooth(boothContext(s), async (tx) => ({
     info: await booth.current(tx),
+    openDay: await businessDay.getOpenBusinessDay(tx),
     activeCookingCount: await orders.countActiveCooking(tx),
   }));
   const info = data.info;
   return (
-    <div className="min-h-dvh bg-ink-50">
+    <ProductFrame>
       <div className="print:hidden">
         <ConnectionBanner />
-        <header className="flex items-center justify-between gap-3 border-b border-ink-200 bg-white px-4 py-3">
+        <header className="border-b border-ink-200 bg-white">
+          <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="min-w-0">
             <p className="truncate text-[15px] font-bold text-ink-900">
               {info?.name ?? "부스"}
             </p>
             <p className="text-xs text-ink-500">
-              {STATUS[s.boothStatus] ?? s.boothStatus} ·{" "}
+              {s.boothStatus === "active" ? (data.openDay ? "영업 중" : "영업 준비") : (STATUS[s.boothStatus] ?? s.boothStatus)} ·{" "}
               {s.role === "owner" ? "대표" : "팀원"}
             </p>
           </div>
@@ -62,6 +65,7 @@ export default async function AppLayout({
               </button>
             </form>
           </div>
+          </div>
         </header>
         {s.boothStatus === "suspended" && (
           <p className="border-b border-danger-line bg-danger-bg px-4 py-2 text-sm text-danger">
@@ -78,6 +82,11 @@ export default async function AppLayout({
             ) : (
               "주인 계정에 플랜 선택을 요청해 주세요."
             )}
+          </p>
+        )}
+        {s.entitlement === "scheduled" && (
+          <p className="border-b border-ink-200 bg-white px-4 py-2 text-sm text-ink-700">
+            이용권 시작 전입니다. 메뉴와 설정은 준비할 수 있고, 영업과 주문은 시작일부터 열립니다. {s.role === "owner" && <Link href="/app/account/billing" className="font-bold text-brand-700 underline">기간 확인</Link>}
           </p>
         )}
         {s.entitlement === "expired" && (
@@ -98,8 +107,9 @@ export default async function AppLayout({
             data.activeCookingCount,
           )}
         />
+        {s.role === "owner" && <SettingsNav />}
       </div>
       {children}
-    </div>
+    </ProductFrame>
   );
 }

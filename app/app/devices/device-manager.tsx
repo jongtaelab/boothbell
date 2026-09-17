@@ -23,7 +23,7 @@ type Device = {
 
 const MODE_LABEL = { order: "손님 주문", display: "주문 현황판" } as const;
 
-export function DeviceManager({ devices, readOnly }: { devices: Device[]; readOnly: boolean }) {
+export function DeviceManager({ devices, readOnly, pairUrl }: { devices: Device[]; readOnly: boolean; pairUrl: string }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -47,7 +47,7 @@ export function DeviceManager({ devices, readOnly }: { devices: Device[]; readOn
   return (
     <>
       {operationDialog}
-      <div className="mb-4 flex justify-end"><Button type="button" onClick={() => setAdding(true)} disabled={readOnly}><Plus size={19} /> 기기 연결</Button></div>
+      {devices.length > 0 && <div className="mb-4 flex justify-end"><Button type="button" onClick={() => setAdding(true)} disabled={readOnly}><Plus size={19} /> 기기 연결</Button></div>}
       {devices.length === 0 ? (
         <Card><EmptyState icon={Smartphone} title="연결된 기기가 없어요" description="손님 주문용 태블릿이나 주문 현황판을 연결해 주세요." action={<Button type="button" onClick={() => setAdding(true)} disabled={readOnly}>첫 기기 연결</Button>} /></Card>
       ) : (
@@ -80,12 +80,12 @@ export function DeviceManager({ devices, readOnly }: { devices: Device[]; readOn
           })}
         </div>
       )}
-      <AddDeviceDialog open={adding} onClose={() => setAdding(false)} />
+      <AddDeviceDialog open={adding} onClose={() => setAdding(false)} pairUrl={pairUrl} />
     </>
   );
 }
 
-function AddDeviceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function AddDeviceDialog({ open, onClose, pairUrl }: { open: boolean; onClose: () => void; pairUrl: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<"order" | "display">("order");
   const [pending, startTransition] = useTransition();
@@ -101,7 +101,7 @@ function AddDeviceDialog({ open, onClose }: { open: boolean; onClose: () => void
         <form action={submit} className="space-y-4">
           <div className="space-y-2"><Label htmlFor="device-name">기기 이름</Label><Input id="device-name" name="name" placeholder="예: 입구 주문 태블릿" maxLength={40} required autoFocus /></div>
           <div className="space-y-2"><Label>기기 용도</Label><Select value={mode} onValueChange={(value) => setMode(value as "order" | "display")}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="order">손님 주문</SelectItem><SelectItem value="display">주문 현황판</SelectItem></SelectContent></Select></div>
-          <p className="rounded-md bg-ink-50 p-3 text-[13px] leading-relaxed text-ink-600">저장하면 6자리 코드가 나옵니다. 연결할 태블릿에서 <strong>/k/pair</strong>을 열고 5분 안에 입력하세요.</p>
+          <p className="rounded-md bg-ink-50 p-3 text-[13px] leading-relaxed text-ink-600">저장하면 6자리 코드가 나옵니다. 연결할 태블릿에서 <strong className="break-all">{pairUrl}</strong>을 열고 5분 안에 입력하세요.</p>
           <DialogFooter><Button type="button" variant="ghost" onClick={onClose}>취소</Button><Button type="submit" loading={pending} loadingText="코드 만드는 중">코드 만들기</Button></DialogFooter>
         </form>
       </DialogContent>

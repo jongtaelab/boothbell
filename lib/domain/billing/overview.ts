@@ -1,7 +1,7 @@
 import "server-only";
 
 import { boothContext, type ResolvedSession } from "@/lib/auth";
-import { billing } from "@/lib/db/repo";
+import { billing, booth } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { latestSubscription, resolveEntitlement } from "@/lib/subscription";
 
@@ -30,6 +30,7 @@ export type BillingView =
   | "refunded";
 
 export type BillingOverview = {
+  boothName: string;
   view: BillingView;
   /** 문의할 때 쓰는 짧은 요청번호. 결제 시도 id 의 앞 8자 — 그 자체로는 아무것도 열지 못한다. */
   requestCode: string | null;
@@ -46,6 +47,7 @@ const DELAYED_AFTER_MS = 10 * 60 * 1000;
 
 export async function billingOverview(session: ResolvedSession, now = Date.now()): Promise<BillingOverview> {
   const data = await withBooth(boothContext(session), async (tx) => ({
+    booth: await booth.current(tx),
     checkout: await billing.latestCheckout(tx),
     subscription: await latestSubscription(tx),
     transactions: await billing.recentTransactions(tx),
@@ -58,6 +60,7 @@ export async function billingOverview(session: ResolvedSession, now = Date.now()
         demoExpiresAt: null,
         subscription: {
           status: data.subscription.status,
+          periodStart: data.subscription.periodStart,
           periodEnd: data.subscription.periodEnd,
           graceUntil: null,
         },
@@ -65,6 +68,7 @@ export async function billingOverview(session: ResolvedSession, now = Date.now()
     : "none";
 
   return {
+    boothName: data.booth?.name ?? "부스",
     view: decide(checkout, entitlement, now),
     requestCode: checkout ? checkout.id.slice(0, 8) : null,
     planKey: checkout?.plan_key ?? null,
@@ -95,7 +99,7 @@ function decide(
   entitlement: string,
   now: number,
 ): BillingView {
-  if (!checkout) return entitlement === "active" ? "active" : "none";
+  if (!checkout) return entitlement === "active" || entitlement === "scheduled" ? "active" : "none";
   switch (checkout.status) {
     case "completed":
       // 환불 요청을 받았어도 돈이 돌아가기 전까지는 이용권이 살아 있다.

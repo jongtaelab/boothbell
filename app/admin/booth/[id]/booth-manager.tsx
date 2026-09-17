@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Badge, Banner, Button, Card, Input, Label } from "@/components/ui";
+import { Badge, Banner, Button, Card, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui";
 import { useOperationDialog } from "@/components/app";
 import { formatDate, formatWon } from "@/lib/format";
 import { STATUS_LABEL, PAYMENT_METHOD_LABEL } from "@/lib/order-status";
@@ -69,7 +69,7 @@ export function BoothManager({boothId}:{boothId:string}) {
           void mutate("subscription",{subscriptionId:data.subscriptions[0]?.id ?? null,periodEnd:end.toISOString(),status:String(fields.get("status"))});
         }}>
           <div><Label htmlFor="sub-end">종료 일시 (한국 시간)</Label><Input id="sub-end" name="periodEnd" type="datetime-local" required disabled={pending}/></div>
-          <div><Label htmlFor="sub-state">상태</Label><select id="sub-state" name="status" className="block h-11 rounded-md border px-3" disabled={pending}><option value="active">사용 가능</option><option value="expired">만료</option><option value="cancelled">갱신 취소 · 남은 기간 유효</option></select></div>
+          <div className="space-y-2"><Label htmlFor="sub-state">상태</Label><Select name="status" defaultValue="active" disabled={pending}><SelectTrigger id="sub-state" className="min-w-48"><SelectValue /></SelectTrigger><SelectContent position="popper" align="start" sideOffset={6}><SelectItem value="active">사용 가능</SelectItem><SelectItem value="expired">만료</SelectItem><SelectItem value="cancelled">갱신 취소 · 남은 기간 유효</SelectItem></SelectContent></Select></div>
           <Button type="submit" disabled={pending || !validReason || data.info.status==="deleting"}>수동 조정</Button>
         </form>
       </Card>

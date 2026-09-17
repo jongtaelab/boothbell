@@ -18,5 +18,5 @@ export default async function Page() {
     teamSessionSummaries(session),
   ]);
   const readOnly = !authorize(accountAccess(session), "team.manage").allowed;
-  return <PageShell><PageHeader eyebrow="B7" title="팀원 · 권한" description="운영 팀원을 초대하고 역할을 관리해요." />{readOnly && <Banner tone="warn" className="mb-4">현재 부스는 읽기 전용이라 팀 구성을 바꿀 수 없어요.</Banner>}<TeamManager members={data.members} invites={data.invites} sessions={sessions} currentAccountId={session.accountId} readOnly={readOnly} /></PageShell>;
+  return <PageShell><PageHeader title="팀원 · 권한" description="운영 팀원을 초대하고 역할을 관리해요." />{readOnly && <Banner tone="warn" className="mb-4">현재 부스는 읽기 전용이라 팀 구성을 바꿀 수 없어요.</Banner>}<TeamManager members={data.members} invites={data.invites} sessions={sessions} currentAccountId={session.accountId} readOnly={readOnly} /></PageShell>;
 }
