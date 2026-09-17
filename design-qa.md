@@ -3,6 +3,7 @@
 - Source visual truth: `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_oZeKEb/스크린샷 2026-09-17 오전 10.20.27.png`
 - Implementation screenshot: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/30-settings-desktop-centered-frame.png`
 - Preserved login screenshot: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/29-login-public-layout-preserved.png`
+- Account navigation screenshot: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/36-account-billing-navigation.png`
 - Combined comparison: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/34-centered-frame-reference-comparison.png`
 - Viewport and state: BoothBell `/app/settings`, authenticated owner, 1440×900 CSS px, DPR 1. Responsive measurements were also taken at 1920×1080, 1024×768, 768×1024, and 390×844.
 - Pixel normalization: source 3024×1660 px and implementation capture 1440×900 px were independently downsampled to 1200 px width for the combined full-view comparison. The reference's left assistant panel and travel content are not design targets; only its centered, bounded app-surface composition is used.
@@ -39,6 +40,8 @@
 **Primary interactions and console**
 
 - The public main and login layouts were checked unchanged. Plan selection, billing return, authenticated settings rendering, and responsive reflow were loaded from the production build.
+- The authenticated owner flow was checked from `내 계정` to `내 이용권`, back to `계정 정보`, and into `내 이용권` again. Both links remain visible on both pages; `aria-current="page"` follows the active page.
+- At 390px the account sub-navigation measured x=16–374 within the viewport, with document scroll width equal to the 390px viewport.
 - Browser console warnings/errors: none.
 
 final result: passed

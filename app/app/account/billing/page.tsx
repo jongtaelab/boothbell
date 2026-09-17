@@ -8,6 +8,7 @@ import { festivalPlanByKey, formatWon } from "@/lib/billing/plans";
 import { todayInSeoul } from "@/lib/billing/period";
 import { billingOverview } from "@/lib/domain/billing";
 import { StartDateForm } from "./start-date-form";
+import { AccountSectionNav } from "../account-section-nav";
 
 export const metadata: Metadata = { title: "내 이용권" };
 
@@ -46,6 +47,7 @@ export default async function AccountBillingPage() {
   return (
     <PageShell>
       <PageHeader title="내 이용권" description="부스벨 이용 기간과 결제 안내를 확인합니다." />
+      <AccountSectionNav current="billing" />
       {!current ? (
         <Card className="p-6 text-center">
           <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-brand-50 text-brand-700"><CreditCard size={23} aria-hidden /></div>
@@ -119,7 +121,6 @@ export default async function AccountBillingPage() {
         결제·환불 문의는 <a className="font-semibold text-brand-700 underline" href="mailto:support@solisle.com">support@solisle.com</a>으로 보내 주세요. 손님 주문대금과 부스벨 이용료는 서로 별개입니다.
       </div>
 
-      <Link href="/app/account" className="mt-6 inline-flex h-12 items-center text-sm font-semibold text-ink-600 hover:text-ink-900">← 내 계정으로</Link>
     </PageShell>
   );
 }
