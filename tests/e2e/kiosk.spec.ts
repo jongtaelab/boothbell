@@ -28,8 +28,10 @@ test.describe("E2E-04 주문 기기 — 연결 → 메뉴 → 장바구니 → �
   });
 
   test("응답을 잃어버린 뒤 다시 확인해도 주문 1건 · 대기번호 1개", async ({ page }) => {
-    await page.goto("/k/pair");
-    await page.locator('input[name="code"]').fill(booth.kiosks["E2E 입구"]!.pairingCode!);
+    const pairingCode = booth.kiosks["E2E 입구"]!.pairingCode!;
+    await page.goto(`/k/pair#code=${pairingCode}`);
+    await expect(page.locator('input[name="code"]')).toHaveValue(pairingCode);
+    await expect(page).toHaveURL(/\/k\/pair$/);
     await page.getByRole("button", { name: "기기 연결" }).click();
     await page.waitForURL(/\/k\/menu$/);
 

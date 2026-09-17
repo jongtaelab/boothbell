@@ -8,17 +8,14 @@ import { smsDeliveryConfigured } from "@/lib/notify/config";
 import { authorize } from "@/lib/policy";
 import { DeviceManager } from "./device-manager";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { deviceLimitsFor, subscriptionContextForBooth } from "@/lib/subscription";
+import { siteUrl } from "@/lib/site-url";
 
 export const metadata: Metadata = { title: "기기 관리" };
 
 export default async function Page() {
   const session = await requireOwner();
-  const requestHeaders = await headers();
-  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "boothbell.com";
-  const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
-  const pairUrl = `${protocol}://${host}/k/pair`;
+  const pairUrl = `${siteUrl()}/k/pair`;
   const data = await withBooth(boothContext(session), async (tx) => ({
     devices: await kiosk.listForAdmin(tx),
     settings: await booth.settings(tx),
