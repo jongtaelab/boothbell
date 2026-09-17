@@ -1,4 +1,6 @@
-# Design QA — desktop product frame
+# Design QA
+
+## Desktop product frame
 
 - Source visual truth: `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_oZeKEb/스크린샷 2026-09-17 오전 10.20.27.png`
 - Implementation screenshot: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/30-settings-desktop-centered-frame.png`
@@ -61,5 +63,46 @@
 - The shared on/off switch is now a visible 48×28px pill with a 24px thumb. The menu sold-out control and the disabled SMS-preparation control use the same geometry.
 - Page-size selection was checked at desktop width and 390px. The mobile popup stayed inside x=37–267, document width equaled the 390px viewport, Enter/Escape worked, and the hidden form value changed from `20` to `50` and back to `20` without submitting the form.
 - Device mode showed both options in the rounded menu. One local fixture menu was toggled sold out and immediately restored; the track changed from neutral to brand green and the 24px thumb moved across the pill. Admin-only menus passed type and production-build validation; no admin mutation was executed.
+
+
+## 홈·재밋 랜딩 화면 일치
+
+> 점검일: 2026-09-17 · 공개 대상: <https://wv1789028292045006.zaemit.ai/>
+
+## 비교 자료
+
+| 구분 | 경로 |
+|---|---|
+| 사용자 참고 — 캡슐형 `영업 중` | `claude/in-progress/2026-09-16_재밋_랜딩_홈_동기화/evidence/참고_영업중_라벨.png` |
+| 사용자 참고 — 검은 호출 화면 | `claude/in-progress/2026-09-16_재밋_랜딩_홈_동기화/evidence/참고_호출화면_검정.png` |
+| 구현 결과 — 흰 호출 화면 | `claude/in-progress/2026-09-16_재밋_랜딩_홈_동기화/evidence/구현_호출화면_흰색.png` |
+| 사용자 제보 — 중복 푸터 | `claude/in-progress/2026-09-16_재밋_랜딩_홈_동기화/evidence/06-footer-duplicate-live.png` |
+
+## 검수 조건
+
+| 화면 | 뷰포트 | 상태 |
+|---|---:|---|
+| 공개 재밋 랜딩 | 1280 × 720, DPR 1 | 제품 화면의 `호출` 앵커 선택 |
+| 공개 재밋 랜딩 | 393 × 852, DPR 1 | 모바일 `호출` 앵커 선택 |
+
+## 발견과 수정 이력
+
+| 등급 | 발견 | 조치 | 재검수 |
+|---|---|---|---|
+| P1 | 호출 화면만 검은 배경이라 현재 홈의 흰 제품 UI와 톤이 끊김 | 호출 패널을 흰색으로 바꾸고 준비번호는 녹색, 대기번호는 연회색으로 유지 | 통과 |
+| P1 | `영업 중`, 후기 주제, 요금 상태가 둥근 캡슐 배경으로 반복돼 장식 라벨처럼 보임 | 상태 의미는 유지하되 배경·테두리·과도한 패딩을 제거해 일반 텍스트로 변경 | 통과 |
+| P1 | 공모전 랜딩의 제품 화면은 길게 나열돼 홈의 탭 이동 감각이 부족함 | 주문·계산대·주방·호출·마감 고정 내비게이션과 앵커 이동을 추가 | 통과 |
+| P2 | 장면 이름 앞의 `01 ·` 표기가 반복돼 템플릿 인상이 강함 | 화면 이름만 남겨 사람이 만든 제품 설명처럼 단순화 | 통과 |
+| P1 | 도입 문의 아래 공용 푸터가 두 번 반복됨 | 중복 프레임을 정리하고 공용 헤더·푸터를 각각 한 번만 노출 | 통과 |
+
+## 최종 확인
+
+- 사용자 첨부 화면과 구현 화면을 한 번의 비교 입력에서 원본 해상도로 함께 확인했다.
+- 데스크톱과 모바일 모두 문구·번호·강조 순서가 유지되고 수평 넘침이 없다.
+- 호출 패널 배경은 `rgb(255, 255, 255)`, `영업 중` 배경은 투명으로 계산됐다.
+- 제품 화면 내비게이션에서 `호출`을 선택하면 `#bb2-scene-display`가 뷰포트 상단으로 이동한다.
+- 공개 브라우저 콘솔 warning/error는 0건이다.
+- 공개 DOM은 헤더 1개·푸터 1개·문의폼 1개·`main` 1개·`h1` 1개이며, 하단에서 푸터가 한 번만 보인다.
+
 
 final result: passed
