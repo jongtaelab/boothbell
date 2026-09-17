@@ -107,6 +107,26 @@
 
 final result: passed
 
+## 데스크톱 기능 탭을 모바일 UI와 통일
+
+- Source visual truth: `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.24.02.png`, `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.24.18.png`
+- Implementation: Codex in-app browser `http://localhost:3101/#features`
+- Target: 데스크톱의 원형 점 표시를 모바일의 탭 구분선·짧은 이동 라인 구조로 교체
+
+**Evidence**
+
+- 공통 탭 규칙에서 원형 `::after`를 제거하고, 탭 그룹의 30×3px 활성 라인을 선택 인덱스에 맞춰 이동시킨다.
+- 두 번째 탭부터 1×18px 세로 구분선을 표시한다.
+- 기존 탭 내부 진행 요소는 숨겨 활성 표시가 겹치지 않는다.
+- 모바일 431px에서 주방 탭 선택 시 활성 라인 위치 변경, 5개 구획, `scrollWidth=431`을 확인했다.
+- 같은 공통 선택자를 사용하므로 데스크톱도 모바일과 동일한 시각 규칙을 사용하고, 기존 sticky 장면 전환 로직은 변경하지 않았다.
+
+**Findings**
+
+- P0/P1/P2 차이 없음.
+
+final result: passed
+
 ## 홈 돈 흐름 반복 설명 제거
 
 - Source instruction: `결제와 주문 기록을 한곳에서 확인하세요`, 보조 설명, `입금 확인과 환불` 행 전체 제거
