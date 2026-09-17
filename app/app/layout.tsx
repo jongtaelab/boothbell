@@ -10,6 +10,7 @@ import { withBooth } from "@/lib/db/tx";
 import { booth, businessDay, orders } from "@/lib/db/repo";
 import { showsCookingTab, type OrderSteps } from "@/lib/order-status";
 import { AppNav, ConnectionBanner, SettingsNav } from "@/components/app";
+import { ProductFrame } from "@/components/product-frame";
 import Link from "next/link";
 import { logOutAction } from "../(auth)/actions";
 
@@ -34,7 +35,7 @@ export default async function AppLayout({
   }));
   const info = data.info;
   return (
-    <div className="min-h-dvh bg-ink-50">
+    <ProductFrame>
       <div className="print:hidden">
         <ConnectionBanner />
         <header className="border-b border-ink-200 bg-white">
@@ -109,6 +110,6 @@ export default async function AppLayout({
         {s.role === "owner" && <SettingsNav />}
       </div>
       {children}
-    </div>
+    </ProductFrame>
   );
 }

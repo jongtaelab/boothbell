@@ -1,37 +1,42 @@
-# Design QA — 홈·재밋 랜딩 화면 일치
+# Design QA — desktop product frame
 
-> 점검일: 2026-09-17 · 공개 대상: <https://wv1789028292045006.zaemit.ai/>
+- Source visual truth: `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_oZeKEb/스크린샷 2026-09-17 오전 10.20.27.png`
+- Implementation screenshot: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/30-settings-desktop-centered-frame.png`
+- Combined comparison: `claude/in-progress/2026-09-17_실결제_UI_사용흐름_점검/screenshots/34-centered-frame-reference-comparison.png`
+- Viewport and state: BoothBell `/app/settings`, authenticated owner, 1440×900 CSS px, DPR 1. Responsive measurements were also taken at 1920×1080, 1024×768, 768×1024, and 390×844.
+- Pixel normalization: source 3024×1660 px and implementation capture 1440×900 px were independently downsampled to 1200 px width for the combined full-view comparison. The reference's left assistant panel and travel content are not design targets; only its centered, bounded app-surface composition is used.
 
-## 비교 자료
+**Full-view comparison evidence**
 
-| 구분 | 경로 |
-|---|---|
-| 사용자 참고 — 캡슐형 `영업 중` | `claude/in-progress/2026-09-16_재밋_랜딩_홈_동기화/evidence/참고_영업중_라벨.png` |
-| 사용자 참고 — 검은 호출 화면 | `claude/in-progress/2026-09-16_재밋_랜딩_홈_동기화/evidence/참고_호출화면_검정.png` |
-| 구현 결과 — 흰 호출 화면 | `claude/in-progress/2026-09-16_재밋_랜딩_홈_동기화/evidence/구현_호출화면_흰색.png` |
+- The implementation now follows the requested composition: a single 1024px product surface centered on a muted outer canvas, with a 1px vertical boundary on both sides.
+- At 1440px the measured frame is x=208–1232; at 1920px it is x=448–1472. Header, navigation, status, and body stay inside the same frame.
+- At 1024px and below the frame becomes the full viewport width, removes its side borders, and does not create horizontal overflow.
 
-## 검수 조건
+**Focused region evidence**
 
-| 화면 | 뷰포트 | 상태 |
-|---|---:|---|
-| 공개 재밋 랜딩 | 1280 × 720, DPR 1 | 제품 화면의 `호출` 앵커 선택 |
-| 공개 재밋 랜딩 | 393 × 852, DPR 1 | 모바일 `호출` 앵커 선택 |
+- A separate crop was unnecessary because the requested change concerns the full-page frame boundary. The 1440px capture makes both boundaries, outer margins, header alignment, and 820px form body visible at once.
 
-## 발견과 수정 이력
+**Required fidelity surfaces**
 
-| 등급 | 발견 | 조치 | 재검수 |
-|---|---|---|---|
-| P1 | 호출 화면만 검은 배경이라 현재 홈의 흰 제품 UI와 톤이 끊김 | 호출 패널을 흰색으로 바꾸고 준비번호는 녹색, 대기번호는 연회색으로 유지 | 통과 |
-| P1 | `영업 중`, 후기 주제, 요금 상태가 둥근 캡슐 배경으로 반복돼 장식 라벨처럼 보임 | 상태 의미는 유지하되 배경·테두리·과도한 패딩을 제거해 일반 텍스트로 변경 | 통과 |
-| P1 | 공모전 랜딩의 제품 화면은 길게 나열돼 홈의 탭 이동 감각이 부족함 | 주문·계산대·주방·호출·마감 고정 내비게이션과 앵커 이동을 추가 | 통과 |
-| P2 | 장면 이름 앞의 `01 ·` 표기가 반복돼 템플릿 인상이 강함 | 화면 이름만 남겨 사람이 만든 제품 설명처럼 단순화 | 통과 |
+- Fonts and typography: existing BoothBell type scale, weights, wrapping, and hierarchy are preserved.
+- Spacing and layout rhythm: the outer frame changes to 1024px; the established 820px readable form width and internal spacing are preserved.
+- Colors and visual tokens: existing `ink-100`, `ink-50`, and `ink-200` tokens provide the outer canvas, product surface, and boundary. No new palette or decorative effect was introduced.
+- Image quality and assets: no new image asset was needed; the supplied brand asset and Lucide product icons remain unchanged.
+- Copy and content: no user-facing copy changed.
 
-## 최종 확인
+**Findings**
 
-- 사용자 첨부 화면과 구현 화면을 한 번의 비교 입력에서 원본 해상도로 함께 확인했다.
-- 데스크톱과 모바일 모두 문구·번호·강조 순서가 유지되고 수평 넘침이 없다.
-- 호출 패널 배경은 `rgb(255, 255, 255)`, `영업 중` 배경은 투명으로 계산됐다.
-- 제품 화면 내비게이션에서 `호출`을 선택하면 `#bb2-scene-display`가 뷰포트 상단으로 이동한다.
-- 공개 브라우저 콘솔 warning/error는 0건이다.
+- No actionable P0, P1, or P2 mismatch remains for the requested centered desktop frame.
+- P3: the reference has a stronger gray canvas contrast. BoothBell intentionally uses its existing neutral tokens to keep the frame quiet and consistent with the product.
+
+**Comparison history**
+
+- Initial implementation introduced the centered 1024px frame and responsive border rule.
+- Browser measurement and the combined comparison found no P0/P1/P2 issue, so no visual correction loop was required.
+
+**Primary interactions and console**
+
+- Login, plan selection, billing return, authenticated settings rendering, and responsive reflow were loaded from the production build.
+- Browser console warnings/errors: none.
 
 final result: passed
