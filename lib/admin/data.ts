@@ -78,9 +78,14 @@ export async function boothDetail(tx: Tx, id: string) {
     refund_requested: boolean; has_merchant: boolean; created_at: Date;
   }[];
   const transactions = await tx.execute(sql`
-    SELECT id, kind, amount, currency, occurred_at FROM billing_transaction
+    SELECT id, kind, amount, original_amount, coupon_discount_amount, option_discount_amount,
+           currency, occurred_at FROM billing_transaction
     WHERE booth_id = ${id} ORDER BY occurred_at DESC LIMIT 20
-  `) as unknown as { id: string; kind: string; amount: number; currency: string; occurred_at: Date }[];
+  `) as unknown as {
+    id: string; kind: string; amount: number; original_amount: number | null;
+    coupon_discount_amount: number | null; option_discount_amount: number | null;
+    currency: string; occurred_at: Date;
+  }[];
   const mails = await tx.execute(sql`
     SELECT id, template, status, attempts, last_error_code FROM email_outbox
     WHERE booth_id = ${id} ORDER BY created_at DESC LIMIT 20
