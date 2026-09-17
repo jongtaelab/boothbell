@@ -21,7 +21,16 @@ export type ProcessOutcome =
   | { result: "conflict"; code: ConflictCode }
   | { result: "retry"; code: "UNKNOWN_REFERENCE" | "UNKNOWN_MERCHANT" };
 
-export type ConflictCode = "AMOUNT_MISMATCH" | "CURRENCY_MISMATCH" | "CHECKOUT_EXPIRED" | "ALREADY_PAID";
+export type ConflictCode =
+  | "AMOUNT_MISMATCH"
+  | "CURRENCY_MISMATCH"
+  | "PRODUCT_MISMATCH"
+  | "OPTION_MISMATCH"
+  | "ORIGINAL_AMOUNT_MISMATCH"
+  | "COUPON_NOT_ALLOWED"
+  | "DISCOUNT_MISMATCH"
+  | "CHECKOUT_EXPIRED"
+  | "ALREADY_PAID";
 
 export const referenceHash = (value: string): string =>
   createHash("sha256").update(value, "utf8").digest("hex");
@@ -53,7 +62,21 @@ async function completePayment(tx: Tx, event: SanitizedEvent): Promise<ProcessOu
       : conflict(tx, checkout.id, event, "ALREADY_PAID");
   }
   if (event.currency !== checkout.currency) return conflict(tx, checkout.id, event, "CURRENCY_MISMATCH");
-  if (event.finalAmount !== checkout.expected_amount) return conflict(tx, checkout.id, event, "AMOUNT_MISMATCH");
+  // 0020 이전에 열린 checkout 은 스냅숏이 없다. 이 경우에만 기존 정상가 규칙으로 처리한다.
+  if (checkout.expected_content_id === null) {
+    if (event.finalAmount !== checkout.expected_amount) {
+      return conflict(tx, checkout.id, event, "AMOUNT_MISMATCH");
+    }
+  } else {
+    if (event.contentId !== checkout.expected_content_id) {
+      return conflict(tx, checkout.id, event, "PRODUCT_MISMATCH");
+    }
+    if (!matchesExpectedOption(event, checkout.expected_option_id)) {
+      return conflict(tx, checkout.id, event, "OPTION_MISMATCH");
+    }
+    const priceConflict = validatePricing(event, checkout.expected_amount, checkout.max_coupon_discount);
+    if (priceConflict) return conflict(tx, checkout.id, event, priceConflict);
+  }
   if (Date.parse(checkout.expires_at) < Date.parse(event.occurredAt)) {
     return conflict(tx, checkout.id, event, "CHECKOUT_EXPIRED");
   }
@@ -74,6 +97,9 @@ async function completePayment(tx: Tx, event: SanitizedEvent): Promise<ProcessOu
     merchantUid: event.merchantUid,
     kind: "payment",
     amount: event.finalAmount,
+    originalAmount: event.originalAmount ?? checkout.expected_amount,
+    couponDiscountAmount: event.couponDiscountAmount ?? 0,
+    optionDiscountAmount: event.optionDiscountAmount ?? 0,
     currency: event.currency,
     occurredAt: event.occurredAt,
   });
@@ -145,4 +171,35 @@ async function conflict(tx: Tx, checkoutId: string, event: SanitizedEvent, code:
 
 function isNewer(lastEventAt: string | null, occurredAt: string): boolean {
   return lastEventAt === null || Date.parse(lastEventAt) <= Date.parse(occurredAt);
+}
+
+function matchesExpectedOption(
+  event: SanitizedEvent,
+  expectedOptionId: string | null,
+): boolean {
+  const options = event.options ?? event.optionIds?.map((optionId) => ({ optionId, quantity: 1 })) ?? [];
+  if (expectedOptionId === null) return options.length === 0;
+  return options.length === 1 && options[0]?.optionId === expectedOptionId && options[0].quantity === 1;
+}
+
+function validatePricing(
+  event: SanitizedEvent,
+  expectedAmount: number,
+  maxCouponDiscount: number,
+): Extract<ConflictCode, "ORIGINAL_AMOUNT_MISMATCH" | "COUPON_NOT_ALLOWED" | "DISCOUNT_MISMATCH"> | null {
+  const originalAmount = event.originalAmount ?? expectedAmount;
+  const couponDiscountAmount = event.couponDiscountAmount ?? 0;
+  const optionDiscountAmount = event.optionDiscountAmount ?? 0;
+
+  if (originalAmount !== expectedAmount) return "ORIGINAL_AMOUNT_MISMATCH";
+  if (couponDiscountAmount > maxCouponDiscount) return "COUPON_NOT_ALLOWED";
+  if (
+    couponDiscountAmount > 0 &&
+    (typeof event.originalAmount !== "number" || typeof event.optionDiscountAmount !== "number")
+  ) {
+    return "DISCOUNT_MISMATCH";
+  }
+  if (optionDiscountAmount !== 0) return "DISCOUNT_MISMATCH";
+  if (event.finalAmount !== originalAmount - couponDiscountAmount) return "DISCOUNT_MISMATCH";
+  return null;
 }

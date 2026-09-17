@@ -37,9 +37,12 @@ function event(partial: Partial<SanitizedEvent> & { type: string; occurredAt: st
     merchantUid: MERCHANT,
     sellerReference: null,
     contentId: "test_content_0001",
-    optionIds: ["test_option_0001"],
+    options: [{ optionId: "test_option_0001", quantity: 1 }],
     currency: "KRW",
     finalAmount: AMOUNT,
+    originalAmount: AMOUNT,
+    couponDiscountAmount: 0,
+    optionDiscountAmount: 0,
     refund: null,
     cancelRequested: false,
     ...partial,
@@ -59,7 +62,12 @@ describe.skipIf(!HAS_DB)("결제 이벤트 처리 — 실 DB", () => {
   }
 
   /** 부스 · owner · 열린 결제 의도 1건 */
-  async function seed(overrides: { expiresAt?: string } = {}): Promise<{ boothId: string; accountId: string }> {
+  async function seed(overrides: {
+    expiresAt?: string;
+    expectedContentId?: string | null;
+    expectedOptionId?: string | null;
+    maxCouponDiscount?: number;
+  } = {}): Promise<{ boothId: string; accountId: string }> {
     await cleanup();
     const { withSystem } = await import("@/lib/db/tx");
     return withSystem(async (tx) => {
@@ -74,9 +82,13 @@ describe.skipIf(!HAS_DB)("결제 이벤트 처리 — 실 DB", () => {
       const accountId = accounts[0]!.id;
       await tx.execute(sql`
         INSERT INTO billing_checkout
-          (booth_id, account_id, plan_key, expected_amount, currency, festival_start,
+          (booth_id, account_id, plan_key, expected_amount, expected_content_id, expected_option_id,
+           max_coupon_discount, currency, festival_start,
            period_start, period_end, reference_hash, expires_at)
-        VALUES (${boothId}, ${accountId}, 'festival', ${AMOUNT}, 'KRW', DATE '2026-09-20',
+        VALUES (${boothId}, ${accountId}, 'festival', ${AMOUNT},
+                ${overrides.expectedContentId === undefined ? "test_content_0001" : overrides.expectedContentId},
+                ${overrides.expectedOptionId === undefined ? "test_option_0001" : overrides.expectedOptionId},
+                ${overrides.maxCouponDiscount ?? 0}, 'KRW', DATE '2026-09-20',
                 ${PERIOD_START}::timestamptz, ${PERIOD_END}::timestamptz, ${referenceHash(REFERENCE)},
                 ${overrides.expiresAt ?? "2026-09-20T00:00:00+09:00"}::timestamptz)
       `);
@@ -102,11 +114,15 @@ describe.skipIf(!HAS_DB)("결제 이벤트 처리 — 실 DB", () => {
           (SELECT status FROM subscription WHERE provider_ref = ${MERCHANT} LIMIT 1) AS sub_status,
           (SELECT count(*)::int FROM billing_transaction WHERE merchant_uid = ${MERCHANT}) AS txns,
           (SELECT count(*)::int FROM billing_transaction WHERE merchant_uid = ${MERCHANT} AND kind = 'refund') AS refunds,
+          (SELECT original_amount FROM billing_transaction WHERE merchant_uid = ${MERCHANT} AND kind = 'payment' LIMIT 1) AS original_amount,
+          (SELECT coupon_discount_amount FROM billing_transaction WHERE merchant_uid = ${MERCHANT} AND kind = 'payment' LIMIT 1) AS coupon_discount,
+          (SELECT amount FROM billing_transaction WHERE merchant_uid = ${MERCHANT} AND kind = 'payment' LIMIT 1) AS paid_amount,
           (SELECT count(*)::int FROM email_outbox WHERE dedupe_key LIKE ${`${MERCHANT}%`}) AS mails
       `),
     )) as unknown as {
       checkout_status: string; refund_requested: boolean; subs: number; sub_status: string | null;
-      txns: number; refunds: number; mails: number;
+      txns: number; refunds: number; original_amount: number | null; coupon_discount: number | null;
+      paid_amount: number | null; mails: number;
     }[];
     return rows[0]!;
   }
@@ -135,11 +151,80 @@ describe.skipIf(!HAS_DB)("결제 이벤트 처리 — 실 DB", () => {
     expect([after.subs, after.txns, after.mails]).toEqual([1, 1, 0]);
   });
 
-  it("금액이 다르면 이용권을 켜지 않고 conflict 로 격리한다", async () => {
-    expect(await apply(completed({ finalAmount: 100 }))).toEqual({ result: "conflict", code: "AMOUNT_MISMATCH" });
+  it("할인 산식과 다른 금액은 이용권을 켜지 않고 conflict 로 격리한다", async () => {
+    expect(await apply(completed({ finalAmount: 100 }))).toEqual({ result: "conflict", code: "DISCOUNT_MISMATCH" });
     const after = await state();
     expect(after.checkout_status).toBe("conflict");
     expect([after.subs, after.txns, after.mails]).toEqual([0, 0, 0]);
+  });
+
+  it("비율·정액 쿠폰을 동일한 원화 산식으로 적용하고 원장을 분리한다", async () => {
+    await seed({ maxCouponDiscount: 5970 });
+    expect(await apply(completed({ couponDiscountAmount: 5970, finalAmount: 13930 })))
+      .toEqual({ result: "applied", detail: "activated" });
+    const after = await state();
+    expect([after.original_amount, after.coupon_discount, after.paid_amount]).toEqual([19900, 5970, 13930]);
+
+    await seed({ maxCouponDiscount: 5000 });
+    expect(await apply(completed({ couponDiscountAmount: 5000, finalAmount: 14900 })))
+      .toEqual({ result: "applied", detail: "activated" });
+    expect((await state()).paid_amount).toBe(14900);
+  });
+
+  it("100% 쿠폰은 상한이 정가일 때만 0원 이용권을 연다", async () => {
+    await seed({ maxCouponDiscount: AMOUNT });
+    expect(await apply(completed({ couponDiscountAmount: AMOUNT, finalAmount: 0 })))
+      .toEqual({ result: "applied", detail: "activated" });
+    expect((await state()).paid_amount).toBe(0);
+  });
+
+  it("쿠폰 금지·상한 초과는 COUPON_NOT_ALLOWED 로 격리한다", async () => {
+    expect(await apply(completed({ couponDiscountAmount: 1, finalAmount: AMOUNT - 1 })))
+      .toEqual({ result: "conflict", code: "COUPON_NOT_ALLOWED" });
+    await seed({ maxCouponDiscount: 5000 });
+    expect(await apply(completed({ couponDiscountAmount: 5001, finalAmount: 14899 })))
+      .toEqual({ result: "conflict", code: "COUPON_NOT_ALLOWED" });
+  });
+
+  it("정가·옵션 할인·필수 금액 필드 위조를 구분해 격리한다", async () => {
+    await seed({ maxCouponDiscount: 5000 });
+    expect(await apply(completed({ originalAmount: 34900 })))
+      .toEqual({ result: "conflict", code: "ORIGINAL_AMOUNT_MISMATCH" });
+    await seed({ maxCouponDiscount: 5000 });
+    expect(await apply(completed({ couponDiscountAmount: 5000, optionDiscountAmount: 1, finalAmount: 14899 })))
+      .toEqual({ result: "conflict", code: "DISCOUNT_MISMATCH" });
+    await seed({ maxCouponDiscount: 5000 });
+    expect(await apply(completed({ couponDiscountAmount: 5000, optionDiscountAmount: null, finalAmount: 14900 })))
+      .toEqual({ result: "conflict", code: "DISCOUNT_MISMATCH" });
+  });
+
+  it("다른 상품·옵션·수량을 각각 격리한다", async () => {
+    expect(await apply(completed({ contentId: "other_content" })))
+      .toEqual({ result: "conflict", code: "PRODUCT_MISMATCH" });
+    await seed();
+    expect(await apply(completed({ options: [{ optionId: "other_option", quantity: 1 }] })))
+      .toEqual({ result: "conflict", code: "OPTION_MISMATCH" });
+    await seed();
+    expect(await apply(completed({ options: [{ optionId: "test_option_0001", quantity: 2 }] })))
+      .toEqual({ result: "conflict", code: "OPTION_MISMATCH" });
+    await seed();
+    expect(await apply(completed({ options: [{ optionId: "test_option_0001", quantity: null }] })))
+      .toEqual({ result: "conflict", code: "OPTION_MISMATCH" });
+  });
+
+  it("옵션이 없는 checkout 은 빈 옵션 배열만 허용한다", async () => {
+    await seed({ expectedOptionId: null });
+    expect(await apply(completed({ options: [] }))).toEqual({ result: "applied", detail: "activated" });
+    await seed({ expectedOptionId: null });
+    expect(await apply(completed())).toEqual({ result: "conflict", code: "OPTION_MISMATCH" });
+  });
+
+  it("0020 이전 checkout 은 상품 스냅숏이 없어도 정상가 결제만 호환 처리한다", async () => {
+    await seed({ expectedContentId: null, expectedOptionId: null });
+    expect(await apply(completed())).toEqual({ result: "applied", detail: "activated" });
+    await seed({ expectedContentId: null, expectedOptionId: null });
+    expect(await apply(completed({ finalAmount: 100 })))
+      .toEqual({ result: "conflict", code: "AMOUNT_MISMATCH" });
   });
 
   it("통화가 다르면 conflict", async () => {

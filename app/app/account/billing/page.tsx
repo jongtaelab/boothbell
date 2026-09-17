@@ -9,6 +9,7 @@ import { todayInSeoul } from "@/lib/billing/period";
 import { billingOverview } from "@/lib/domain/billing";
 import { StartDateForm } from "./start-date-form";
 import { AccountSectionNav } from "../account-section-nav";
+import { deviceLimitsFor } from "@/lib/subscription";
 
 export const metadata: Metadata = { title: "내 이용권" };
 
@@ -43,6 +44,7 @@ export default async function AccountBillingPage() {
   const current = overview.subscription;
   const scheduled = session.entitlement === "scheduled";
   const waiting = overview.view === "pending" || overview.view === "delayed";
+  const devicePolicy = deviceLimitsFor({ entitlement: session.entitlement, plan: current?.plan ?? null });
 
   return (
     <PageShell>
@@ -53,6 +55,7 @@ export default async function AccountBillingPage() {
           <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-brand-50 text-brand-700"><CreditCard size={23} aria-hidden /></div>
           <h2 className="mt-4 text-lg font-bold text-ink-900">아직 구매한 이용권이 없습니다</h2>
           <p className="mt-2 text-sm leading-relaxed text-ink-600">축제 기간을 선택한 뒤 이용권을 준비할 수 있습니다.</p>
+          <p className="mt-2 text-sm leading-relaxed text-ink-600">구매 전에도 주문 태블릿 {devicePolicy.limits.order}대와 주문 현황판 {devicePolicy.limits.display}대까지 미리 연결할 수 있어요.</p>
           <Link href="/plans" className="mt-5 inline-flex h-12 items-center justify-center rounded-md bg-brand-700 px-5 text-sm font-semibold text-white hover:bg-brand-600">이용권 살펴보기</Link>
         </Card>
       ) : (
@@ -68,7 +71,9 @@ export default async function AccountBillingPage() {
             <div className="flex justify-between gap-4 py-4"><dt className="text-ink-500">시작</dt><dd className="text-right font-semibold text-ink-900">{DATE.format(current.periodStart)}</dd></div>
             <div className="flex justify-between gap-4 py-4"><dt className="text-ink-500">종료</dt><dd className="text-right font-semibold text-ink-900">{DATE.format(current.periodEnd)}</dd></div>
             <div className="flex justify-between gap-4 py-4"><dt className="text-ink-500">결제 서비스</dt><dd className="font-semibold text-ink-900">{current.provider === "groble" ? "그로블" : current.provider}</dd></div>
+            <div className="flex justify-between gap-4 py-4"><dt className="text-ink-500">포함 기기</dt><dd className="text-right font-semibold text-ink-900">주문 태블릿 {devicePolicy.limits.order}대 · 현황판 {devicePolicy.limits.display}대</dd></div>
           </dl>
+          {devicePolicy.warning && <p className="mt-4 text-sm font-medium text-warn">{devicePolicy.warning}</p>}
           {scheduled && (
             <StartDateForm
               currentDate={new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(current.periodStart)}
@@ -107,10 +112,20 @@ export default async function AccountBillingPage() {
                 <div>
                   <p className="font-semibold text-ink-900">{row.kind === "refund" ? "환불" : "결제"}</p>
                   <p className="mt-1 text-ink-500">{DATE.format(new Date(row.occurredAt))}</p>
+                  {row.kind === "payment" && (row.couponDiscountAmount ?? 0) > 0 && (
+                    <p className="mt-1 text-xs text-ink-500">
+                      정가 {formatWon(row.originalAmount ?? row.amount)} · 쿠폰 할인 -{formatWon(row.couponDiscountAmount ?? 0)}
+                    </p>
+                  )}
                 </div>
-                <span className={`font-semibold ${row.kind === "refund" ? "text-danger" : "text-ink-900"}`}>
-                  {row.kind === "refund" ? "-" : ""}{formatWon(row.amount)}
-                </span>
+                <div className="text-right">
+                  {row.kind === "payment" && (row.couponDiscountAmount ?? 0) > 0 && (
+                    <p className="text-xs text-ink-500">실제 결제액</p>
+                  )}
+                  <span className={`font-semibold ${row.kind === "refund" ? "text-danger" : "text-ink-900"}`}>
+                    {row.kind === "refund" ? "-" : ""}{formatWon(row.amount)}
+                  </span>
+                </div>
               </li>
             ))}
           </ul>

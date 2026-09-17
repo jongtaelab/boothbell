@@ -14,6 +14,7 @@ import { FESTIVAL_PLANS, festivalPlanByKey, type FestivalPlanKey } from "./plans
  *   GROBLE_CHECKOUT_ONE_DAY_URL         결제창 주소 (https://…groble.im/…)
  *   GROBLE_CHECKOUT_ONE_DAY_CONTENT_ID  상품 식별자 (웹훅 대조용)
  *   GROBLE_CHECKOUT_ONE_DAY_OPTION_ID   옵션 식별자 (선택)
+ *   GROBLE_CHECKOUT_ONE_DAY_MAX_COUPON_DISCOUNT  허용할 최대 쿠폰 할인액(원, 미설정=0)
  *   … FESTIVAL / FESTIVAL_LARGE 도 같은 규칙
  */
 export type PlanCatalogEntry = {
@@ -22,6 +23,7 @@ export type PlanCatalogEntry = {
   contentId: string;
   optionId: string | null;
   expectedAmount: number;
+  maxCouponDiscount: number;
   currency: "KRW";
 };
 
@@ -37,6 +39,14 @@ const ENV_SUFFIX: Record<FestivalPlanKey, string> = {
 function read(name: string): string | null {
   const value = process.env[name]?.trim();
   return value ? value : null;
+}
+
+function readMaxCouponDiscount(name: string, expectedAmount: number): number | null {
+  const raw = read(name);
+  if (raw === null) return 0;
+  if (!/^\d+$/.test(raw)) return null;
+  const amount = Number(raw);
+  return Number.isSafeInteger(amount) && amount <= expectedAmount ? amount : null;
 }
 
 export function isAllowedCheckoutUrl(raw: string): boolean {
@@ -55,13 +65,18 @@ export function planCatalogEntry(planKey: string): PlanCatalogEntry | null {
   const suffix = ENV_SUFFIX[plan.key];
   const paymentUrl = read(`GROBLE_CHECKOUT_${suffix}_URL`);
   const contentId = read(`GROBLE_CHECKOUT_${suffix}_CONTENT_ID`);
-  if (!paymentUrl || !contentId || !isAllowedCheckoutUrl(paymentUrl)) return null;
+  const maxCouponDiscount = readMaxCouponDiscount(
+    `GROBLE_CHECKOUT_${suffix}_MAX_COUPON_DISCOUNT`,
+    plan.price,
+  );
+  if (!paymentUrl || !contentId || !isAllowedCheckoutUrl(paymentUrl) || maxCouponDiscount === null) return null;
   return {
     planKey: plan.key,
     paymentUrl,
     contentId,
     optionId: read(`GROBLE_CHECKOUT_${suffix}_OPTION_ID`),
     expectedAmount: plan.price,
+    maxCouponDiscount,
     currency: "KRW",
   };
 }

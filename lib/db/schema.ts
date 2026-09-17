@@ -253,7 +253,7 @@ export const teamInvite = pgTable("team_invite", {
 export const subscription = pgTable("subscription", {
   id:      uuid("id").primaryKey().defaultRandom(),
   boothId: uuid("booth_id").notNull().references(() => booth.id, { onDelete: "cascade" }),
-  plan:        text("plan").notNull(),              // day | festival
+  plan:        text("plan").notNull(),              // one-day | festival | festival-large | support
   status:      subStatus("status").notNull().default("active"),
   periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
   periodEnd:   timestamp("period_end", { withTimezone: true }).notNull(),
@@ -522,6 +522,9 @@ export const billingCheckout = pgTable("billing_checkout", {
   accountId: uuid("account_id").notNull(),
   planKey: text("plan_key").notNull(),
   expectedAmount: integer("expected_amount").notNull(),
+  expectedContentId: text("expected_content_id"),
+  expectedOptionId: text("expected_option_id"),
+  maxCouponDiscount: integer("max_coupon_discount").notNull().default(0),
   currency: text("currency").notNull().default("KRW"),
   festivalStart: date("festival_start").notNull(),
   periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
@@ -552,6 +555,9 @@ export const billingTransaction = pgTable("billing_transaction", {
   merchantUid: text("merchant_uid").notNull(),
   kind:   text("kind").notNull(),   // payment · refund
   amount: integer("amount").notNull(),
+  originalAmount: integer("original_amount"),
+  couponDiscountAmount: integer("coupon_discount_amount"),
+  optionDiscountAmount: integer("option_discount_amount"),
   currency: text("currency").notNull().default("KRW"),
   occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
   createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

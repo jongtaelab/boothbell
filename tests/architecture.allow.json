@@ -72,7 +72,7 @@
   "cssColorLiterals": {
     "_규칙": "app/globals.css 밖의 CSS 는 색을 직접 쓰지 않고 토큰을 쓴다. 숫자는 파일별 현재 개수 상한 (진단 C-2)",
     "files": {
-      "components/marketing/home/home.css": 240,
+      "components/marketing/home/home.css": 224,
       "app/app/settings/payment-guide/payment-guide.module.css": 1
     }
   },
