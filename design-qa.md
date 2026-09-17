@@ -218,7 +218,7 @@ final result: passed
 - viewport/state: 데스크톱 1440×900, 모바일 390×844, 라이트 테마, 결제·준비 섹션 첫 장면
 - source pixels: 3006×1604, 1470×344, 2808×1616
 - implementation pixels/CSS size: 1440×900 및 390×844, 브라우저 뷰포트와 캡처가 같은 1× CSS 크기
-- density normalization: 원본은 구성 참고용으로 앱 영역을 비교했고, 구현은 CSS 1×로 확인했다. 픽셀 복제가 아니라 사용자가 지정한 중앙 정렬·자연 줄바꿈·카드 높이 변경을 판정 대상으로 삼았다.
+- density normalization: 원본은 구성 참고용으로 앱 영역을 비교했고, 구현은 CSS 1×로 확인했다. 픽셀 복제가 아니라 사용자가 지정한 텍스트 중앙 정렬·자연 줄바꿈을 판정 대상으로 삼았다.
 
 ## Full-view comparison evidence
 
@@ -233,7 +233,7 @@ final result: passed
 ## Required fidelity surfaces
 
 - Fonts and typography: 기존 Pretendard, 굵기, 크기, 행간, 색상 계층을 그대로 유지했다. 강제 `<br>`만 제거해 폭에 따른 자연 줄바꿈을 확인했다.
-- Spacing and layout rhythm: 중앙축과 제목-설명 간격이 두 번째 참고 이미지의 구조와 맞는다. 준비 카드 최대 높이와 상하 여백을 줄였지만 내부 UI는 잘리지 않는다.
+- Spacing and layout rhythm: 중앙축과 제목-설명 간격이 두 번째 참고 이미지의 구조와 맞는다. 준비 카드 최대 높이와 상하 여백은 기존 값을 유지한다.
 - Colors and visual tokens: 기존 검정·브랜드 녹색·밝은 배경 토큰을 변경하지 않았다.
 - Image quality and asset fidelity: 결제 흐름 도식, 브랜드 이미지, 아이콘 자산을 변경하거나 대체하지 않았다.
 - Copy and content: 사용자가 지정한 문구를 그대로 유지했다.
@@ -244,19 +244,20 @@ final result: passed
 
 ## Browser checks
 
-- primary interactions tested: 해시 이동으로 결제·준비 섹션 진입, 데스크톱/모바일 반응형 전환, 준비 첫 장면 표시
+- primary interactions tested: 해시 이동으로 결제·준비 섹션 진입, 데스크톱/모바일 반응형 전환, 준비 장면 `0 → 1 → 2` 스크롤 전환
 - console: 인앱 브라우저의 개발 모드에서 React 디버깅용 `eval()` 제한 안내 2건이 있었고, 화면 코드의 런타임 오류는 없었다. 이 안내는 React 개발 모드 전용이며 프로덕션에서는 사용되지 않는다.
 
 ## Comparison history
 
-- 1차 비교: 중앙 정렬, 자연 줄바꿈, 준비 카드 높이 모두 목표 충족. P0/P1/P2 발견 없음. 추가 수정 없음.
+- 1차 비교: 중앙 정렬과 자연 줄바꿈을 확인했다.
+- 사용자 피드백 보정: 준비 카드 높이·여백 변경을 원복하고, 기존 스크롤 장면 전환을 직접 재확인했다.
 
 ## Implementation Checklist
 
 - [x] 결제 안내 중앙 정렬
 - [x] 준비 안내 중앙 정렬
 - [x] 강제 줄바꿈 제거
-- [x] 준비 카드 높이·상하 여백 축소
+- [x] 준비 카드 높이·상하 여백 및 스크롤 장면 규칙 유지
 - [x] 데스크톱·모바일 시각 확인
 
 ## Follow-up Polish
