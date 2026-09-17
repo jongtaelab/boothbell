@@ -726,3 +726,15 @@
   .boothbell-home .money-map{margin-top:4px;padding-top:22px}
   .boothbell-home .money-map>figcaption{font-size:11px}
 }
+
+/* Keep FAQ navigation and answers inside the mobile content column. */
+@media(max-width:760px){
+  .boothbell-home .faq-grid{display:block;min-width:0}
+  .boothbell-home .faq-side{width:100%}
+  .boothbell-home .faq-cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;margin:24px 0 30px}
+  .boothbell-home .faq-cats a{display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;margin:0;padding:9px 8px;border:1px solid var(--i200);border-radius:10px;font-size:12px;line-height:1.35;text-align:center}
+  .boothbell-home .faq-cats a.on{box-shadow:none}
+  .boothbell-home .faq-grid>div:last-child,.boothbell-home .faq-group,.boothbell-home .qa{width:100%;min-width:0}
+  .boothbell-home .faq-group>h3{margin-left:0}
+  .boothbell-home .qa summary{min-width:0}
+}
