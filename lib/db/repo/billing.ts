@@ -15,6 +15,9 @@ export type CheckoutRow = {
   account_id: string;
   plan_key: string;
   expected_amount: number;
+  expected_content_id: string | null;
+  expected_option_id: string | null;
+  max_coupon_discount: number;
   currency: string;
   /** 시각은 드라이버가 문자열로 돌려준다 (raw SQL). 비교는 Date.parse 로 한다. */
   period_start: string;
@@ -25,7 +28,8 @@ export type CheckoutRow = {
   expires_at: string;
 };
 
-const CHECKOUT_COLUMNS = sql`id, booth_id, account_id, plan_key, expected_amount, currency,
+const CHECKOUT_COLUMNS = sql`id, booth_id, account_id, plan_key, expected_amount,
+  expected_content_id, expected_option_id, max_coupon_discount, currency,
   period_start, period_end, status, merchant_uid, last_event_at, expires_at`;
 
 /** 참조값 해시로 결제 의도를 찾아 잠근다. 완료 이벤트가 쓰는 길이다. */
@@ -70,14 +74,19 @@ export async function recordTransaction(tx: Tx, e: {
   merchantUid: string;
   kind: "payment" | "refund";
   amount: number;
+  originalAmount?: number | null;
+  couponDiscountAmount?: number | null;
+  optionDiscountAmount?: number | null;
   currency: string;
   occurredAt: string;
 }): Promise<boolean> {
   const rows = await tx.execute(sql`
     INSERT INTO billing_transaction
-      (booth_id, checkout_id, subscription_id, provider_event_id, merchant_uid, kind, amount, currency, occurred_at)
+      (booth_id, checkout_id, subscription_id, provider_event_id, merchant_uid, kind, amount,
+       original_amount, coupon_discount_amount, option_discount_amount, currency, occurred_at)
     VALUES (${e.boothId}, ${e.checkoutId}, ${e.subscriptionId}, ${e.providerEventId}, ${e.merchantUid},
-            ${e.kind}, ${e.amount}, ${e.currency}, ${e.occurredAt}::timestamptz)
+            ${e.kind}, ${e.amount}, ${e.originalAmount ?? null}, ${e.couponDiscountAmount ?? null},
+            ${e.optionDiscountAmount ?? null}, ${e.currency}, ${e.occurredAt}::timestamptz)
     ON CONFLICT (provider, provider_event_id) DO NOTHING
     RETURNING id
   `);
@@ -231,6 +240,9 @@ export async function createCheckout(tx: Tx, e: {
   accountId: string;
   planKey: string;
   expectedAmount: number;
+  expectedContentId: string;
+  expectedOptionId: string | null;
+  maxCouponDiscount: number;
   currency: string;
   festivalStart: string;
   periodStart: string;
@@ -240,10 +252,12 @@ export async function createCheckout(tx: Tx, e: {
 }): Promise<{ id: string; expires_at: string }> {
   const rows = await tx.execute(sql`
     INSERT INTO billing_checkout
-      (booth_id, account_id, plan_key, expected_amount, currency, festival_start,
+      (booth_id, account_id, plan_key, expected_amount, expected_content_id, expected_option_id,
+       max_coupon_discount, currency, festival_start,
        period_start, period_end, reference_hash, expires_at)
     VALUES (current_setting('app.booth_id', true)::uuid, ${e.accountId}, ${e.planKey}, ${e.expectedAmount},
-            ${e.currency}, ${e.festivalStart}::date, ${e.periodStart}::timestamptz, ${e.periodEnd}::timestamptz,
+            ${e.expectedContentId}, ${e.expectedOptionId}, ${e.maxCouponDiscount}, ${e.currency},
+            ${e.festivalStart}::date, ${e.periodStart}::timestamptz, ${e.periodEnd}::timestamptz,
             ${e.referenceHash}, ${e.expiresAt}::timestamptz)
     RETURNING id, expires_at
   `);
@@ -279,6 +293,9 @@ export type TransactionSummary = {
   id: string;
   kind: "payment" | "refund";
   amount: number;
+  original_amount: number | null;
+  coupon_discount_amount: number | null;
+  option_discount_amount: number | null;
   currency: string;
   occurred_at: string;
 };
@@ -286,7 +303,8 @@ export type TransactionSummary = {
 /** 내 이용권 화면의 결제·환불 내역. 금액과 시각만 — 구매자 정보는 애초에 없다. */
 export async function recentTransactions(tx: Tx, limit = 20): Promise<TransactionSummary[]> {
   const rows = await tx.execute(sql`
-    SELECT id, kind, amount, currency, occurred_at
+    SELECT id, kind, amount, original_amount, coupon_discount_amount, option_discount_amount,
+           currency, occurred_at
     FROM billing_transaction ORDER BY occurred_at DESC LIMIT ${limit}
   `);
   return rows as unknown as TransactionSummary[];
