@@ -24,10 +24,13 @@ function setCatalogEnv(): void {
   process.env.GROBLE_CHECKOUT_FESTIVAL_URL = URL_FESTIVAL;
   process.env.GROBLE_CHECKOUT_FESTIVAL_CONTENT_ID = "content_festival_0001";
   process.env.GROBLE_CHECKOUT_FESTIVAL_OPTION_ID = "option_festival_0001";
+  process.env.GROBLE_CHECKOUT_FESTIVAL_MAX_COUPON_DISCOUNT = "5970";
   delete process.env.GROBLE_CHECKOUT_ONE_DAY_URL;
   delete process.env.GROBLE_CHECKOUT_ONE_DAY_CONTENT_ID;
+  delete process.env.GROBLE_CHECKOUT_ONE_DAY_MAX_COUPON_DISCOUNT;
   delete process.env.GROBLE_CHECKOUT_FESTIVAL_LARGE_URL;
   delete process.env.GROBLE_CHECKOUT_FESTIVAL_LARGE_CONTENT_ID;
+  delete process.env.GROBLE_CHECKOUT_FESTIVAL_LARGE_MAX_COUPON_DISCOUNT;
 }
 
 describe("참조값", () => {
@@ -63,7 +66,21 @@ describe("서버 전용 상품 매핑", () => {
 
   it("금액의 정본은 plans.ts 다 — 환경변수로 금액을 바꿀 수 없다", async () => {
     const { planCatalogEntry } = await import("@/lib/billing/catalog.server");
-    expect(planCatalogEntry("festival")).toMatchObject({ expectedAmount: 19900, currency: "KRW" });
+    expect(planCatalogEntry("festival")).toMatchObject({
+      expectedAmount: 19900,
+      maxCouponDiscount: 5970,
+      currency: "KRW",
+    });
+  });
+
+  it("최대 쿠폰 할인액은 미설정이면 0이고 정가 초과·형식 오류는 결제를 닫는다", async () => {
+    const { planCatalogEntry } = await import("@/lib/billing/catalog.server");
+    delete process.env.GROBLE_CHECKOUT_FESTIVAL_MAX_COUPON_DISCOUNT;
+    expect(planCatalogEntry("festival")?.maxCouponDiscount).toBe(0);
+    process.env.GROBLE_CHECKOUT_FESTIVAL_MAX_COUPON_DISCOUNT = "19901";
+    expect(planCatalogEntry("festival")).toBeNull();
+    process.env.GROBLE_CHECKOUT_FESTIVAL_MAX_COUPON_DISCOUNT = "30%";
+    expect(planCatalogEntry("festival")).toBeNull();
   });
 
   it("그로블이 아닌 주소·http 는 거부한다", async () => {
@@ -154,12 +171,14 @@ describe.skipIf(!HAS_DB)("결제 시작 — 실 DB", () => {
     const { withSystem } = await import("@/lib/db/tx");
     const rows = (await withSystem((tx) =>
       tx.execute(sql`
-        SELECT booth_id, account_id, plan_key, expected_amount, currency, status, reference_hash,
+        SELECT booth_id, account_id, plan_key, expected_amount, expected_content_id, expected_option_id,
+               max_coupon_discount, currency, status, reference_hash,
                period_end > period_start AS period_ok
         FROM billing_checkout WHERE id = ${result.checkoutId}
       `),
     )) as unknown as {
       booth_id: string; account_id: string; plan_key: string; expected_amount: number;
+      expected_content_id: string; expected_option_id: string; max_coupon_discount: number;
       currency: string; status: string; reference_hash: string; period_ok: boolean;
     }[];
     const row = rows[0]!;
@@ -167,6 +186,9 @@ describe.skipIf(!HAS_DB)("결제 시작 — 실 DB", () => {
     expect(row.account_id).toBe(ids.accountId);
     expect(row.plan_key).toBe("festival");
     expect(row.expected_amount).toBe(19900);
+    expect(row.expected_content_id).toBe("content_festival_0001");
+    expect(row.expected_option_id).toBe("option_festival_0001");
+    expect(row.max_coupon_discount).toBe(5970);
     expect(row.currency).toBe("KRW");
     expect(row.status).toBe("created");
     expect(row.period_ok).toBe(true);

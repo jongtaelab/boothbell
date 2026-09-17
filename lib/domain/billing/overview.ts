@@ -39,7 +39,16 @@ export type BillingOverview = {
   periodStart: string | null;
   periodEnd: string | null;
   subscription: { plan: string; status: string; periodStart: Date; periodEnd: Date; provider: string } | null;
-  transactions: { id: string; kind: "payment" | "refund"; amount: number; currency: string; occurredAt: string }[];
+  transactions: {
+    id: string;
+    kind: "payment" | "refund";
+    amount: number;
+    originalAmount: number | null;
+    couponDiscountAmount: number | null;
+    optionDiscountAmount: number | null;
+    currency: string;
+    occurredAt: string;
+  }[];
 };
 
 /** 이보다 오래 기다리면 "확인 지연" 으로 보여 준다. 그로블 재시도 간격(1분)보다 넉넉히. */
@@ -88,6 +97,9 @@ export async function billingOverview(session: ResolvedSession, now = Date.now()
       id: row.id,
       kind: row.kind,
       amount: row.amount,
+      originalAmount: row.original_amount,
+      couponDiscountAmount: row.coupon_discount_amount,
+      optionDiscountAmount: row.option_discount_amount,
       currency: row.currency,
       occurredAt: row.occurred_at,
     })),

@@ -259,11 +259,31 @@ describe("그로블 웹훅 계약 — 개인정보 정제", () => {
       merchantUid: "test_merchant_0001",
       sellerReference: "bb_9TQ3n-Xk2pL0aZs7vRuYbG",
       contentId: "test_content_0001",
-      optionIds: ["test_option_0001"],
+      options: [{ optionId: "test_option_0001", quantity: 1 }],
       currency: "KRW",
       finalAmount: 19900,
+      originalAmount: 19900,
+      couponDiscountAmount: 0,
+      optionDiscountAmount: 0,
       refund: null,
       cancelRequested: false,
+    });
+  });
+
+  it("기존 공식 fixture에 쿠폰 금액을 적용한 계약 모형을 정제한다", () => {
+    const coupon = JSON.parse(raw("payment-completed")) as {
+      data: { object: { pricing: { originalAmount: number; couponDiscountAmount: number; optionDiscountAmount: number; finalAmount: number } } };
+    };
+    coupon.data.object.pricing.couponDiscountAmount = 5970;
+    coupon.data.object.pricing.finalAmount = 13930;
+    const parsed = parseGrobleEvent(JSON.stringify(coupon));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(sanitizeGrobleEvent(parsed.event)).toMatchObject({
+      originalAmount: 19900,
+      couponDiscountAmount: 5970,
+      optionDiscountAmount: 0,
+      finalAmount: 13930,
     });
   });
 

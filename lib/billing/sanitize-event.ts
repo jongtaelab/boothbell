@@ -19,9 +19,14 @@ export type SanitizedEvent = {
   /** 완료 이벤트에만 있다. 형식이 틀리면 버린다(결제는 됐지만 연결은 우리가 다시 판단). */
   sellerReference: string | null;
   contentId: string;
-  optionIds: string[];
+  options: { optionId: string; quantity: number | null }[];
+  /** 0020 배포 전에 저장된 미처리 웹훅 payload 호환용. 새 정제 결과에는 넣지 않는다. */
+  optionIds?: string[];
   currency: string;
   finalAmount: number;
+  originalAmount: number | null;
+  couponDiscountAmount: number | null;
+  optionDiscountAmount: number | null;
   /** 환불 이벤트의 실제 환불 금액. 부분 환불 여부까지 같이 본다. */
   refund: { amount: number; currency: string; partialRefund: boolean } | null;
   cancelRequested: boolean;
@@ -57,9 +62,15 @@ export function sanitizeGrobleEvent(event: GrobleEvent): SanitizedEvent {
     merchantUid: object.merchantUid,
     sellerReference: isValidSellerReference(object.sellerReference) ? object.sellerReference : null,
     contentId: object.content.id,
-    optionIds: (object.options ?? []).map((option) => option.optionId),
+    options: (object.options ?? []).map((option) => ({
+      optionId: option.optionId,
+      quantity: option.quantity ?? null,
+    })),
     currency: object.pricing.currency,
     finalAmount: object.pricing.finalAmount,
+    originalAmount: object.pricing.originalAmount ?? null,
+    couponDiscountAmount: object.pricing.couponDiscountAmount ?? null,
+    optionDiscountAmount: object.pricing.optionDiscountAmount ?? null,
     refund: object.refund
       ? {
           amount: object.refund.amount,

@@ -112,10 +112,20 @@ export default async function AccountBillingPage() {
                 <div>
                   <p className="font-semibold text-ink-900">{row.kind === "refund" ? "환불" : "결제"}</p>
                   <p className="mt-1 text-ink-500">{DATE.format(new Date(row.occurredAt))}</p>
+                  {row.kind === "payment" && (row.couponDiscountAmount ?? 0) > 0 && (
+                    <p className="mt-1 text-xs text-ink-500">
+                      정가 {formatWon(row.originalAmount ?? row.amount)} · 쿠폰 할인 -{formatWon(row.couponDiscountAmount ?? 0)}
+                    </p>
+                  )}
                 </div>
-                <span className={`font-semibold ${row.kind === "refund" ? "text-danger" : "text-ink-900"}`}>
-                  {row.kind === "refund" ? "-" : ""}{formatWon(row.amount)}
-                </span>
+                <div className="text-right">
+                  {row.kind === "payment" && (row.couponDiscountAmount ?? 0) > 0 && (
+                    <p className="text-xs text-ink-500">실제 결제액</p>
+                  )}
+                  <span className={`font-semibold ${row.kind === "refund" ? "text-danger" : "text-ink-900"}`}>
+                    {row.kind === "refund" ? "-" : ""}{formatWon(row.amount)}
+                  </span>
+                </div>
               </li>
             ))}
           </ul>
