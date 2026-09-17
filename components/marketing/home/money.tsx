@@ -9,16 +9,6 @@ export function Money() {
     <p className={"lead"}>{"계좌이체는 부스 계좌로, 현금은 부스에서 직접."}<br />{" "}{"부스벨은 주문과 상태를 기록합니다."}</p>
     </div>
     <div className={"money-grid"}>
-    <div className={"money-copy reveal"}>
-    <h3>{"결제와 주문 기록을 한곳에서 확인하세요."}</h3>
-    <p>{"돈은 처음부터 부스에 있고, 부스벨에는 운영에 필요한 주문 정보만 남습니다."}</p>
-    <dl className={"m-facts"}>
-    <div>
-    <dt>{"입금 확인과 환불"}</dt>
-    <dd>{"운영자가 직접 확인하고 처리합니다."}</dd>
-    </div>
-    </dl>
-    </div>
     <figure className={"money-map reveal"} aria-label={"손님이 계좌이체 또는 현금으로 부스에 직접 지불합니다. 부스벨은 돈을 받지 않고 주문 상태만 기록합니다."}>
     <figcaption>{"47번 주문, 13,000원의 흐름"}</figcaption>
     <div className={"money-paths money-paths-v2"}>

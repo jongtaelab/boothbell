@@ -107,6 +107,25 @@
 
 final result: passed
 
+## 홈 돈 흐름 반복 설명 제거
+
+- Source instruction: `결제와 주문 기록을 한곳에서 확인하세요`, 보조 설명, `입금 확인과 환불` 행 전체 제거
+- Implementation: Codex in-app browser `http://localhost:3101/#money`
+- Viewport and state: 431×807 CSS px, DPR 2, `#money` 진입 상태
+
+**Evidence**
+
+- 섹션의 접근성 텍스트에는 상단 핵심 제목·설명, 결제 경로, 하단 수수료 안내만 남았다.
+- 제거한 내용의 빈 컨테이너나 구분선이 남지 않고 도식 카드가 바로 이어진다.
+- 문서 `scrollWidth` 431px로 뷰포트 폭과 일치한다.
+- 기존 색상, 타이포그래피, 브랜드 이미지, 도식 구조는 변경하지 않았다.
+
+**Findings**
+
+- P0/P1/P2 차이 없음.
+
+final result: passed
+
 ## 홈 돈 흐름 수수료 안내 위치 조정
 
 - Source visual truth: `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_IpilxG/스크린샷 2026-09-17 오후 7.00.55.png`, `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_9jW7ho/스크린샷 2026-09-17 오후 7.01.30.png`
