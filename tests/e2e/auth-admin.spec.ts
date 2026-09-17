@@ -8,16 +8,33 @@
 import { expect, test } from "@playwright/test";
 import { ACTIONS, adminAs, callAction, signInAs } from "./fixtures/actors";
 import {
-  boothFingerprint, closeDb, db, e2eEmail, PASSWORD, plantAdminEmailCode, plantSignupCode, seedAdmin, seedAdminSession, seedBooth,
-  seedExpiredSession, seedRecoveryCode,
-  type SeedAdmin, type SeedBooth,
+  boothFingerprint,
+  closeDb,
+  db,
+  e2eEmail,
+  PASSWORD,
+  plantAdminEmailCode,
+  plantSignupCode,
+  seedAdmin,
+  seedAdminSession,
+  seedBooth,
+  seedExpiredSession,
+  seedRecoveryCode,
+  type SeedAdmin,
+  type SeedBooth,
 } from "./fixtures/db";
 
 test.afterAll(closeDb);
 
 let booth: SeedBooth;
 test.beforeAll(async () => {
-  booth = await seedBooth({ key: "AUTH", payment: true, staff: true, unverifiedStaff: true, menu: [{ name: "E2E 떡볶이", price: 4000 }] });
+  booth = await seedBooth({
+    key: "AUTH",
+    payment: true,
+    staff: true,
+    unverifiedStaff: true,
+    menu: [{ name: "E2E 떡볶이", price: 4000 }],
+  });
 });
 
 test.describe("E2E-08 미인증 · 만료 · 이메일 미인증", () => {
@@ -27,7 +44,7 @@ test.describe("E2E-08 미인증 · 만료 · 이메일 미인증", () => {
       await page.waitForURL((url) => url.pathname === "/login" && url.searchParams.get("next") === path.split("?")[0]);
       await expect(page.getByRole("button", { name: "로그인" })).toBeVisible();
     }
-    for (const path of ["/admin", "/admin/security", "/admin/audit", `/admin/booth/${booth.id}`]) {
+    for (const path of ["/admin", "/admin/events", "/admin/security", "/admin/audit", `/admin/booth/${booth.id}`]) {
       await page.goto(path);
       await page.waitForURL(/\/admin\/login$/);
       // 1단계 화면 — 비밀번호를 확인한 뒤에야 코드를 보낸다 (2026-09-16 · D-091)
@@ -35,7 +52,10 @@ test.describe("E2E-08 미인증 · 만료 · 이메일 미인증", () => {
     }
   });
 
-  test("만료된 세션 쿠키는 로그인 화면으로 · 그 쿠키로 부른 Action 은 아무것도 바꾸지 않는다", async ({ context, page }) => {
+  test("만료된 세션 쿠키는 로그인 화면으로 · 그 쿠키로 부른 Action 은 아무것도 바꾸지 않는다", async ({
+    context,
+    page,
+  }) => {
     const token = await seedExpiredSession(booth.id, booth.owner.id);
     await signInAs(context, token);
     await page.goto("/app/menu");
@@ -48,14 +68,19 @@ test.describe("E2E-08 미인증 · 만료 · 이메일 미인증", () => {
 
   // 2026-09-16 D-092 — 가입이 이메일 코드로 바뀌어 /verify 화면이 없다. 예전 방식의 미인증 계정이
   // 살아 있는 세션을 들고 와도 로그인 화면으로 보내고, 로그인은 세션을 만들지 않는다.
-  test("이메일 미인증 계정은 로그인으로 보내지고 운영 Action 이 막힌다 · 다시 로그인해도 세션이 없다", async ({ context, page }) => {
+  test("이메일 미인증 계정은 로그인으로 보내지고 운영 Action 이 막힌다 · 다시 로그인해도 세션이 없다", async ({
+    context,
+    page,
+  }) => {
     await signInAs(context, booth.unverified!.sessionToken);
     for (const path of ["/app", "/app/menu", "/app/close"]) {
       await page.goto(path);
       await page.waitForURL(/\/login$/);
     }
     const before = await boothFingerprint(booth.id);
-    const reply = await callAction(context.request, "/app/menu", ACTIONS.saveMenu, [{ name: "E2E 미인증", price: 1000 }]);
+    const reply = await callAction(context.request, "/app/menu", ACTIONS.saveMenu, [
+      { name: "E2E 미인증", price: 1000 },
+    ]);
     expect(reply.redirect).toMatch(/^\/login/);
     expect(await boothFingerprint(booth.id)).toBe(before);
 
@@ -71,7 +96,10 @@ test.describe("E2E-08 미인증 · 만료 · 이메일 미인증", () => {
 });
 
 test.describe("부스 가입 — 학교 선택 (D-093) · 이메일 6자리 코드 (D-092)", () => {
-  test("학교 검색·선택 → 입력 중 나가기 경고 → 코드 받기 → 틀린 코드 → 맞는 코드로 가입 완료 · 인증된 owner · 소속 저장 · 증표 쿠키 삭제", async ({ context, page }) => {
+  test("학교 검색·선택 → 입력 중 나가기 경고 → 코드 받기 → 틀린 코드 → 맞는 코드로 가입 완료 · 인증된 owner · 소속 저장 · 증표 쿠키 삭제", async ({
+    context,
+    page,
+  }) => {
     const email = e2eEmail("SIGNUP", "owner");
     await page.goto("/signup");
     await expect(page.getByText("A1")).toHaveCount(0);
@@ -123,12 +151,22 @@ test.describe("부스 가입 — 학교 선택 (D-093) · 이메일 6자리 코�
     await page.waitForURL(/\/plans\?signup=1$/);
     await expect(page.getByText("이메일 인증을 마치고 부스를 만들었습니다.")).toBeVisible();
 
-    const [row] = await db()<{ email_verified: boolean; role: string }[]>`SELECT email_verified, role FROM account WHERE email = ${email}`;
+    const [row] = await db()<
+      { email_verified: boolean; role: string }[]
+    >`SELECT email_verified, role FROM account WHERE email = ${email}`;
     expect(row).toMatchObject({ email_verified: true, role: "owner" });
-    const [aff] = await db()<{ event_kind: string; school_code: string; school_name: string; school_kind: string; department: string }[]>`
+    const [aff] = await db()<
+      { event_kind: string; school_code: string; school_name: string; school_kind: string; department: string }[]
+    >`
       SELECT b.event_kind, b.school_code, b.school_name, b.school_kind, b.department
       FROM booth b JOIN account a ON a.booth_id = b.id WHERE a.email = ${email}`;
-    expect(aff).toMatchObject({ event_kind: "school", school_code: "U0000070", school_name: "고려대학교(세종)", school_kind: "univ", department: "E2E 컴퓨터학과" });
+    expect(aff).toMatchObject({
+      event_kind: "school",
+      school_code: "U0000070",
+      school_name: "고려대학교(세종)",
+      school_kind: "univ",
+      department: "E2E 컴퓨터학과",
+    });
     expect((await context.cookies()).find((c) => c.name === "bb_signup_ch")?.value || "").toBe("");
     await page.goto("/app");
     await expect(page).toHaveURL(/\/app$/);
@@ -136,7 +174,10 @@ test.describe("부스 가입 — 학교 선택 (D-093) · 이메일 6자리 코�
 });
 
 test.describe("부스 계정 로그인 · 로그아웃", () => {
-  test("없는 이메일 · 틀린 비밀번호를 구분해 안내 · staff 로그인 뒤 owner 화면은 /app 으로 · 로그아웃하면 세션이 끊긴다", async ({ context, page }) => {
+  test("없는 이메일 · 틀린 비밀번호를 구분해 안내 · staff 로그인 뒤 owner 화면은 /app 으로 · 로그아웃하면 세션이 끊긴다", async ({
+    context,
+    page,
+  }) => {
     await page.goto("/login");
     await page.getByLabel("이메일").fill(e2eEmail("AUTH", "nobody"));
     await page.getByLabel("비밀번호", { exact: true }).fill(PASSWORD);
@@ -169,7 +210,8 @@ test.describe("부스 계정 로그인 · 로그아웃", () => {
     await signInAs(context, cookie!.value);
     await page.goto("/app");
     await page.waitForURL(/\/login$/);
-    const [row] = await db()`SELECT count(*)::int AS n FROM audit_log WHERE booth_id = ${booth.id} AND action = 'auth.logout'`;
+    const [row] =
+      await db()`SELECT count(*)::int AS n FROM audit_log WHERE booth_id = ${booth.id} AND action = 'auth.logout'`;
     expect(row?.n).toBe(1);
   });
 });
@@ -180,7 +222,11 @@ test.describe("슈퍼어드민 — 비밀번호 + 이메일 코드 로그인 · 
     admin = await seedAdmin();
   });
 
-  test("1단계 → 코드 화면 → 2단계 로그인 → 다른 기기 세션 폐기 · 쓴 코드 재사용 거부", async ({ browser, context, page }) => {
+  test("1단계 → 코드 화면 → 2단계 로그인 → 다른 기기 세션 폐기 · 쓴 코드 재사용 거부", async ({
+    browser,
+    context,
+    page,
+  }) => {
     test.setTimeout(90_000);
     const other = await seedAdminSession(admin.id, "e2e-other-device");
 
@@ -257,8 +303,14 @@ test.describe("슈퍼어드민 — 비밀번호 + 이메일 코드 로그인 · 
     // 현재 기기는 그대로
     await page.reload();
     await expect(page.getByRole("heading", { name: "관리자 보안 설정" })).toBeVisible();
-    const logins = await db()`SELECT action FROM audit_log WHERE target_id = ${admin.id} AND action LIKE 'admin.login%' ORDER BY created_at`;
-    expect(logins.map((r) => r.action)).toEqual(["admin.login_failed", "admin.login_code_sent", "admin.login", "admin.login_code_sent"]);
+    const logins =
+      await db()`SELECT action FROM audit_log WHERE target_id = ${admin.id} AND action LIKE 'admin.login%' ORDER BY created_at`;
+    expect(logins.map((r) => r.action)).toEqual([
+      "admin.login_failed",
+      "admin.login_code_sent",
+      "admin.login",
+      "admin.login_code_sent",
+    ]);
   });
 
   test("메일이 막혀도 복구 코드로 들어온다 — 그리고 기존 세션은 전부 끊긴다", async ({ browser }) => {
