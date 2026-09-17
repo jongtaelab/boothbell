@@ -107,6 +107,66 @@
 
 final result: passed
 
+---
+
+# Design QA — 기능 섹션 세로 간격 조정 (2026-09-18)
+
+## Evidence
+
+- source visual truth:
+  - `/Users/jongtae/Desktop/스크린샷 2026-09-18 오전 1.02.11.png`
+  - `/Users/jongtae/Desktop/스크린샷 2026-09-18 오전 1.02.26.png`
+  - `/var/folders/gb/06b4sybj1jvdqd3d173rprz00000gn/T/TemporaryItems/NSIRD_screencaptureui_A3ZJFB/스크린샷 2026-09-18 오전 1.03.00.png`
+- implementation: `http://localhost:3004/#features`, Codex 인앱 브라우저 캡처
+- source pixels: 2534×1740, 2532×738, 2466×646
+- implementation pixels/CSS viewport: 1292×908, 1× CSS 크기
+- state: 데스크톱 라이트 테마, 기능 스크롤 장면 0, 고정 상태
+- density normalization: 참고 캡처의 고밀도 픽셀은 CSS 좌표로 환산하고, 구현은 실제 DOM 경계 좌표로 간격을 확인했다.
+
+## Full-view comparison evidence
+
+상단 바 아래 제목이 기존보다 내려가 숨 쉴 공간이 생겼고, 탭 아래 미리보기는 바로 이어지는 한 묶음으로 보인다. 카드·탭·타이포그래피·색상은 변경 전과 동일하다.
+
+## Focused region comparison evidence
+
+- 상단 바 하단 72px, 제목 상단 106px로 간격 34px 확인.
+- 탭 하단 251px, 활성 미리보기 상단 284px로 간격 약 33px 확인.
+
+## Required fidelity surfaces
+
+- Fonts and typography: 변경 없음. 기존 글꼴·크기·굵기·줄바꿈 유지.
+- Spacing and layout rhythm: 요청한 상단과 중간 간격만 조정했으며 카드 내부 간격은 유지.
+- Colors and visual tokens: 변경 없음.
+- Image quality and asset fidelity: 음식 이미지와 아이콘 자산 변경 없음.
+- Copy and content: 변경 없음.
+
+## Findings
+
+실행 가능한 P0/P1/P2 차이는 없다.
+
+## Browser checks
+
+- primary interactions tested: 기능 해시 진입, 고정 상태, 스크롤 장면 `0 → 1` 전환과 활성 패널 동기화
+- console: React 개발 모드의 `eval()` 제한 안내 외 화면 코드 런타임 오류 없음
+
+## Comparison history
+
+- 1차 측정: 상단 바–제목 약 10px, 탭–미리보기 100px 이상으로 사용자 지적 재현.
+- 수정 후 측정: 각각 34px, 약 33px로 조정. 추가 P0/P1/P2 없음.
+
+## Implementation Checklist
+
+- [x] 상단 제목 영역 아래로 이동
+- [x] 탭과 미리보기 간격 축소
+- [x] 문구·카드·모바일·스크롤 계산 유지
+- [x] 브라우저와 테스트 검증
+
+## Follow-up Polish
+
+없음.
+
+final result: passed
+
 ## 모바일 기능 소개 다음 섹션 간격 축소
 
 - Source visual truth: `/Users/jongtae/Desktop/스크린샷 2026-09-17 오후 7.33.52.png`

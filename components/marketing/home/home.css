@@ -569,16 +569,16 @@
 .boothbell-home .feature-sticky .tab,.boothbell-home .feature-sticky .tab.on{border-bottom:0}
 .boothbell-home .feature-sticky .tab+.tab:before{content:"";position:absolute;left:0;top:50%;width:1px;height:18px;background:var(--i200);transform:translateY(-50%)}
 .boothbell-home.scene-motion .feature-sticky .tab .prog{display:none}
-.boothbell-home .feature-sticky .feat-stage{position:relative;margin-top:0;padding-top:38px}
+.boothbell-home .feature-sticky .feat-stage{position:relative;margin-top:0;padding-top:24px}
 .boothbell-home.scene-motion .features{padding-top:34px}
 .boothbell-home.scene-motion .features .feat-block{height:calc(100vh + 288vh);position:relative;margin-top:0}
-.boothbell-home.scene-motion .feature-sticky{position:sticky;top:78px;height:calc(100vh - 94px);display:flex;flex-direction:column}
+.boothbell-home.scene-motion .feature-sticky{position:sticky;top:106px;height:calc(100vh - 122px);display:flex;flex-direction:column}
 .boothbell-home.scene-motion .feature-sticky .feature-heading{flex:none;max-width:none;padding:4px 0 10px}
 .boothbell-home.scene-motion .feature-sticky .feature-heading .h2{font-size:clamp(26px,3vw,38px);line-height:1.2}
 .boothbell-home.scene-motion .feature-sticky .feature-heading .h2 br,.boothbell-home.scene-motion .feature-sticky .feature-heading .lead br{display:none}
 .boothbell-home.scene-motion .feature-sticky .feature-heading .lead{margin-top:8px;font-size:14px;line-height:1.6;max-width:900px}
 .boothbell-home.scene-motion .feature-sticky .tabs{flex:none}
-.boothbell-home.scene-motion .feature-sticky .feat-stage{flex:1;display:grid;align-items:center;min-height:0}
+.boothbell-home.scene-motion .feature-sticky .feat-stage{flex:1;display:grid;align-items:start;min-height:0}
 .boothbell-home.scene-motion .feat-panels{display:grid}
 .boothbell-home.scene-motion .feat-panel{display:block!important;grid-area:1/1;opacity:0;visibility:hidden;filter:blur(8px);transform:translateX(52px) scale(.985);pointer-events:none;transition:opacity .32s ease,filter .42s ease,transform .52s var(--ease),visibility 0s .52s}
 .boothbell-home.scene-motion .feat-panel.scene-before{transform:translateX(-52px) scale(.985)}
