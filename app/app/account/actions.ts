@@ -5,6 +5,7 @@ import { clientMeta } from "@/lib/auth";
 import { fail, type ActionResult } from "@/lib/action-error";
 import { revokeOwnOtherSessions } from "@/lib/domain/team";
 import { requestWithdrawal, setRecoveryCookie } from "@/lib/withdrawal";
+import { isSharedReviewBooth } from "@/lib/policy";
 
 const text = (fd: FormData, key: string) => typeof fd.get(key) === "string" ? String(fd.get(key)) : "";
 
@@ -26,6 +27,7 @@ export async function requestWithdrawalAction(_: ActionResult | null, fd: FormDa
 
 export async function revokeOtherSessionsAction(): Promise<void> {
   const s = await requireAccount();
+  if (isSharedReviewBooth(s.boothId)) redirect("/app/account");
   await revokeOwnOtherSessions(s, await clientMeta());
   redirect("/app/account?sessions=revoked");
 }

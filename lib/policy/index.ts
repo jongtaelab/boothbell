@@ -1,4 +1,5 @@
 export { authorize, assertAuthorized, PolicyError } from "./authorize";
+export { isSharedReviewBooth, SHARED_REVIEW_REASON } from "./shared-review";
 export {
   CAPABILITIES,
   DENIAL_CODES,

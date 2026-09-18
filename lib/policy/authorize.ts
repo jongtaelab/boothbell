@@ -1,4 +1,5 @@
 import { DomainError } from "@/lib/db/context";
+import { SHARED_REVIEW_LOCKED, SHARED_REVIEW_REASON, isSharedReviewBooth } from "./shared-review";
 import type { AccessContext, Authorization, Capability } from "./types";
 
 const STAFF = new Set<Capability>([
@@ -116,6 +117,9 @@ export function authorize(ctx: AccessContext, capability: Capability): Authoriza
   if (ctx.actor.type === "guest") return deny("UNAUTHENTICATED", "로그인이 필요합니다.");
   if (ctx.actor.type === "account" && ctx.emailVerified !== true) return deny("EMAIL_UNVERIFIED", "이메일 인증을 먼저 완료해 주세요.");
   if (!actorCapabilities(ctx).has(capability)) return deny("FORBIDDEN", "이 작업을 수행할 권한이 없습니다.");
+  if (ctx.actor.type === "account" && SHARED_REVIEW_LOCKED.has(capability) && isSharedReviewBooth(ctx.actor.boothId)) {
+    return deny("FORBIDDEN", SHARED_REVIEW_REASON);
+  }
 
   // 서비스 운영자와 system은 부스 상태/이용권 대신 각 전용 gateway가 target과 사유를 검사한다.
   if (ctx.actor.type === "superadmin" || ctx.actor.type === "system") return { allowed: true };

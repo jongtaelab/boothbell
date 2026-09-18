@@ -28,7 +28,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "verify": "npm run typecheck && npm run lint && npm run test",
-    "admin:reset-password": "tsx scripts/admin-reset-password.ts"
+    "admin:reset-password": "tsx scripts/admin-reset-password.ts",
+    "review:booth": "tsx scripts/review-booth.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",
