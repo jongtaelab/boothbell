@@ -16,9 +16,11 @@ export const metadata: Metadata = { title: "판매 리포트" };
 export default async function Page({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; view?: string; status?: string }> }) {
   const session = await requireOwner();
   const query = await searchParams;
-  const today = todaySeoul();
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(query.from ?? "") ? query.from! : today;
-  const to = /^\d{4}-\d{2}-\d{2}$/.test(query.to ?? "") ? query.to! : today;
+  // 날짜를 고르지 않았으면 가장 최근 영업일을 보여 준다 — 자정을 넘긴 영업(영업일은 시작한 날짜)이나 다음 날 확인에도 매출이 비어 보이지 않게
+  const picked = Boolean(query.from || query.to);
+  const fallback = picked ? todaySeoul() : (await withBooth(boothContext(session), (tx) => businessDay.getLatestBusinessDay(tx)))?.serviceDate ?? todaySeoul();
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(query.from ?? "") ? query.from! : fallback;
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(query.to ?? "") ? query.to! : fallback;
   const range = from <= to ? { from, to } : { from: to, to: from };
   const data = await withBooth(boothContext(session), async (tx) => ({ rows: await orders.listForDateRange(tx, range.from, range.to), items: await orders.listItemsForDateRange(tx, range.from, range.to), days: await businessDay.listForDateRange(tx, range.from, range.to) }));
   const completed = data.rows.filter((row) => row.status === "COMPLETED");
