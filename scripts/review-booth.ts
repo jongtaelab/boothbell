@@ -9,6 +9,7 @@
  *   npm run review:booth -- --pair    주문 기기 연결 코드(5분) 발급 → /k/pair#code=… 로 연결 (--display 면 호출 화면)
  *   npm run review:booth -- --complete=6  결제 대기 주문 중 오래된 것부터 완료 처리 — 리포트 매출용. 최신 4건은 심사위원 몫으로 남긴다
  *   npm run review:booth -- --sync-menu  이 부스 메뉴 이름·설명·가격을 위 MENU 로 맞춘다(이미지로 짝지음). 지난 주문 줄의 이름도 함께 바꾼다
+ *   npm run review:booth -- --cancel-pair  아직 연결 안 된 연결 코드를 취소하고, 연결된 기기 목록을 보여 준다
  *   npm run review:booth -- --reset   비밀번호를 원래 값으로 되돌리고 모든 로그인 세션을 끊는다
  *
  * ★ DIRECT_URL 은 운영 DB 다. --apply·--pair·--complete·--reset 은 사용자 확인 뒤에만. 모두 심사 부스(EMAIL 의 부스) 행만 바꾼다.
@@ -37,10 +38,10 @@ const MENU = [
   { name: "레몬에이드", price: 2000, image: "cider", description: "생레몬 에이드" },
 ] as const;
 
-type Mode = "check" | "apply" | "pair" | "reset" | "complete" | "sync-menu";
+type Mode = "check" | "apply" | "pair" | "reset" | "complete" | "sync-menu" | "cancel-pair";
 const args = new Set(process.argv.slice(2));
 const completeArg = process.argv.slice(2).find((arg) => arg.startsWith("--complete"));
-const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : args.has("--sync-menu") ? "sync-menu" : completeArg ? "complete" : "check";
+const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : args.has("--sync-menu") ? "sync-menu" : args.has("--cancel-pair") ? "cancel-pair" : completeArg ? "complete" : "check";
 const KEEP_PENDING = 4; // 심사위원이 입금 확인부터 직접 눌러 볼 주문
 
 class Rollback extends Error {}
@@ -60,6 +61,7 @@ async function main() {
     if (mode === "check" || mode === "apply") await create(sql, passwordHash, mode === "apply");
     else if (mode === "pair") await pair(sql, args.has("--display") ? "display" : "order");
     else if (mode === "sync-menu") await syncMenu(sql);
+    else if (mode === "cancel-pair") await cancelPair(sql);
     else if (mode === "complete") await complete(sql, Number(completeArg!.split("=")[1] ?? 6));
     else await reset(sql, passwordHash);
   } finally {
@@ -176,6 +178,18 @@ async function complete(sql: postgres.Sql, requested: number) {
       console.log(`✓ ${o.queue_number}번 ${o.total_amount.toLocaleString("ko-KR")}원 ${cash ? `현금 ${received!.toLocaleString("ko-KR")}원 받음` : "이체"} → 완료`);
     }
     console.log(`완료 ${targets.length}건 · 결제 대기 ${pending.length - targets.length}건 남김`);
+  });
+}
+
+/** 발급만 하고 연결하지 않은 코드를 없앤다(lib/db/repo/kiosk.ts createPairing 의 취소 규칙과 같다). 연결된 기기는 건드리지 않는다. */
+async function cancelPair(sql: postgres.Sql) {
+  await sql.begin(async (tx) => {
+    const { boothId } = await reviewBooth(tx);
+    const cancelled = await tx<{ name: string; mode: string }[]>`UPDATE kiosk SET revoked_at = now(), pairing_code = NULL, pairing_expires = NULL
+      WHERE booth_id = ${boothId} AND revoked_at IS NULL AND paired_at IS NULL AND token_hash IS NULL RETURNING name, mode`;
+    const paired = await tx<{ name: string; mode: string }[]>`SELECT name, mode FROM kiosk WHERE booth_id = ${boothId} AND revoked_at IS NULL AND paired_at IS NOT NULL ORDER BY created_at`;
+    console.log(`취소한 대기 코드 ${cancelled.length}개${cancelled.map((k) => ` · ${k.name}`).join("")}`);
+    console.log(`연결된 기기 ${paired.length}대${paired.map((k) => ` · ${k.name}(${k.mode})`).join("")}`);
   });
 }
 
