@@ -10,6 +10,7 @@
  *   npm run review:booth -- --complete=6  결제 대기 주문 중 오래된 것부터 완료 처리 — 리포트 매출용. 최신 4건은 심사위원 몫으로 남긴다
  *   npm run review:booth -- --sync-menu  이 부스 메뉴 이름·설명·가격을 위 MENU 로 맞춘다(이미지로 짝지음). 지난 주문 줄의 이름도 함께 바꾼다
  *   npm run review:booth -- --cancel-pair  아직 연결 안 된 연결 코드를 취소하고, 연결된 기기 목록을 보여 준다
+ *   npm run review:booth -- --harden     문자 알림 끄기 — 공개 계정이라 나중에 문자 기능을 켜도 이 부스로는 실제 문자·전화번호 저장이 없게
  *   npm run review:booth -- --reset   비밀번호를 원래 값으로 되돌리고 모든 로그인 세션을 끊는다
  *
  * ★ DIRECT_URL 은 운영 DB 다. --apply·--pair·--complete·--reset 은 사용자 확인 뒤에만. 모두 심사 부스(EMAIL 의 부스) 행만 바꾼다.
@@ -38,10 +39,10 @@ const MENU = [
   { name: "레몬에이드", price: 2000, image: "cider", description: "생레몬 에이드" },
 ] as const;
 
-type Mode = "check" | "apply" | "pair" | "reset" | "complete" | "sync-menu" | "cancel-pair";
+type Mode = "check" | "apply" | "pair" | "reset" | "complete" | "sync-menu" | "cancel-pair" | "harden";
 const args = new Set(process.argv.slice(2));
 const completeArg = process.argv.slice(2).find((arg) => arg.startsWith("--complete"));
-const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : args.has("--sync-menu") ? "sync-menu" : args.has("--cancel-pair") ? "cancel-pair" : completeArg ? "complete" : "check";
+const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : args.has("--sync-menu") ? "sync-menu" : args.has("--cancel-pair") ? "cancel-pair" : args.has("--harden") ? "harden" : completeArg ? "complete" : "check";
 const KEEP_PENDING = 4; // 심사위원이 입금 확인부터 직접 눌러 볼 주문
 
 class Rollback extends Error {}
@@ -62,6 +63,7 @@ async function main() {
     else if (mode === "pair") await pair(sql, args.has("--display") ? "display" : "order");
     else if (mode === "sync-menu") await syncMenu(sql);
     else if (mode === "cancel-pair") await cancelPair(sql);
+    else if (mode === "harden") await harden(sql);
     else if (mode === "complete") await complete(sql, Number(completeArg!.split("=")[1] ?? 6));
     else await reset(sql, passwordHash);
   } finally {
@@ -87,8 +89,8 @@ async function create(sql: postgres.Sql, passwordHash: string, commit: boolean) 
       await assertSameEncryptionKey(tx);
 
       const [b] = await tx<{ id: string }[]>`
-        INSERT INTO booth (name, slug, status, account_holder, bank_name, account_number_enc, order_steps, event_kind, event_name)
-        VALUES (${BOOTH_NAME}, ${`bb-${randomBytes(5).toString("hex")}`}, 'active', '심사용 예시', '예시은행', ${encrypt("000-0000-0000")}, 3, 'other', '재밋 AI 웹사이트 공모전 심사')
+        INSERT INTO booth (name, slug, status, account_holder, bank_name, account_number_enc, order_steps, notify_enabled, event_kind, event_name)
+        VALUES (${BOOTH_NAME}, ${`bb-${randomBytes(5).toString("hex")}`}, 'active', '심사용 예시', '예시은행', ${encrypt("000-0000-0000")}, 3, false, 'other', '재밋 AI 웹사이트 공모전 심사')
         RETURNING id`;
       const boothId = b!.id;
       const [a] = await tx<{ id: string }[]>`
@@ -178,6 +180,20 @@ async function complete(sql: postgres.Sql, requested: number) {
       console.log(`✓ ${o.queue_number}번 ${o.total_amount.toLocaleString("ko-KR")}원 ${cash ? `현금 ${received!.toLocaleString("ko-KR")}원 받음` : "이체"} → 완료`);
     }
     console.log(`완료 ${targets.length}건 · 결제 대기 ${pending.length - targets.length}건 남김`);
+  });
+}
+
+/** 설정 저장이 잠겨 앱에서 끌 수 없는 값을 이 부스에서만 안전한 쪽으로 둔다. */
+async function harden(sql: postgres.Sql) {
+  await sql.begin(async (tx) => {
+    const { boothId } = await reviewBooth(tx);
+    const [row] = await tx<{ notify_enabled: boolean }[]>`SELECT notify_enabled FROM booth WHERE id = ${boothId}`;
+    if (row?.notify_enabled) {
+      await tx`UPDATE booth SET notify_enabled = false WHERE id = ${boothId}`;
+      await tx`INSERT INTO audit_log (booth_id, actor_type, action, target_type, target_id, before, after, reason)
+        VALUES (${boothId}, 'system', 'booth.settings_updated', 'booth', ${boothId}, ${tx.json({ notifyEnabled: true })}, ${tx.json({ notifyEnabled: false })}, '공모전 심사 부스 문자 알림 끄기 (scripts/review-booth.ts)')`;
+    }
+    console.log(`✓ 문자 알림 ${row?.notify_enabled ? "켜짐 → 꺼짐" : "이미 꺼짐"}`);
   });
 }
 

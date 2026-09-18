@@ -4,7 +4,7 @@ import { Banner } from "@/components/ui";
 import { accountAccess, boothContext, requireAccount } from "@/lib/auth";
 import { menu } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
-import { authorize } from "@/lib/policy";
+import { authorize, isSharedReviewBooth } from "@/lib/policy";
 import { MenuManager } from "./menu-manager";
 import type { Metadata } from "next";
 
@@ -18,7 +18,8 @@ export default async function Page() {
     <PageShell>
       <PageHeader title="메뉴 관리" description="품절은 저장 버튼 없이 바로 손님 화면에 반영돼요." />
       {readOnly && <Banner tone="warn" className="mb-4">현재 부스는 읽기 전용이라 메뉴를 바꿀 수 없어요.</Banner>}
-      <MenuManager initialItems={items} isOwner={session.role === "owner"} readOnly={readOnly} />
+      {!readOnly && isSharedReviewBooth(session.boothId) && <Banner tone="info" className="mb-4">심사용 공유 부스라 메뉴 삭제는 막혀 있어요. 수정·품절·순서 바꾸기는 해 볼 수 있어요.</Banner>}
+      <MenuManager initialItems={items} canArchive={authorize(accountAccess(session), "menu.archive").allowed} readOnly={readOnly} />
     </PageShell>
   );
 }
