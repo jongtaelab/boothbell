@@ -6,9 +6,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Monitor, Plus, Smartphone, Trash2 } from "lucide-react";
+import QRCode from "react-qr-code";
 import { toast } from "sonner";
 import { Badge, Button, Card, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui";
 import { formatDate } from "@/lib/format";
+import { pairingQrUrl } from "@/lib/kiosk/pairing-url";
 import { changeDeviceModeAction, createDeviceAction, revokeDeviceAction } from "./actions";
 
 type Device = {
@@ -41,7 +43,7 @@ export function DeviceManager({ devices, readOnly, pairUrl, capacity }: { device
   const changeMode = (id: string, mode: string) => startTransition(async () => {
     const result = await changeDeviceModeAction(id, mode);
     if (!result.ok) toast.error(result.error);
-    else { toast.success("기기 용도를 바꿨습니다"); router.refresh(); }
+    else { toast.success("기기 용도를 바꾸었습니다"); router.refresh(); }
   });
 
   const revoke = async (device: Device) => {
@@ -90,9 +92,19 @@ export function DeviceManager({ devices, readOnly, pairUrl, capacity }: { device
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-ink-900">{device.name}</p><Badge tone={waiting ? "warn" : "neutral"}>{waiting ? "연결 대기" : "연결됨"}</Badge></div>
                     {waiting ? (
-                      <div className="mt-3 rounded-md border border-warn-line bg-warn-bg p-3">
-                        <p className="text-xs font-semibold text-warn">태블릿에서 입력할 6자리 코드 · 5분간 유효</p>
-                        <p className="tnum mt-1 text-3xl font-bold tracking-[.16em] text-ink-900" aria-label={`연결 코드 ${device.pairingCode}`}>{device.pairingCode}</p>
+                      <div className="mt-3 rounded-md border border-warn-line bg-warn-bg p-4">
+                        <p className="text-sm font-semibold text-ink-900">태블릿 카메라로 QR을 스캔하세요</p>
+                        <p className="mt-1 text-xs text-warn">스캔하면 연결 코드까지 자동으로 입력됩니다 · 5분간 유효</p>
+                        <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center">
+                          <div className="w-fit shrink-0 rounded-md bg-white p-2" role="img" aria-label={`${device.name} 기기 연결 QR 코드`}>
+                            <QRCode value={pairingQrUrl(pairUrl, device.pairingCode!)} size={160} level="M" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-ink-600">QR을 쓸 수 없으면 아래 주소를 열고 코드를 입력하세요.</p>
+                            <p className="mt-1 break-all text-sm font-semibold text-brand-700">{pairUrl}</p>
+                            <p className="tnum mt-3 text-3xl font-bold tracking-[.16em] text-ink-900" aria-label={`연결 코드 ${device.pairingCode}`}>{device.pairingCode}</p>
+                          </div>
+                        </div>
                       </div>
                     ) : <p className="mt-1 text-sm text-ink-500">{device.lastSeen ? `마지막 접속 ${formatDate(device.lastSeen)}` : `연결 ${formatDate(device.pairedAt ?? device.createdAt)}`}</p>}
                   </div>
