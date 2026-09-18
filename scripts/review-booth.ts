@@ -8,6 +8,7 @@
  *   npm run review:booth -- --apply   새 부스·계정·메뉴·이용권·영업일을 한 트랜잭션으로 만든다
  *   npm run review:booth -- --pair    주문 기기 연결 코드(5분) 발급 → /k/pair#code=… 로 연결 (--display 면 호출 화면)
  *   npm run review:booth -- --complete=6  결제 대기 주문 중 오래된 것부터 완료 처리 — 리포트 매출용. 최신 4건은 심사위원 몫으로 남긴다
+ *   npm run review:booth -- --sync-menu  이 부스 메뉴 이름·설명·가격을 위 MENU 로 맞춘다(이미지로 짝지음). 지난 주문 줄의 이름도 함께 바꾼다
  *   npm run review:booth -- --reset   비밀번호를 원래 값으로 되돌리고 모든 로그인 세션을 끊는다
  *
  * ★ DIRECT_URL 은 운영 DB 다. --apply·--pair·--complete·--reset 은 사용자 확인 뒤에만. 모두 심사 부스(EMAIL 의 부스) 행만 바꾼다.
@@ -33,13 +34,13 @@ const MENU = [
   { name: "어묵", price: 3000, image: "eomuk", description: "따끈한 국물 어묵 3개" },
   { name: "닭꼬치", price: 3500, image: "skewer", description: "데리야끼 닭꼬치" },
   { name: "콜라", price: 2000, image: "cola", description: "캔 355ml" },
-  { name: "사이다", price: 2000, image: "cider", description: "캔 355ml" },
+  { name: "레몬에이드", price: 2000, image: "cider", description: "생레몬 에이드" },
 ] as const;
 
-type Mode = "check" | "apply" | "pair" | "reset" | "complete";
+type Mode = "check" | "apply" | "pair" | "reset" | "complete" | "sync-menu";
 const args = new Set(process.argv.slice(2));
 const completeArg = process.argv.slice(2).find((arg) => arg.startsWith("--complete"));
-const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : completeArg ? "complete" : "check";
+const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : args.has("--sync-menu") ? "sync-menu" : completeArg ? "complete" : "check";
 const KEEP_PENDING = 4; // 심사위원이 입금 확인부터 직접 눌러 볼 주문
 
 class Rollback extends Error {}
@@ -58,6 +59,7 @@ async function main() {
   try {
     if (mode === "check" || mode === "apply") await create(sql, passwordHash, mode === "apply");
     else if (mode === "pair") await pair(sql, args.has("--display") ? "display" : "order");
+    else if (mode === "sync-menu") await syncMenu(sql);
     else if (mode === "complete") await complete(sql, Number(completeArg!.split("=")[1] ?? 6));
     else await reset(sql, passwordHash);
   } finally {
@@ -174,6 +176,27 @@ async function complete(sql: postgres.Sql, requested: number) {
       console.log(`✓ ${o.queue_number}번 ${o.total_amount.toLocaleString("ko-KR")}원 ${cash ? `현금 ${received!.toLocaleString("ko-KR")}원 받음` : "이체"} → 완료`);
     }
     console.log(`완료 ${targets.length}건 · 결제 대기 ${pending.length - targets.length}건 남김`);
+  });
+}
+
+/** 심사 부스 전용 — 가격이 같은 줄만 이름을 바꾸므로 지난 주문 금액은 그대로다. */
+async function syncMenu(sql: postgres.Sql) {
+  await sql.begin(async (tx) => {
+    const { boothId } = await reviewBooth(tx);
+    for (const item of MENU) {
+      const image = `/illustrations/food/${item.image}.webp`;
+      const [before] = await tx<{ id: string; name: string; price: number }[]>`
+        SELECT id, name, price FROM menu_item WHERE booth_id = ${boothId} AND image_url = ${image} AND is_active LIMIT 1`;
+      if (!before) { console.log(`- ${item.name}: 이미지가 같은 메뉴 없음, 건너뜀`); continue; }
+      if (before.name === item.name) continue;
+      if (before.price !== item.price) throw new Error(`${before.name} → ${item.name}: 가격이 달라 지난 주문과 맞지 않습니다. 중단`);
+      await tx`UPDATE menu_item SET name = ${item.name}, description = ${item.description} WHERE id = ${before.id}`;
+      const lines = await tx`UPDATE order_item SET name_snapshot = ${item.name}
+        WHERE booth_id = ${boothId} AND menu_item_id = ${before.id} AND name_snapshot = ${before.name} RETURNING id`;
+      await tx`INSERT INTO audit_log (booth_id, actor_type, action, target_type, target_id, before, after, reason)
+        VALUES (${boothId}, 'system', 'menu.updated', 'menu_item', ${before.id}, ${tx.json({ name: before.name })}, ${tx.json({ name: item.name, orderLines: lines.length })}, '공모전 심사 부스 메뉴 이름 변경 (scripts/review-booth.ts)')`;
+      console.log(`✓ ${before.name} → ${item.name} · 지난 주문 줄 ${lines.length}개`);
+    }
   });
 }
 
