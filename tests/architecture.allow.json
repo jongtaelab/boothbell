@@ -57,7 +57,7 @@
     "files": []
   },
   "scriptsOwnerConnection": {
-    "_규칙": "scripts/ 에서 postgres() 로 DB 에 직접 붙는 것은 소유자 연결이 필요한 스크립트뿐이다 (남은 작업 W3 · S1-4). 새 항목은 이유가 있을 때만 — admin-status: super_admin 계열은 앱 역할에 RLS 로 0행이라 소유자 연결 · READ ONLY (B, 2026-09-15) · db-status·backup-tools: pg_roles·schema_migration·전체 건수를 읽는 READ ONLY · restore-verify: 격리 복원 DB 에만 확인 문자열로 쓰기 (D, 2026-09-15) · admin-reset-password: 비밀번호 재설정을 앱에 두지 않기로 해(결정 E3, 2026-09-16) 소유자 연결로만 바꾼다",
+    "_규칙": "scripts/ 에서 postgres() 로 DB 에 직접 붙는 것은 소유자 연결이 필요한 스크립트뿐이다 (남은 작업 W3 · S1-4). 새 항목은 이유가 있을 때만 — admin-status: super_admin 계열은 앱 역할에 RLS 로 0행이라 소유자 연결 · READ ONLY (B, 2026-09-15) · db-status·backup-tools: pg_roles·schema_migration·전체 건수를 읽는 READ ONLY · restore-verify: 격리 복원 DB 에만 확인 문자열로 쓰기 (D, 2026-09-15) · admin-reset-password: 비밀번호 재설정을 앱에 두지 않기로 해(결정 E3, 2026-09-16) 소유자 연결로만 바꾼다 · review-booth: 공모전 심사용 공유 부스를 새로 만들 때 active 상태·수동 이용권·영업일을 한 트랜잭션으로 넣어야 해 소유자 연결 · 다른 부스 행은 키 확인용 읽기만 (2026-09-18)",
     "files": [
       "scripts/admin-bootstrap.ts",
       "scripts/admin-status.ts",
@@ -66,7 +66,8 @@
       "scripts/restore-verify.ts",
       "scripts/db-role.ts",
       "scripts/db-setup.ts",
-      "scripts/admin-reset-password.ts"
+      "scripts/admin-reset-password.ts",
+    "scripts/review-booth.ts"
     ]
   },
   "cssColorLiterals": {
