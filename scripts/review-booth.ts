@@ -12,6 +12,7 @@
  *   npm run review:booth -- --cancel-pair  아직 연결 안 된 연결 코드를 취소하고, 연결된 기기 목록을 보여 준다
  *   npm run review:booth -- --harden     문자 알림 끄기 — 공개 계정이라 나중에 문자 기능을 켜도 이 부스로는 실제 문자·전화번호 저장이 없게
  *   npm run review:booth -- --daily=12  하루 한 번(사용자가 요청할 때만): 지난 영업일 마감 → 오늘 영업 시작 → 오늘 주문 N건 → 일부 진행 (--dry 면 확인 후 ROLLBACK)
+ *   npm run review:booth -- --extend  이 부스 수동 이용권 종료를 PERIOD_END 로 늘린다 (--dry 면 확인 후 ROLLBACK)
  *   npm run review:booth -- --reset   비밀번호를 원래 값으로 되돌리고 모든 로그인 세션을 끊는다
  *
  * ★ DIRECT_URL 은 운영 DB 다. --apply·--pair·--complete·--reset 은 사용자 확인 뒤에만. 모두 심사 부스(EMAIL 의 부스) 행만 바꾼다.
@@ -29,7 +30,7 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 const EMAIL = "zaemit@boothbell.com";
 const PASSWORD = "zaemit2026"; // 랜딩 안내 창에 공개하는 값이다. 비밀이 아니다.
 const BOOTH_NAME = "컴공과 주점 (심사용)";
-const PERIOD_END = "2026-09-26T23:59:59+09:00";
+const PERIOD_END = "2026-09-30T23:59:59+09:00"; // 발표가 09-25 → 09-29(추석)로 밀려 09-26 에서 늘렸다. 기존 부스는 --extend
 const LOCK = "boothbell:review-booth";
 const MENU = [
   { name: "떡볶이", price: 5000, image: "tteokbokki", description: "매콤달콤 밀떡볶이" },
@@ -40,11 +41,11 @@ const MENU = [
   { name: "레몬에이드", price: 2000, image: "cider", description: "생레몬 에이드" },
 ] as const;
 
-type Mode = "check" | "apply" | "pair" | "reset" | "complete" | "sync-menu" | "cancel-pair" | "harden" | "daily";
+type Mode = "check" | "apply" | "pair" | "reset" | "complete" | "sync-menu" | "cancel-pair" | "harden" | "extend" | "daily";
 const args = new Set(process.argv.slice(2));
 const completeArg = process.argv.slice(2).find((arg) => arg.startsWith("--complete"));
 const dailyArg = process.argv.slice(2).find((arg) => arg.startsWith("--daily"));
-const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : args.has("--sync-menu") ? "sync-menu" : args.has("--cancel-pair") ? "cancel-pair" : args.has("--harden") ? "harden" : dailyArg ? "daily" : completeArg ? "complete" : "check";
+const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : args.has("--sync-menu") ? "sync-menu" : args.has("--cancel-pair") ? "cancel-pair" : args.has("--harden") ? "harden" : args.has("--extend") ? "extend" : dailyArg ? "daily" : completeArg ? "complete" : "check";
 const KEEP_PENDING = 4; // 심사위원이 입금 확인부터 직접 눌러 볼 주문
 
 class Rollback extends Error {}
@@ -66,6 +67,7 @@ async function main() {
     else if (mode === "sync-menu") await syncMenu(sql);
     else if (mode === "cancel-pair") await cancelPair(sql);
     else if (mode === "harden") await harden(sql);
+    else if (mode === "extend") await extend(sql);
     else if (mode === "daily") await daily(sql, Number(dailyArg!.split("=")[1] ?? 12));
     else if (mode === "complete") await complete(sql, Number(completeArg!.split("=")[1] ?? 6));
     else await reset(sql, passwordHash);
@@ -336,6 +338,33 @@ async function harden(sql: postgres.Sql) {
     }
     console.log(`✓ 문자 알림 ${row?.notify_enabled ? "켜짐 → 꺼짐" : "이미 꺼짐"}`);
   });
+}
+
+/** 이 부스의 수동 이용권 종료만 PERIOD_END 로 늘린다. 줄이지는 않는다. 다른 부스·다른 이용권은 건드리지 않는다. */
+async function extend(sql: postgres.Sql) {
+  try {
+    await sql.begin(async (tx) => {
+      const { boothId } = await reviewBooth(tx);
+      const rows = await tx<{ id: string; status: string; period_end: Date }[]>`
+        SELECT id, status, period_end FROM subscription
+        WHERE booth_id = ${boothId} AND provider = 'manual' AND plan = 'support'
+        ORDER BY period_end DESC`;
+      if (rows.length !== 1) throw new Error(`수동 이용권이 ${rows.length}개입니다 — 1개일 때만 늘립니다`);
+      const sub = rows[0]!;
+      if (sub.period_end >= new Date(PERIOD_END)) { console.log(`✓ 이미 ${sub.period_end.toISOString()} 까지입니다 — 바꾸지 않습니다`); return; }
+      await tx`UPDATE subscription SET period_end = ${PERIOD_END}, status = 'active' WHERE id = ${sub.id} AND booth_id = ${boothId}`;
+      await tx`INSERT INTO audit_log (booth_id, actor_type, action, target_type, target_id, before, after, reason)
+        VALUES (${boothId}, 'system', 'review_booth.extended', 'subscription', ${sub.id},
+          ${tx.json({ periodEnd: sub.period_end.toISOString(), status: sub.status })}, ${tx.json({ periodEnd: PERIOD_END, status: "active" })},
+          '공모전 발표일 09-29 로 변경 — 심사 부스 이용권 연장 (scripts/review-booth.ts)')`;
+      console.log(`✓ 이용권 ${sub.id}
+  ${sub.period_end.toISOString()} (${sub.status}) → ${PERIOD_END} (active)`);
+      if (args.has("--dry")) throw new Rollback();
+    });
+  } catch (error) {
+    if (error instanceof Rollback) { console.log("\n확인만 했습니다 — 되돌렸습니다(ROLLBACK). 저장하려면 --dry 없이"); return; }
+    throw error;
+  }
 }
 
 /** 발급만 하고 연결하지 않은 코드를 없앤다(lib/db/repo/kiosk.ts createPairing 의 취소 규칙과 같다). 연결된 기기는 건드리지 않는다. */
