@@ -6,10 +6,11 @@
  *
  *   npm run review:booth              확인만 — 전부 실행한 뒤 ROLLBACK (기본)
  *   npm run review:booth -- --apply   새 부스·계정·메뉴·이용권·영업일을 한 트랜잭션으로 만든다
- *   npm run review:booth -- --pair    주문 기기 연결 코드(5분) 발급 → /k/pair#code=… 로 연결
+ *   npm run review:booth -- --pair    주문 기기 연결 코드(5분) 발급 → /k/pair#code=… 로 연결 (--display 면 호출 화면)
+ *   npm run review:booth -- --complete=6  결제 대기 주문 중 오래된 것부터 완료 처리 — 리포트 매출용. 최신 4건은 심사위원 몫으로 남긴다
  *   npm run review:booth -- --reset   비밀번호를 원래 값으로 되돌리고 모든 로그인 세션을 끊는다
  *
- * ★ DIRECT_URL 은 운영 DB 다. --apply·--pair·--reset 은 사용자 확인 뒤에만.
+ * ★ DIRECT_URL 은 운영 DB 다. --apply·--pair·--complete·--reset 은 사용자 확인 뒤에만. 모두 심사 부스(EMAIL 의 부스) 행만 바꾼다.
  * ★ 새 부스에만 쓴다. 이미 있는 다른 부스의 행은 읽기(키 확인)만 하고 바꾸지 않는다.
  */
 import { existsSync } from "node:fs";
@@ -35,9 +36,11 @@ const MENU = [
   { name: "사이다", price: 2000, image: "cider", description: "캔 355ml" },
 ] as const;
 
-type Mode = "check" | "apply" | "pair" | "reset";
+type Mode = "check" | "apply" | "pair" | "reset" | "complete";
 const args = new Set(process.argv.slice(2));
-const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : "check";
+const completeArg = process.argv.slice(2).find((arg) => arg.startsWith("--complete"));
+const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : completeArg ? "complete" : "check";
+const KEEP_PENDING = 4; // 심사위원이 입금 확인부터 직접 눌러 볼 주문
 
 class Rollback extends Error {}
 
@@ -54,7 +57,8 @@ async function main() {
   const sql = postgres(url, { max: 1, prepare: false });
   try {
     if (mode === "check" || mode === "apply") await create(sql, passwordHash, mode === "apply");
-    else if (mode === "pair") await pair(sql);
+    else if (mode === "pair") await pair(sql, args.has("--display") ? "display" : "order");
+    else if (mode === "complete") await complete(sql, Number(completeArg!.split("=")[1] ?? 6));
     else await reset(sql, passwordHash);
   } finally {
     await sql.end();
@@ -119,7 +123,7 @@ async function reviewBooth(tx: postgres.TransactionSql) {
 }
 
 /** lib/db/repo/kiosk.ts createPairing 과 같은 규칙 — 미연결 대기 코드는 하나만 둔다. */
-async function pair(sql: postgres.Sql) {
+async function pair(sql: postgres.Sql, kioskMode: "order" | "display") {
   await sql.begin(async (tx) => {
     const { boothId } = await reviewBooth(tx);
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`boothbell:pair:${boothId}`}, 0))`;
@@ -130,11 +134,46 @@ async function pair(sql: postgres.Sql) {
       const clash = await tx`SELECT 1 FROM kiosk WHERE pairing_code = ${code} AND revoked_at IS NULL LIMIT 1`;
       if (clash.length) continue;
       await tx`INSERT INTO kiosk (booth_id, name, mode, pairing_code, pairing_expires)
-        VALUES (${boothId}, '심사용 주문 태블릿', 'order', ${code}, now() + interval '5 minutes')`;
+        VALUES (${boothId}, ${kioskMode === "order" ? "심사용 주문 태블릿" : "심사용 호출 화면"}, ${kioskMode}, ${code}, now() + interval '5 minutes')`;
       console.log(`연결 코드 ${code} (5분) → https://boothbell.com/k/pair#code=${code}`);
       return;
     }
     throw new Error("연결 코드를 만들지 못했습니다");
+  });
+}
+
+/**
+ * 리포트는 완료(COMPLETED) 주문만 매출로 센다. 앱의 완료 처리(lib/db/repo/orders.ts changeStatus)와 같은 칸을 채운다:
+ * paid_at · completed_at · called_at(호출 화면 표시) · 현금이면 cash_received · change_amount. 감사 로그도 남긴다.
+ * 이 부스의 열린 영업일 주문만, 결제 대기(PENDING)만 바꾼다. 최신 KEEP_PENDING 건은 남긴다.
+ */
+async function complete(sql: postgres.Sql, requested: number) {
+  if (!Number.isInteger(requested) || requested < 1 || requested > 30) throw new Error("--complete=N 은 1~30");
+  await sql.begin(async (tx) => {
+    const { boothId } = await reviewBooth(tx);
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${LOCK}, 0))`;
+    const [day] = await tx<{ service_date: string }[]>`SELECT service_date::text FROM business_day WHERE booth_id = ${boothId} AND closed_at IS NULL LIMIT 1`;
+    if (!day) throw new Error("열린 영업일이 없습니다");
+    const pending = await tx<{ id: string; queue_number: number; total_amount: number; payment_method: string }[]>`
+      SELECT id, queue_number, total_amount, payment_method FROM "order"
+      WHERE booth_id = ${boothId} AND service_date = ${day.service_date} AND status = 'PENDING'
+      ORDER BY created_at ASC FOR UPDATE`;
+    const targets = pending.slice(0, Math.max(0, Math.min(requested, pending.length - KEEP_PENDING)));
+    if (!targets.length) throw new Error(`완료할 주문이 없습니다 (결제 대기 ${pending.length}건 · 최신 ${KEEP_PENDING}건은 남김)`);
+    for (const [i, o] of targets.entries()) {
+      const cash = o.payment_method === "cash";
+      const received = cash ? Math.ceil(o.total_amount / 10000) * 10000 : null;
+      // 오래된 주문일수록 조금 더 이른 시각 — 호출 화면에는 최근 5분 안의 완료만 뜬다
+      const at = `${(targets.length - i) * 2} minutes`;
+      await tx`UPDATE "order" SET status = 'COMPLETED',
+          paid_at = now() - ${at}::interval - interval '3 minutes', completed_at = now() - ${at}::interval, called_at = now() - ${at}::interval,
+          cash_received = ${received}, change_amount = ${received === null ? null : received - o.total_amount}
+        WHERE id = ${o.id} AND booth_id = ${boothId} AND status = 'PENDING'`;
+      await tx`INSERT INTO audit_log (booth_id, actor_type, action, target_type, target_id, before, after, reason)
+        VALUES (${boothId}, 'system', 'order.status_changed', 'order', ${o.id}, ${tx.json({ status: "PENDING" })}, ${tx.json({ status: "COMPLETED" })}, '공모전 심사 부스 샘플 매출 (scripts/review-booth.ts)')`;
+      console.log(`✓ ${o.queue_number}번 ${o.total_amount.toLocaleString("ko-KR")}원 ${cash ? `현금 ${received!.toLocaleString("ko-KR")}원 받음` : "이체"} → 완료`);
+    }
+    console.log(`완료 ${targets.length}건 · 결제 대기 ${pending.length - targets.length}건 남김`);
   });
 }
 
