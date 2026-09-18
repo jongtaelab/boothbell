@@ -19,7 +19,7 @@ type Item = {
   isSoldOut: boolean;
 };
 
-export function MenuManager({ initialItems, isOwner, readOnly }: { initialItems: Item[]; isOwner: boolean; readOnly: boolean }) {
+export function MenuManager({ initialItems, canArchive, readOnly }: { initialItems: Item[]; canArchive: boolean; readOnly: boolean }) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
   const [editing, setEditing] = useState<Item | null | undefined>(undefined);
@@ -90,7 +90,7 @@ export function MenuManager({ initialItems, isOwner, readOnly }: { initialItems:
                 <button type="button" className="touch flex items-center justify-center text-ink-500 disabled:text-ink-300" onClick={() => move(index, -1)} disabled={readOnly || pending || index === 0} aria-label={`${item.name} 위로`}><ArrowUp size={18} /></button>
                 <button type="button" className="touch flex items-center justify-center text-ink-500 disabled:text-ink-300" onClick={() => move(index, 1)} disabled={readOnly || pending || index === items.length - 1} aria-label={`${item.name} 아래로`}><ArrowDown size={18} /></button>
                 <button type="button" className="touch flex items-center justify-center text-ink-600" onClick={() => setEditing(item)} disabled={readOnly} aria-label={`${item.name} 수정`}><Pencil size={18} /></button>
-                {isOwner && <button type="button" className="touch flex items-center justify-center text-danger" onClick={() => remove(item)} disabled={readOnly || pending} aria-label={`${item.name} 삭제`}><Trash2 size={18} /></button>}
+                {canArchive && <button type="button" className="touch flex items-center justify-center text-danger" onClick={() => remove(item)} disabled={readOnly || pending} aria-label={`${item.name} 삭제`}><Trash2 size={18} /></button>}
               </div>
             </Card>
           ))}

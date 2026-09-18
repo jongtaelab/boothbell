@@ -6,7 +6,8 @@ import { accountAccess, boothContext, requireAccount } from "@/lib/auth";
 import { businessDay, orders } from "@/lib/db/repo";
 import { withBooth } from "@/lib/db/tx";
 import { formatDate, formatWon } from "@/lib/format";
-import { authorize } from "@/lib/policy";
+import { authorize, isSharedReviewBooth } from "@/lib/policy";
+import { Banner } from "@/components/ui";
 import { CloseForm } from "./close-form";
 import type { Metadata } from "next";
 
@@ -37,6 +38,7 @@ export default async function Page() {
   return (
     <PageShell>
       <PageHeader title="영업 마감" description={`${data.day.serviceDate} 주문과 현금을 확인하고 하루를 닫아요.`} />
+      {isSharedReviewBooth(session.boothId) && <Banner tone="info" className="mb-4">심사용 공유 부스라 실제 마감은 막아 두었어요. 오늘 정리와 예상 시재 계산은 그대로 확인할 수 있어요.</Banner>}
       <CloseForm openingCash={data.day.openingCash} cashSales={data.cash?.cashSales ?? 0} cashRefunds={data.cash?.cashRefunds ?? 0} pendingCount={pendingCount} preparingCount={preparingCount} summary={summary} readOnly={!authorize(accountAccess(session), "business-day.close").allowed} />
     </PageShell>
   );

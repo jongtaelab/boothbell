@@ -43,7 +43,9 @@ describe("공유 심사 부스", () => {
     expect(allowed(owner(REVIEW), "menu.write")).toBe(true);
     expect(allowed(owner(REVIEW), "order.transition")).toBe(true);
     expect(allowed(owner(REVIEW), "device.manage")).toBe(true);
-    expect(allowed(owner(REVIEW), "business-day.close")).toBe(true);
+    expect(allowed(owner(REVIEW), "business-day.open")).toBe(true);
+    expect(allowed(owner(REVIEW), "menu.archive")).toBe(false);
+    expect(allowed(owner(REVIEW), "business-day.close")).toBe(false);
   });
 
   it("다른 부스와 키오스크는 영향을 받지 않는다", () => {
