@@ -11,13 +11,14 @@
  *   npm run review:booth -- --sync-menu  이 부스 메뉴 이름·설명·가격을 위 MENU 로 맞춘다(이미지로 짝지음). 지난 주문 줄의 이름도 함께 바꾼다
  *   npm run review:booth -- --cancel-pair  아직 연결 안 된 연결 코드를 취소하고, 연결된 기기 목록을 보여 준다
  *   npm run review:booth -- --harden     문자 알림 끄기 — 공개 계정이라 나중에 문자 기능을 켜도 이 부스로는 실제 문자·전화번호 저장이 없게
+ *   npm run review:booth -- --daily=12  하루 한 번(사용자가 요청할 때만): 지난 영업일 마감 → 오늘 영업 시작 → 오늘 주문 N건 → 일부 진행 (--dry 면 확인 후 ROLLBACK)
  *   npm run review:booth -- --reset   비밀번호를 원래 값으로 되돌리고 모든 로그인 세션을 끊는다
  *
  * ★ DIRECT_URL 은 운영 DB 다. --apply·--pair·--complete·--reset 은 사용자 확인 뒤에만. 모두 심사 부스(EMAIL 의 부스) 행만 바꾼다.
  * ★ 새 부스에만 쓴다. 이미 있는 다른 부스의 행은 읽기(키 확인)만 하고 바꾸지 않는다.
  */
 import { existsSync } from "node:fs";
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { hashPassword } from "../lib/auth/password";
 import { decrypt, encrypt } from "../lib/crypto";
@@ -39,10 +40,11 @@ const MENU = [
   { name: "레몬에이드", price: 2000, image: "cider", description: "생레몬 에이드" },
 ] as const;
 
-type Mode = "check" | "apply" | "pair" | "reset" | "complete" | "sync-menu" | "cancel-pair" | "harden";
+type Mode = "check" | "apply" | "pair" | "reset" | "complete" | "sync-menu" | "cancel-pair" | "harden" | "daily";
 const args = new Set(process.argv.slice(2));
 const completeArg = process.argv.slice(2).find((arg) => arg.startsWith("--complete"));
-const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : args.has("--sync-menu") ? "sync-menu" : args.has("--cancel-pair") ? "cancel-pair" : args.has("--harden") ? "harden" : completeArg ? "complete" : "check";
+const dailyArg = process.argv.slice(2).find((arg) => arg.startsWith("--daily"));
+const mode: Mode = args.has("--apply") ? "apply" : args.has("--pair") ? "pair" : args.has("--reset") ? "reset" : args.has("--sync-menu") ? "sync-menu" : args.has("--cancel-pair") ? "cancel-pair" : args.has("--harden") ? "harden" : dailyArg ? "daily" : completeArg ? "complete" : "check";
 const KEEP_PENDING = 4; // 심사위원이 입금 확인부터 직접 눌러 볼 주문
 
 class Rollback extends Error {}
@@ -64,6 +66,7 @@ async function main() {
     else if (mode === "sync-menu") await syncMenu(sql);
     else if (mode === "cancel-pair") await cancelPair(sql);
     else if (mode === "harden") await harden(sql);
+    else if (mode === "daily") await daily(sql, Number(dailyArg!.split("=")[1] ?? 12));
     else if (mode === "complete") await complete(sql, Number(completeArg!.split("=")[1] ?? 6));
     else await reset(sql, passwordHash);
   } finally {
@@ -180,6 +183,144 @@ async function complete(sql: postgres.Sql, requested: number) {
       console.log(`✓ ${o.queue_number}번 ${o.total_amount.toLocaleString("ko-KR")}원 ${cash ? `현금 ${received!.toLocaleString("ko-KR")}원 받음` : "이체"} → 완료`);
     }
     console.log(`완료 ${targets.length}건 · 결제 대기 ${pending.length - targets.length}건 남김`);
+  });
+}
+
+const MIN = 60_000;
+const kstAt = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00+09:00`);
+const pick = <T,>(list: readonly T[]) => list[randomInt(0, list.length)]!;
+
+/**
+ * 심사 기간 하루치 영업 — 자동 실행 없이 사용자가 요청할 때만 돌린다 (2026-09-18 결정: 06_자동_영업_계획.md → B).
+ *
+ * 1) 열린 영업일이 오늘 이전이면 앱 마감과 같은 규칙으로 닫는다:
+ *    결제 확인·조리 중 → 완료, 결제 대기 → "마감 미결제" 취소, 예상 시재 = 센 현금.
+ *    마감 시각은 그날 23:30(아직 안 지났으면 지금 직전) — 미래 시각을 쓰지 않는다.
+ * 2) 오늘 영업을 연다(오늘 10:00, 지금이 그보다 이르면 30분 전).
+ * 3) 오늘 주문 N건을 영업 시작부터 지금 사이에 흩어 넣고(앱 createOrder 와 같은 칸·대기번호 규칙),
+ *    최신 KEEP_PENDING 건은 결제 대기, 그다음 2건 조리 중, 1건 결제 확인, 나머지 완료로 둔다.
+ * 모든 시각은 과거다. 이 부스 행만 바꾼다.
+ */
+async function daily(sql: postgres.Sql, requested: number) {
+  if (!Number.isInteger(requested) || requested < 1 || requested > 40) throw new Error("--daily=N 은 1~40");
+  // --as-of 는 --dry 와 함께만 — 날짜가 바뀌는 경로(전날 마감)를 미리 시험해 보는 용도. 저장 경로에서는 실제 시각만 쓴다
+  const asOf = process.argv.slice(2).find((arg) => arg.startsWith("--as-of="))?.slice("--as-of=".length);
+  if (asOf && !args.has("--dry")) throw new Error("--as-of 는 --dry 와 함께만 쓸 수 있습니다");
+  const now = asOf ? new Date(`${asOf.replace(" ", "T")}:00+09:00`) : new Date();
+  if (Number.isNaN(now.getTime())) throw new Error("--as-of 형식: YYYY-MM-DDTHH:MM (한국 시각)");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(now);
+  await sql.begin(async (tx) => {
+    const { boothId, accountId } = await reviewBooth(tx);
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${LOCK}, 0))`;
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended('boothbell:intake:' || ${boothId}, 0))`;
+    const [b] = await tx<{ status: string; period_end: Date | null }[]>`
+      SELECT b.status, (SELECT s.period_end FROM subscription s WHERE s.booth_id = b.id ORDER BY s.created_at DESC LIMIT 1) AS period_end
+      FROM booth b WHERE b.id = ${boothId}`;
+    if (b?.status !== "active") throw new Error("심사 부스가 active 가 아닙니다");
+    if (!b.period_end || b.period_end <= now) throw new Error("이용권 기간이 끝났습니다 — 심사 종료 후에는 실행하지 않습니다");
+
+    let [open] = await tx<{ id: string; service_date: string; opened_at: Date; opening_cash: number }[]>`
+      SELECT id, service_date::text, opened_at, opening_cash FROM business_day WHERE booth_id = ${boothId} AND closed_at IS NULL LIMIT 1`;
+    let closedAt: Date | null = null;
+    if (open && open.service_date < today) {
+      const planned = kstAt(open.service_date, "23:30");
+      closedAt = planned < new Date(now.getTime() - 10 * MIN) ? planned : new Date(now.getTime() - 10 * MIN);
+      const finishing = await tx`UPDATE "order" SET status = 'COMPLETED',
+          completed_at = GREATEST(created_at + interval '8 minutes', ${closedAt}::timestamptz - interval '20 minutes'),
+          called_at = GREATEST(created_at + interval '8 minutes', ${closedAt}::timestamptz - interval '20 minutes')
+        WHERE booth_id = ${boothId} AND service_date = ${open.service_date} AND status IN ('PAID', 'PREPARING') RETURNING id`;
+      const cancelled = await tx`UPDATE "order" SET status = 'CANCELLED', cancel_reason = '마감 미결제', cancelled_at = ${closedAt}
+        WHERE booth_id = ${boothId} AND service_date = ${open.service_date} AND status = 'PENDING' RETURNING id`;
+      const [cash] = await tx<{ sales: number; refunds: number }[]>`
+        SELECT coalesce(sum(cash_received - change_amount) FILTER (WHERE status IN ('PAID','PREPARING','COMPLETED')), 0)::int AS sales,
+               coalesce(sum(refund_amount) FILTER (WHERE status = 'CANCELLED' AND refund_done), 0)::int AS refunds
+        FROM "order" WHERE booth_id = ${boothId} AND service_date = ${open.service_date} AND payment_method = 'cash'`;
+      const expected = open.opening_cash + cash!.sales - cash!.refunds;
+      await tx`UPDATE business_day SET closed_at = ${closedAt}, closed_by = ${accountId}, counted_cash = ${expected},
+          expected_cash = ${expected}, phone_purge_at = ${closedAt}::timestamptz + interval '7 days'
+        WHERE id = ${open.id} AND closed_at IS NULL`;
+      await tx`INSERT INTO audit_log (booth_id, actor_type, action, target_type, target_id, before, after, reason)
+        VALUES (${boothId}, 'system', 'business_day.closed', 'business_day', ${open.id}, ${tx.json({ status: "open" })},
+          ${tx.json({ status: "closed", completed: finishing.length, cancelledPending: cancelled.length, expectedCash: expected })}, '심사 부스 하루 영업 (scripts/review-booth.ts --daily)')`;
+      console.log(`✓ ${open.service_date} 마감 — 완료 처리 ${finishing.length}건 · 결제 대기 취소 ${cancelled.length}건 · 시재 ${expected.toLocaleString("ko-KR")}원`);
+      open = undefined;
+    }
+    if (!open) {
+      let openedAt = now.getTime() >= kstAt(today, "10:30").getTime() ? kstAt(today, "10:00") : new Date(now.getTime() - 30 * MIN);
+      if (closedAt && openedAt <= closedAt) openedAt = new Date(closedAt.getTime() + MIN);
+      const [row] = await tx<{ id: string; service_date: string; opened_at: Date; opening_cash: number }[]>`
+        INSERT INTO business_day (booth_id, service_date, opened_at, opened_by, opening_cash)
+        VALUES (${boothId}, ${today}, ${openedAt}, ${accountId}, 50000)
+        RETURNING id, service_date::text, opened_at, opening_cash`;
+      open = row!;
+      await tx`INSERT INTO audit_log (booth_id, actor_type, action, target_type, target_id, after, reason)
+        VALUES (${boothId}, 'system', 'business_day.opened', 'business_day', ${open.id}, ${tx.json({ serviceDate: today, openingCash: 50000 })}, '심사 부스 하루 영업 (scripts/review-booth.ts --daily)')`;
+      console.log(`✓ ${today} 영업 시작 (시작 현금 50,000원)`);
+    }
+
+    const menu = await tx<{ id: string; name: string; price: number }[]>`
+      SELECT id, name, price FROM menu_item WHERE booth_id = ${boothId} AND is_active AND NOT is_sold_out ORDER BY sort_order`;
+    if (!menu.length) throw new Error("판매 중인 메뉴가 없습니다");
+    const [k] = await tx<{ id: string }[]>`SELECT id FROM kiosk WHERE booth_id = ${boothId}
+      ORDER BY (revoked_at IS NULL AND paired_at IS NOT NULL AND mode = 'order') DESC, created_at DESC LIMIT 1`;
+
+    const from = open.opened_at.getTime() + 10 * MIN;
+    const to = now.getTime() - 3 * MIN;
+    if (to <= from) throw new Error("영업 시작 직후라 주문 시각을 과거로 둘 수 없습니다. 잠시 뒤 다시 실행하세요");
+    const step = (to - from) / requested;
+    const created: { id: string; queue: number; total: number; cash: boolean; at: number }[] = [];
+    for (let i = 0; i < requested; i++) {
+      const at = Math.round(from + step * i + randomInt(0, Math.max(1, Math.floor(step * 0.6))));
+      const kinds = Math.min(menu.length, randomInt(1, 4));
+      const chosen = new Set<(typeof menu)[number]>();
+      while (chosen.size < kinds) chosen.add(pick(menu));
+      const lines = [...chosen].map((m) => ({ ...m, quantity: randomInt(1, 3) }));
+      const total = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
+      const cash = randomInt(0, 10) >= 7;
+      const [q] = await tx<{ last_number: number }[]>`
+        INSERT INTO queue_counter (booth_id, service_date, last_number) VALUES (${boothId}, ${today}, 1)
+        ON CONFLICT (booth_id, service_date) DO UPDATE SET last_number = CASE WHEN queue_counter.last_number >= 999 THEN 1 ELSE queue_counter.last_number + 1 END
+        RETURNING last_number`;
+      const [o] = await tx<{ id: string }[]>`
+        INSERT INTO "order" (booth_id, kiosk_id, service_date, queue_number, total_amount, status, idempotency_key, payment_method, created_at)
+        VALUES (${boothId}, ${k?.id ?? null}, ${today}, ${q!.last_number}, ${total}, 'PENDING', ${randomUUID()}, ${cash ? "cash" : "transfer"}, ${new Date(at)})
+        RETURNING id`;
+      for (const l of lines) {
+        await tx`INSERT INTO order_item (booth_id, order_id, menu_item_id, name_snapshot, price_snapshot, quantity, subtotal)
+          VALUES (${boothId}, ${o!.id}, ${l.id}, ${l.name}, ${l.price}, ${l.quantity}, ${l.price * l.quantity})`;
+      }
+      created.push({ id: o!.id, queue: q!.last_number, total, cash, at });
+    }
+
+    // 최신 KEEP_PENDING 건 결제 대기 · 그다음 2건 조리 중 · 1건 결제 확인 · 나머지 완료
+    const byAge = [...created].sort((a, b) => a.at - b.at);
+    const keep = Math.min(KEEP_PENDING, byAge.length);
+    const rest = byAge.slice(0, byAge.length - keep);
+    const tail = [...rest].reverse();
+    const target = new Map<string, "PAID" | "PREPARING" | "COMPLETED">();
+    tail.forEach((o, i) => target.set(o.id, i < 2 ? "PREPARING" : i < 3 ? "PAID" : "COMPLETED"));
+    let sales = 0;
+    for (const o of rest) {
+      const to2 = target.get(o.id)!;
+      const paidAt = Math.min(o.at + randomInt(2, 7) * MIN, now.getTime() - 2 * MIN);
+      const doneAt = Math.min(paidAt + randomInt(6, 16) * MIN, now.getTime() - MIN);
+      const received = o.cash ? Math.ceil(o.total / 10000) * 10000 : null;
+      await tx`UPDATE "order" SET status = ${to2}, paid_at = ${new Date(paidAt)},
+          cash_received = ${received}, change_amount = ${received === null ? null : received - o.total},
+          completed_at = ${to2 === "COMPLETED" ? new Date(doneAt) : null}, called_at = ${to2 === "COMPLETED" ? new Date(doneAt) : null}
+        WHERE id = ${o.id} AND booth_id = ${boothId} AND status = 'PENDING'`;
+      if (to2 === "COMPLETED") sales += o.total;
+    }
+    await tx`INSERT INTO audit_log (booth_id, actor_type, action, target_type, target_id, after, reason)
+      VALUES (${boothId}, 'system', 'review_booth.daily', 'business_day', ${open.id},
+        ${tx.json({ serviceDate: today, orders: created.length, completedSales: sales })}, '심사 부스 하루 영업 (scripts/review-booth.ts --daily)')`;
+    const count = (s: string) => [...target.values()].filter((v) => v === s).length;
+    console.log(`✓ ${today} 주문 ${created.length}건 (대기번호 ${created[0]!.queue}~${created.at(-1)!.queue}) · 완료 ${count("COMPLETED")} · 조리 중 ${count("PREPARING")} · 결제 확인 ${count("PAID")} · 결제 대기 ${keep}`);
+    console.log(`✓ 이번에 더한 완료 매출 ${sales.toLocaleString("ko-KR")}원`);
+    if (args.has("--dry")) throw new Rollback();
+  }).catch((error) => {
+    if (error instanceof Rollback) { console.log("\n확인만 했습니다(--dry) — 모두 되돌렸습니다(ROLLBACK)."); return; }
+    throw error;
   });
 }
 

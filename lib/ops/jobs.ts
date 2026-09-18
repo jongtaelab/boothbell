@@ -11,6 +11,8 @@ export const OPS_JOBS = {
   "monitor-jobs":          { path: "/api/cron/monitor-jobs",          schedule: "*/10 * * * *", staleHighMinutes: 30,      staleCriticalMinutes: 60 },
   "process-webhooks":      { path: "/api/cron/process-webhooks",      schedule: "*/5 * * * *",  staleHighMinutes: 30,      staleCriticalMinutes: 3 * 60 },
   "process-mails":         { path: "/api/cron/process-mails",         schedule: "*/10 * * * *", staleHighMinutes: 40,      staleCriticalMinutes: 6 * 60 },
+  // 공모전 심사 부스 하루 영업 (한국 11:30) — 심사 종료(2026-09-26) 뒤 제거한다. 06_자동_영업_계획.md
+  "review-booth":          { path: "/api/cron/review-booth",          schedule: "30 2 * * *",   staleHighMinutes: 26 * 60, staleCriticalMinutes: 50 * 60 },
 } as const;
 
 export type OpsJobName = keyof typeof OPS_JOBS;
