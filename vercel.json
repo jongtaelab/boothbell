@@ -40,6 +40,10 @@
     {
       "path": "/api/cron/process-mails",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/review-booth",
+      "schedule": "30 2 * * *"
     }
   ]
 }

@@ -8,3 +8,4 @@ export * as booth from "./booth";
 export * as kiosk from "./kiosk";
 export * as team from "./team";
 export * as notifications from "./notifications";
+export * as reviewBooth from "./review-booth";
