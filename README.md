@@ -1,11 +1,82 @@
+<div align="center">
+
+<img src="public/brand/boothbell.png" width="72" alt="">
+
 # 부스벨 (BoothBell)
 
-축제 부스를 위한 주문 키오스크. 손님이 태블릿에서 직접 주문하고 **부스 계좌로 바로 송금**합니다.
+**대학 축제 부스의 주문, 입금 확인, 조리, 호출을 태블릿 하나로**
 
-> **부스벨은 손님 돈을 받지도, 보관하지도, 대신 보내지도 않습니다.**
-> 주문 정보만 다룹니다. 이건 편의가 아니라 법적 제약입니다 — 자금을 중개하면
-> 미등록 전자금융업이 됩니다. 이 원칙을 깨는 기능은 어떤 이유로도 넣지 않습니다.
-> → [`02-money.md`](claude/docs/product/02-money.md)
+![재밋특별상](https://img.shields.io/badge/%EC%88%98%EC%83%81-%EC%9E%AC%EB%B0%8B%ED%8A%B9%EB%B3%84%EC%83%81-1E5A40?style=flat-square)
+![Next.js](https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL_(Supabase)-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Drizzle](https://img.shields.io/badge/Drizzle-C5F74F?style=flat-square&logo=drizzle&logoColor=black)
+![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)
+
+[**boothbell.com**](https://boothbell.com) &nbsp;|&nbsp; [**가입 없이 30초 체험**](https://boothbell.com/demo)
+
+</div>
+
+<p align="center"><img src=".github/readme/hero.jpg" width="820" alt="부스벨 첫 화면"></p>
+
+## 소개
+
+축제 부스는 주문을 종이에 받고, 입금은 휴대폰으로 확인하고, 다 된 음식은 소리쳐서 부릅니다.
+부스벨은 이 흐름을 한 계정 안에서 잇습니다. 손님은 태블릿에서 직접 주문하고 **부스 계좌로 바로 송금**하고,
+운영팀은 계산대, 주방, 호출 화면을 나눠 맡아 같은 주문을 함께 봅니다.
+
+| 기간 | 역할 | 수상 | AI |
+| --- | --- | --- | --- |
+| 2026.09 (약 2주) | 개인. 기획부터 개발, 배포, 운영까지 | **재밋특별상**, ㈜위븐 「내 AI와 만드는 웹사이트 공모전」 (2026.09.29) | Claude Code, Codex |
+
+> 출시 준비까지 마쳤지만, 유료 판매에 사업자등록이 필요해 정식 출시는 보류했습니다. 사이트와 30초 데모는 지금도 열려 있습니다.
+
+## 화면
+
+<p align="center"><img src=".github/readme/demo.jpg" width="820" alt="30초 데모: 손님 화면과 운영 화면"><br>
+<sub><b>30초 데모</b>. 왼쪽 손님 화면에서 주문하면 오른쪽 운영 화면에 바로 뜹니다. 실제 계좌, 문자, DB를 쓰지 않습니다.</sub></p>
+
+<table>
+<tr>
+<td width="50%" align="center"><img src=".github/readme/order.jpg" alt="주문 화면"><br><b>① 주문 화면</b><br><sub>손님이 태블릿에서 메뉴를 고르고 계좌이체나 현금을 선택</sub></td>
+<td width="50%" align="center"><img src=".github/readme/counter.jpg" alt="계산대"><br><b>② 계산대</b><br><sub>운영자가 입금을 확인하고, 현금은 거스름돈까지 기록</sub></td>
+</tr>
+<tr>
+<td align="center"><img src=".github/readme/kitchen.jpg" alt="주방"><br><b>③ 주방</b><br><sub>메뉴별 대기와 조리 현황을 보고 조리 시작, 완료</sub></td>
+<td align="center"><img src=".github/readme/display.jpg" alt="호출 화면"><br><b>④ 호출 화면</b><br><sub>부스 앞 화면에 준비된 번호를 띄워 호출</sub></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img src=".github/readme/close.jpg" width="60%" alt="마감 리포트"><br><b>⑤ 마감</b><br><sub>오늘 매출, 이체와 현금 비율, 현금 시재 대조, 메뉴별 판매를 한 장으로</sub></td>
+</tr>
+</table>
+
+## 먼저 정한 것
+
+코드를 쓰기 전에 "무엇을 하지 않을지"부터 정했습니다. 결정 93건은 [`DECISIONS.md`](claude/docs/product/DECISIONS.md)에 이유와 함께 남아 있습니다.
+
+<p align="center"><img src=".github/readme/money.jpg" width="760" alt="손님 돈은 부스벨을 거치지 않는 구조"></p>
+
+| 주제 | 결정 | 구현 |
+| --- | --- | --- |
+| **돈** | 손님 돈을 받거나 보관하지 않습니다. 자금을 중개하면 미등록 전자금융업이 되기 때문입니다. 부스 계좌로 송금하고 운영자가 입금을 확인합니다. | [`02-money.md`](claude/docs/product/02-money.md) |
+| **격리** | 부스 데이터는 `withBooth()` 트랜잭션 안에서만 다룹니다. Postgres RLS가 다른 부스 주문을 DB에서부터 막습니다. 규칙을 어긴 코드는 테스트가 병합을 막습니다. | [`lib/db/tx.ts`](lib/db/tx.ts), [`drizzle/0001_rls.sql`](drizzle/0001_rls.sql) |
+| **동시성** | 키오스크 두 대가 동시에 주문해도 같은 대기번호가 나오지 않게, `MAX+1` 대신 원자적 UPSERT로 번호를 발급합니다. | [`lib/queue.ts`](lib/queue.ts) |
+| **개인정보** | 계좌와 전화번호는 암호화해 저장하고, 전화번호는 마감 7일 뒤 매일 자동으로 지웁니다. 로그에 번호를 남기는 코드는 테스트가 막습니다. | [`lib/crypto.ts`](lib/crypto.ts) |
+| **운영** | 전화번호 파기, 알림, 무결성 점검 등 정기 작업 10개를 Vercel Cron으로 돌립니다. 감사 로그는 관리자도 수정하거나 지울 수 없습니다. | [`vercel.json`](vercel.json) |
+
+## AI와 만든 방식
+
+혼자 2주 안에 출시 준비까지 마치기 위해, AI가 빠르게 쓰되 **틀린 것은 규칙과 테스트에서 걸리게** 만들었습니다.
+
+- **규칙 파일**: [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)에 지켜야 할 원칙과 금지 사항을 적고, 모든 작업이 이 파일을 먼저 읽습니다.
+- **문서 먼저**: 화면 목업 40개와 화면 명세 25개를 먼저 만들고 구현했습니다. ([목업](claude/docs/mockup/부스벨-전체화면.html), [화면 명세](claude/docs/product/07-screens.md))
+- **작업마다 같은 순서**: 진단, 설계, 구현 계획, 작업 완료 보고서 [템플릿](claude/templates/)을 채우며 진행했습니다. 작업 기록 46건이 [`claude/done/`](claude/done/)에 있습니다.
+- **병합 차단 테스트**: 단위, 통합 테스트 63개 파일과 Playwright E2E 8개. 격리 위반, 원시 DB 접근, 개인정보 로그를 테스트가 막습니다. ([`tests/`](tests/))
+- **배포는 직접**: 범위 승인, 최종 확인, 배포는 제가 했습니다.
+
+---
+
+> 아래는 저장소를 직접 실행하고 고치는 사람을 위한 개발자 안내입니다.
 
 ## 빠른 시작
 
